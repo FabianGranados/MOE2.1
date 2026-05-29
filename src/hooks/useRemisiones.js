@@ -24,12 +24,25 @@ export function useRemisiones() {
       setHydrated(true);
       return;
     }
+    // Timeout de seguridad: si fetchAll se cuelga (token vencido +
+    // refresh colgado de Supabase), igual marcamos hydrated.
+    let resolved = false;
+    const timeoutId = setTimeout(() => {
+      if (!resolved) {
+        console.warn('[useRemisiones] fetchAll no respondió en 5s, mostrando lista vacía');
+        setHydrated(true);
+      }
+    }, 5000);
+
     try {
       const list = await fetchAll();
+      resolved = true;
       setRemisiones(list);
     } catch (e) {
+      resolved = true;
       console.warn('[useRemisiones] refresh falló:', e);
     } finally {
+      clearTimeout(timeoutId);
       setHydrated(true);
     }
   }, []);

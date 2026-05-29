@@ -27,19 +27,34 @@ export function useCotizaciones() {
   const prevRef = useRef([]);
 
   const reload = useCallback(async () => {
+    // Timeout de seguridad: si fetchAll se cuelga (token vencido +
+    // refresh colgado), igual marcamos hydrated para no dejar al
+    // usuario atrapado en "Cargando MOE..." eternamente.
+    let resolved = false;
+    const timeoutId = setTimeout(() => {
+      if (!resolved) {
+        console.warn('[useCotizaciones] fetchAll no respondió en 5s, mostrando lista vacía');
+        setHydrated(true);
+      }
+    }, 5000);
+
     try {
       if (supabaseEnabled) {
         const events = await fetchAll();
+        resolved = true;
         setValue(events);
         prevRef.current = events;
       } else {
         const v = await loadJSON('events', []);
+        resolved = true;
         setValue(v);
         prevRef.current = v;
       }
     } catch (e) {
+      resolved = true;
       console.warn('[useCotizaciones] reload falló:', e);
     } finally {
+      clearTimeout(timeoutId);
       setHydrated(true);
     }
   }, []);
