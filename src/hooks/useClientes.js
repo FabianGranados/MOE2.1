@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase, supabaseEnabled } from '../data/supabase.js';
 import {
   fetchAll, fetchByNumeroDoc, crearCliente, actualizarCliente,
-  fetchHistorialCredito
+  fetchHistorialCredito,
+  fetchDocumentos, subirDocumento, urlFirmadaDocumento, borrarDocumento
 } from '../data/clientes.js';
 
 export function useClientes() {
@@ -45,5 +46,12 @@ export function useClientes() {
     return res;
   }, [refresh]);
 
-  return { clientes, hydrated, refresh, crear, actualizar, buscarPorNit: fetchByNumeroDoc, fetchHistorialCredito };
+  return {
+    clientes, hydrated, refresh,
+    crear, actualizar,
+    buscarPorNit: fetchByNumeroDoc,
+    fetchHistorialCredito,
+    // Documentos
+    fetchDocumentos, subirDocumento, urlFirmadaDocumento, borrarDocumento
+  };
 }

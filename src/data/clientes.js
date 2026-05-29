@@ -232,3 +232,121 @@ export async function fetchHistorialCredito(clienteId) {
     cambiadoEn: h.cambiado_en
   }));
 }
+
+// =====================================================================
+// DOCUMENTOS · cámara, RUT, cédula, certif bancaria, otros
+// =====================================================================
+
+const BUCKET = 'documentos-clientes';
+
+export const TIPOS_DOCUMENTO = [
+  { key: 'camara_comercio',  label: 'Cámara de Comercio', vence: true,  ayuda: 'Existencia y representación legal · suele tener 30 días de vigencia' },
+  { key: 'rut',              label: 'RUT',                vence: false, ayuda: 'Registro Único Tributario' },
+  { key: 'cedula_rep_legal', label: 'Cédula rep. legal',  vence: false, ayuda: 'Ambas caras de la cédula' },
+  { key: 'certif_bancaria',  label: 'Certificación bancaria', vence: true, ayuda: 'Para pagos · usualmente 30 días de vigencia' },
+  { key: 'otro',             label: 'Otro',               vence: false, ayuda: 'Cualquier otro documento' }
+];
+
+// Lista todos los documentos de un cliente
+export async function fetchDocumentos(clienteId) {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('clientes_documentos')
+    .select('*')
+    .eq('cliente_id', clienteId)
+    .order('subido_en', { ascending: false });
+  if (error) {
+    console.warn('[clientes.fetchDocumentos]', error.message);
+    return [];
+  }
+  return (data || []).map((d) => ({
+    id: d.id,
+    clienteId: d.cliente_id,
+    tipo: d.tipo,
+    nombreArchivo: d.nombre_archivo,
+    rutaStorage: d.ruta_storage,
+    fechaVigencia: d.fecha_vigencia,
+    notas: d.notas || '',
+    subidoPor: d.subido_por,
+    subidoPorNombre: d.subido_por_nombre || '',
+    subidoEn: d.subido_en
+  }));
+}
+
+// Sube un archivo al storage y registra metadatos
+export async function subirDocumento(clienteId, tipo, file, opts, currentUser) {
+  if (!supabase) return { ok: false, error: 'Supabase off' };
+  if (!file) return { ok: false, error: 'Falta el archivo' };
+
+  // Ruta: clienteId/tipo/timestamp_nombrelimpio
+  const nombreLimpio = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const ruta = `${clienteId}/${tipo}/${Date.now()}_${nombreLimpio}`;
+
+  const { error: errUpload } = await supabase.storage
+    .from(BUCKET)
+    .upload(ruta, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type
+    });
+
+  if (errUpload) {
+    console.error('[clientes.subirDocumento] upload:', errUpload);
+    return { ok: false, error: errUpload.message };
+  }
+
+  // Registrar metadatos
+  const { data, error: errInsert } = await supabase
+    .from('clientes_documentos')
+    .insert({
+      cliente_id: clienteId,
+      tipo,
+      nombre_archivo: file.name,
+      ruta_storage: ruta,
+      fecha_vigencia: opts?.fechaVigencia || null,
+      notas: opts?.notas || null,
+      subido_por: currentUser?.id || null,
+      subido_por_nombre: currentUser?.nombre || null
+    })
+    .select()
+    .single();
+
+  if (errInsert) {
+    console.error('[clientes.subirDocumento] insert:', errInsert);
+    // Si el insert falla, intentamos limpiar el archivo huérfano
+    await supabase.storage.from(BUCKET).remove([ruta]);
+    return { ok: false, error: errInsert.message };
+  }
+
+  return { ok: true, data };
+}
+
+// Genera URL firmada (1 hora) para ver/descargar
+export async function urlFirmadaDocumento(ruta) {
+  if (!supabase) return null;
+  const { data, error } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(ruta, 3600);
+  if (error) {
+    console.warn('[clientes.urlFirmadaDocumento]', error.message);
+    return null;
+  }
+  return data?.signedUrl || null;
+}
+
+// Borra un documento (file + metadatos)
+export async function borrarDocumento(docId, rutaStorage) {
+  if (!supabase) return { ok: false, error: 'Supabase off' };
+  // Borrar archivo del storage
+  await supabase.storage.from(BUCKET).remove([rutaStorage]);
+  // Borrar fila de metadatos
+  const { error } = await supabase
+    .from('clientes_documentos')
+    .delete()
+    .eq('id', docId);
+  if (error) {
+    console.error('[clientes.borrarDocumento]', error);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}

@@ -66,6 +66,7 @@ export function ClientesView({ clientesApi, currentUser }) {
           return res;
         }}
         fetchHistorialCredito={fetchHistorialCredito}
+        clientesApi={clientesApi}
       />
     );
   }

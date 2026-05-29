@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowLeft, Building2, Calendar, CheckCircle2, History, Mail,
-  Phone, ShieldCheck, User, XCircle
+  ArrowLeft, Building2, Calendar, CheckCircle2, ExternalLink, FileText,
+  History, Mail, Phone, Plus, ShieldCheck, Trash2, Upload, User, XCircle
 } from 'lucide-react';
 import { Fld } from '../shared/Fld.jsx';
 import { Modal } from '../shared/Modal.jsx';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
+import { TIPOS_DOCUMENTO } from '../../data/clientes.js';
 
 const ESTADOS_CREDITO = [
   { key: 'sin_credito', label: 'Sin crédito (contado)' },
@@ -26,17 +27,29 @@ const ROLES_PUEDE_CAMBIAR_CREDITO = new Set([
   'coord_admin_financiero'
 ]);
 
-export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchHistorialCredito }) {
+export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchHistorialCredito, clientesApi }) {
   const [historial, setHistorial] = useState([]);
+  const [documentos, setDocumentos] = useState([]);
   const [showCambiarCredito, setShowCambiarCredito] = useState(false);
+  const [tipoSubir, setTipoSubir] = useState(null);
+
+  const refreshDocs = async () => {
+    if (clientesApi?.fetchDocumentos && cliente?.id) {
+      const docs = await clientesApi.fetchDocumentos(cliente.id);
+      setDocumentos(docs);
+    }
+  };
 
   useEffect(() => {
     if (fetchHistorialCredito && cliente?.id) {
       fetchHistorialCredito(cliente.id).then(setHistorial).catch(() => {});
     }
+    refreshDocs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cliente?.id, fetchHistorialCredito]);
 
   const puedeCambiarCredito = ROLES_PUEDE_CAMBIAR_CREDITO.has(currentUser?.rol);
+  const puedeSubirDocs = ['gerencia_general', 'direccion_comercial', 'asistente_contable', 'contador_externo', 'coord_admin_control', 'coord_admin_financiero'].includes(currentUser?.rol);
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -119,6 +132,37 @@ export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchH
         </Card>
       )}
 
+      {/* Documentos */}
+      <Card title="Documentos del cliente" icon={FileText} className="mb-4">
+        <div className="space-y-2">
+          {TIPOS_DOCUMENTO.map((t) => {
+            const docs = documentos.filter((d) => d.tipo === t.key);
+            const ultimo = docs[0]; // ya vienen ordenados desc por subido_en
+            return (
+              <DocumentoSlot
+                key={t.key}
+                tipo={t}
+                ultimo={ultimo}
+                documentos={docs}
+                puedeSubir={puedeSubirDocs}
+                onSubir={() => setTipoSubir(t.key)}
+                onVer={async (doc) => {
+                  if (!clientesApi?.urlFirmadaDocumento) return;
+                  const url = await clientesApi.urlFirmadaDocumento(doc.rutaStorage);
+                  if (url) window.open(url, '_blank');
+                }}
+                onBorrar={async (doc) => {
+                  if (!clientesApi?.borrarDocumento) return;
+                  if (!window.confirm(`¿Borrar ${doc.nombreArchivo}?`)) return;
+                  await clientesApi.borrarDocumento(doc.id, doc.rutaStorage);
+                  await refreshDocs();
+                }}
+              />
+            );
+          })}
+        </div>
+      </Card>
+
       {/* Histórico de crédito */}
       <Card title="Histórico de cambios de crédito" icon={History}>
         {historial.length === 0 ? (
@@ -158,7 +202,182 @@ export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchH
           }}
         />
       )}
+
+      {tipoSubir && (
+        <ModalSubirDocumento
+          tipo={TIPOS_DOCUMENTO.find((t) => t.key === tipoSubir)}
+          onCancel={() => setTipoSubir(null)}
+          onUpload={async (file, opts) => {
+            const res = await clientesApi.subirDocumento(cliente.id, tipoSubir, file, opts, currentUser);
+            if (res.ok) {
+              await refreshDocs();
+              setTipoSubir(null);
+            }
+            return res;
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+// =====================================================================
+// Slot por tipo de documento — muestra el último subido + permite subir nuevo
+// =====================================================================
+function DocumentoSlot({ tipo, ultimo, documentos, puedeSubir, onSubir, onVer, onBorrar }) {
+  const vencido = ultimo?.fechaVigencia && new Date(ultimo.fechaVigencia) < new Date();
+
+  return (
+    <div className="border border-border rounded-lg p-3">
+      <div className="flex items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-semibold text-sm">{tipo.label}</span>
+            {ultimo ? (
+              vencido ? (
+                <span className="chip bg-red-100 text-red-800 border-red-300 dark:bg-red-500/20 dark:text-red-300">
+                  <XCircle className="w-3 h-3" /> Vencido
+                </span>
+              ) : (
+                <span className="chip bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300">
+                  <CheckCircle2 className="w-3 h-3" /> Vigente
+                </span>
+              )
+            ) : (
+              <span className="chip bg-stone-200 text-stone-700 border-stone-300 dark:bg-stone-700 dark:text-stone-300">
+                Sin subir
+              </span>
+            )}
+          </div>
+          <div className="text-[11px] text-fg-muted mt-0.5">{tipo.ayuda}</div>
+          {ultimo && (
+            <div className="text-[11px] text-fg-muted mt-1">
+              📄 <span className="font-mono">{ultimo.nombreArchivo}</span>
+              {' · '}subido por <strong>{ultimo.subidoPorNombre || '—'}</strong>
+              {' · '}{fmtFechaCorta(ultimo.subidoEn)}
+              {ultimo.fechaVigencia && (
+                <>{' · vence '}{fmtFechaCorta(ultimo.fechaVigencia)}</>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col gap-1 flex-shrink-0">
+          {ultimo && (
+            <>
+              <button onClick={() => onVer(ultimo)} className="btn-icon text-emerald-600" title="Ver / Descargar">
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+              {puedeSubir && (
+                <button onClick={() => onBorrar(ultimo)} className="btn-icon hover:text-red-600" title="Borrar">
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </>
+          )}
+          {puedeSubir && (
+            <button onClick={onSubir} className="btn-icon hover:bg-brand/10 hover:text-brand" title="Subir nuevo">
+              <Upload className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {documentos.length > 1 && (
+        <div className="mt-2 pt-2 border-t border-border">
+          <div className="text-[10px] text-fg-subtle mb-1">Versiones anteriores ({documentos.length - 1})</div>
+          <ul className="space-y-1">
+            {documentos.slice(1).map((d) => (
+              <li key={d.id} className="text-[11px] text-fg-muted flex items-center justify-between gap-2">
+                <span className="truncate">📄 {d.nombreArchivo} · {fmtFechaCorta(d.subidoEn)}</span>
+                <div className="flex gap-1 flex-shrink-0">
+                  <button onClick={() => onVer(d)} className="text-emerald-600 hover:underline">ver</button>
+                  {puedeSubir && (
+                    <button onClick={() => onBorrar(d)} className="text-red-600 hover:underline">borrar</button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// =====================================================================
+// Modal para subir documento
+// =====================================================================
+function ModalSubirDocumento({ tipo, onCancel, onUpload }) {
+  const [file, setFile] = useState(null);
+  const [fechaVigencia, setFechaVigencia] = useState('');
+  const [notas, setNotas] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setErr('');
+    if (!file) return setErr('Selecciona un archivo');
+    if (file.size > 10 * 1024 * 1024) return setErr('El archivo no puede pesar más de 10 MB');
+    setBusy(true);
+    const res = await onUpload(file, {
+      fechaVigencia: fechaVigencia || null,
+      notas: notas || null
+    });
+    setBusy(false);
+    if (!res.ok) setErr(res.error || 'No se pudo subir el archivo');
+  };
+
+  return (
+    <Modal open onClose={onCancel} title={`Subir ${tipo?.label || 'documento'}`} subtitle={tipo?.ayuda}>
+      <div className="space-y-4">
+        <Fld label="Archivo" required hint="PDF, JPG o PNG · máx 10 MB">
+          <input
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png"
+            onChange={(e) => setFile(e.target.files?.[0] || null)}
+            className="input"
+          />
+          {file && (
+            <div className="mt-2 text-[11px] text-fg-muted">
+              📄 {file.name} · {(file.size / 1024).toFixed(0)} KB
+            </div>
+          )}
+        </Fld>
+
+        {tipo?.vence && (
+          <Fld label="Fecha de vigencia" hint="Hasta cuándo es válido este documento">
+            <input
+              type="date"
+              value={fechaVigencia}
+              onChange={(e) => setFechaVigencia(e.target.value)}
+              className="input"
+            />
+          </Fld>
+        )}
+
+        <Fld label="Notas (opcional)">
+          <input
+            value={notas}
+            onChange={(e) => setNotas(e.target.value)}
+            placeholder="ej. Versión actualizada después de cambio de dirección"
+            className="input"
+          />
+        </Fld>
+
+        {err && (
+          <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-lg p-3 text-xs text-red-800 dark:text-red-300">
+            {err}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2 pt-2 border-t border-border">
+          <button onClick={onCancel} className="btn-ghost" disabled={busy}>Cancelar</button>
+          <button onClick={submit} className="btn-primary" disabled={busy || !file}>
+            <Upload className="w-3.5 h-3.5" /> {busy ? 'Subiendo...' : 'Subir documento'}
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
