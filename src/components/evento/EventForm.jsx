@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, ArrowRight, CheckCircle2, FileText, Loader2, Lock, Plus, Send, Share2, ShieldCheck, Trash2
+  AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, FileText, Loader2, Lock, Plus, Send, Share2, ShieldCheck, Trash2
 } from 'lucide-react';
 import { Confirm } from '../shared/Confirm.jsx';
 import { Fld } from '../shared/Fld.jsx';
@@ -34,6 +34,7 @@ export function EventForm({
   const [showShare, setShowShare] = useState(false);
   const [saveStatus, setSaveStatus] = useState('idle');
   const [lastSaved, setLastSaved] = useState(null);
+  const [saveError, setSaveError] = useState(null); // { message, code, hint } cuando autosave o finalizar fallan
   const [, setTick] = useState(0);
   const skipAutoSave = useRef(true);
 
@@ -58,10 +59,26 @@ export function EventForm({
     setDirty(true);
     const timer = setTimeout(async () => {
       setSaveStatus('saving');
-      await onSave(ev);
-      setLastSaved(new Date());
-      setSaveStatus('saved');
-      setDirty(false);
+      const result = await onSave(ev);
+      // onSave devuelve { ok, errors } (useCotizaciones.persist). En modo
+      // demo o si no devuelve nada lo tratamos como ok.
+      const ok = result === undefined || result === null || result.ok !== false;
+      if (ok) {
+        setLastSaved(new Date());
+        setSaveStatus('saved');
+        setDirty(false);
+        setSaveError(null);
+      } else {
+        const err = (result.errors && result.errors[0]) || {};
+        setSaveStatus('error');
+        setSaveError({
+          message: err.error || 'No se pudo guardar',
+          code: err.code,
+          hint: err.hint
+        });
+        // Dejamos dirty=true para que el usuario sepa que hay cambios
+        // sin sincronizar y se reintente cuando vuelva a tocar el evento.
+      }
     }, 1500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -172,6 +189,8 @@ export function EventForm({
           </div>
         </motion.div>
       )}
+
+      <SaveErrorBanner saveError={saveError} onDismiss={() => setSaveError(null)} />
 
       <div className="card p-5">
         <Stepper current={wizardStep} steps={wizardSteps} />
@@ -309,6 +328,12 @@ function SaveIndicator({ status, lastSaved, bloqueado }) {
   if (bloqueado) return null;
   const rel = lastSaved ? tiempoRelativo(lastSaved) : '';
 
+  if (status === 'error')
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-600 dark:text-red-400 mt-1">
+        <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" /> No se guardó · ver detalle abajo
+      </span>
+    );
   if (status === 'saving')
     return (
       <span className="inline-flex items-center gap-1.5 text-[11px] text-fg-muted mt-1">
@@ -328,6 +353,35 @@ function SaveIndicator({ status, lastSaved, bloqueado }) {
       </span>
     );
   return <span className="inline-flex items-center gap-1.5 text-[11px] text-fg-subtle mt-1">Autoguardado activo</span>;
+}
+
+function SaveErrorBanner({ saveError, onDismiss }) {
+  if (!saveError) return null;
+  return (
+    <div className="mb-4 bg-red-50 dark:bg-red-500/10 border-2 border-red-300 dark:border-red-500/40 rounded-xl p-4 flex items-start gap-3">
+      <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
+      <div className="flex-1 min-w-0">
+        <div className="font-bold text-sm text-red-900 dark:text-red-300">
+          ⚠️ Tus cambios NO se han guardado en la nube
+        </div>
+        <div className="text-xs text-red-800 dark:text-red-300 mt-1">
+          <strong>Motivo:</strong> {saveError.message}
+          {saveError.hint && <> · <em>{saveError.hint}</em></>}
+        </div>
+        <div className="text-[11px] text-red-700 dark:text-red-400 mt-2">
+          Lo que ves en pantalla está sólo en tu navegador. Si refrescas o cierras, se pierde.
+          Toca algún campo para que el sistema reintente guardar automáticamente.
+        </div>
+      </div>
+      <button
+        onClick={onDismiss}
+        className="text-xs text-red-700 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300 font-medium"
+        title="Cerrar (el problema sigue si no se resuelve)"
+      >
+        ✕
+      </button>
+    </div>
+  );
 }
 
 function TabComercial({ ev, set, bloqueado, puedeEnviar, errores, onFinalize, modoWizard }) {

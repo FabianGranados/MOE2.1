@@ -51,13 +51,16 @@ export function useCotizaciones() {
   }, []);
 
   // ----- persist ------------------------------------------------------
+  // Devuelve { ok, errors } para que la UI sepa si algo falló y muestre
+  // banner. errors es un array con { eventId, error, code, hint } por
+  // cada upsert que no pudo persistir.
   const persist = useCallback(async (next) => {
     setValue(next);
 
     if (!supabaseEnabled) {
       await saveJSON('events', next);
       prevRef.current = next;
-      return;
+      return { ok: true, errors: [] };
     }
 
     // Supabase: diff contra prev y aplicar
@@ -72,12 +75,34 @@ export function useCotizaciones() {
     const toUpsert = next.filter((e) => prevById.get(e.id) !== e);
 
     // Aplicar en paralelo (operaciones independientes)
-    await Promise.all([
-      ...toDelete.map((e) => deleteEvent(e.id)),
-      ...toUpsert.map((e) => upsertEvent(e))
+    const results = await Promise.all([
+      ...toDelete.map((e) => deleteEvent(e.id).then((ok) => ({ kind: 'delete', ok, eventId: e.id }))),
+      ...toUpsert.map((e) => upsertEvent(e).then((r) => ({ kind: 'upsert', ...r, eventId: e.id })))
     ]);
 
-    prevRef.current = next;
+    const errors = results
+      .filter((r) => r.ok === false)
+      .map((r) => ({ eventId: r.eventId, error: r.error, code: r.code, hint: r.hint }));
+
+    // Actualizar prevRef solo con lo que SÍ se guardó. Los que fallaron
+    // los mantenemos como "dirty" para que el siguiente diff los reintente.
+    if (errors.length === 0) {
+      prevRef.current = next;
+    } else {
+      const okIds = new Set(
+        results.filter((r) => r.kind === 'upsert' && r.ok === true).map((r) => r.eventId)
+      );
+      prevRef.current = next.map((e) => {
+        // Si este evento se guardó OK, lo dejamos como referencia nueva.
+        // Si no, lo dejamos como estaba antes para que el diff lo detecte
+        // como cambiado en el próximo intento.
+        if (okIds.has(e.id)) return e;
+        const prev = prevById.get(e.id);
+        return prev || e;
+      });
+    }
+
+    return { ok: errors.length === 0, errors };
   }, []);
 
   return [value, persist, hydrated];

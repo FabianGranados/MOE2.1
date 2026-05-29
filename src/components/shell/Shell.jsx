@@ -100,26 +100,38 @@ export function Shell({
       if (cambios.length > 0) evFinal = { ...ev, historial: [...(ev.historial || []), ...cambios] };
     }
     const next = idx >= 0 ? events.map((x) => (x.id === ev.id ? evFinal : x)) : [evFinal, ...events];
-    await persistEvents(next);
+    const result = await persistEvents(next);
     setActiveId(evFinal.id);
-    setView('detail');
+    // No cambiamos a 'detail' aquí porque el autoguardado se queda en wizard.
+    // Devolvemos el resultado para que EventForm muestre éxito o error.
+    return result;
   };
 
   const finalizar = async (ev) => {
     const evFinal = { ...ev, finalizado: true, estado: 'EN ESPERA' };
     const idx = events.findIndex((x) => x.id === ev.id);
     const next = idx >= 0 ? events.map((x) => (x.id === ev.id ? evFinal : x)) : [evFinal, ...events];
-    // Navegamos primero — si la persistencia falla, no dejamos al usuario
-    // atrapado en la pantalla del wizard sin saber qué pasó.
-    setActiveId(null);
-    setView('list');
-    setSection('leads');
     try {
-      await persistEvents(next);
+      const result = await persistEvents(next);
+      if (result?.ok === false) {
+        const err = result.errors?.[0] || {};
+        toast.error('No se pudo finalizar', {
+          description: err.error
+            ? `${err.error}${err.hint ? ' · ' + err.hint : ''}`
+            : 'Revisa la conexión e intenta de nuevo.'
+        });
+        // No navegamos: el usuario queda en el wizard para reintentar.
+        return { ok: false };
+      }
       toast.success('Cotización finalizada', { description: `${evFinal.numeroEvento}-${evFinal.version} quedó bloqueada` });
+      setActiveId(null);
+      setView('list');
+      setSection('leads');
+      return { ok: true };
     } catch (e) {
       console.warn('[finalizar] persist falló:', e);
       toast.error('No se pudo guardar el estado finalizado', { description: 'Reintenta desde la lista.' });
+      return { ok: false };
     }
   };
 

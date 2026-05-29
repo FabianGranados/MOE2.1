@@ -209,9 +209,13 @@ export async function fetchAll() {
 //   2. reemplaza items: delete + insert
 //   3. inserta pagos nuevos (los existentes ya están)
 //   4. inserta entradas de historial nuevas
+//
+// Devuelve { ok, id, error, code, details, hint } para que la UI pueda
+// mostrar feedback claro cuando algo falla (antes devolvía null y la
+// app no sabía si se había guardado o no, generando confusión).
 // ---------------------------------------------------------------------
 export async function upsertEvent(ev) {
-  if (!supabase) return null;
+  if (!supabase) return { ok: false, error: 'Supabase no está activo' };
 
   const row = eventToRow(ev);
   const cotizacionId = row.id;
@@ -221,8 +225,8 @@ export async function upsertEvent(ev) {
     .from('cotizaciones')
     .upsert(row, { onConflict: 'id' });
   if (e1) {
-    console.warn('[cotizaciones.upsert] cotizaciones:', e1.message);
-    return null;
+    console.warn('[cotizaciones.upsert] cotizaciones:', e1.message, e1);
+    return { ok: false, id: cotizacionId, error: e1.message, code: e1.code, details: e1.details, hint: e1.hint };
   }
 
   // 2) Items: estrategia simple — borrar todos y re-insertar
@@ -301,7 +305,7 @@ export async function upsertEvent(ev) {
     }
   }
 
-  return cotizacionId;
+  return { ok: true, id: cotizacionId };
 }
 
 // ---------------------------------------------------------------------
