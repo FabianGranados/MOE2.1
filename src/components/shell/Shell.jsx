@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Briefcase, DollarSign, LayoutDashboard, Loader2, Package, ShieldCheck, Sun, Truck
+  Briefcase, Building2, DollarSign, LayoutDashboard, Loader2, Package, ShieldCheck, Sun, Truck
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
 import { Topbar } from './Topbar.jsx';
@@ -15,6 +15,7 @@ import { ComisionesView } from '../comisiones/ComisionesView.jsx';
 import { CatalogoView } from '../catalogo/CatalogoView.jsx';
 import { RemisionesView } from '../remisiones/RemisionesView.jsx';
 import { ValidacionPagosView } from '../pagos/ValidacionPagosView.jsx';
+import { ClientesView } from '../clientes/ClientesView.jsx';
 import { EventForm } from '../evento/EventForm.jsx';
 import { audit } from '../../data/audit.js';
 import { useHotkey } from '../../hooks/useHotkey.js';
@@ -31,6 +32,7 @@ const MENU = [
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
   { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
+  { key: 'clientes',   label: 'Clientes',             short: 'Clientes',  icon: Building2,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'asistente_contable', 'contador_externo', 'coord_admin_control', 'coord_admin_financiero'] },
   { key: 'comisiones', label: 'Comisiones',           short: 'Comisión',  icon: DollarSign,      roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_financiero', 'contador_externo'] },
   { key: 'catalogo',   label: 'Catálogo',             short: 'Catálogo',  icon: Package,         roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica'] }
 ];
@@ -51,7 +53,7 @@ const SECCION_INICIAL_POR_ROL = {
 
 export function Shell({
   currentUser, events, persistEvents, reloadEvents, catalogo, persistCatalogo,
-  remisionesApi, comisionesData, onLogout
+  remisionesApi, comisionesData, clientesApi, onLogout
 }) {
   const { theme, toggle: toggleTheme } = useTheme();
   const { confirmLeave } = useDirtyGuard();
@@ -329,6 +331,12 @@ export function Shell({
                   events={events}
                   currentUser={currentUser}
                   reloadEvents={reloadEvents}
+                />
+              )}
+              {view === 'list' && section === 'clientes' && (
+                <ClientesView
+                  clientesApi={clientesApi}
+                  currentUser={currentUser}
                 />
               )}
               {view === 'list' && section === 'comisiones' && (

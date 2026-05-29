@@ -8,6 +8,7 @@ import { usePersistedState } from './hooks/usePersistedState.js';
 import { useCotizaciones } from './hooks/useCotizaciones.js';
 import { useRemisiones } from './hooks/useRemisiones.js';
 import { useComisionesData } from './hooks/useComisionesData.js';
+import { useClientes } from './hooks/useClientes.js';
 import { useSession } from './hooks/useSession.js';
 
 export default function MOEApp() {
@@ -16,6 +17,7 @@ export default function MOEApp() {
   const [catalogo, persistCatalogo, catalogoHydrated] = usePersistedState('catalogo', PRODUCTOS_INICIAL);
   const remisionesApi = useRemisiones();
   const comisionesData = useComisionesData();
+  const clientesApi = useClientes();
 
   if (loading || !eventsHydrated || !catalogoHydrated) {
     return <SpinnerPage label="Cargando MOE..." />;
@@ -39,6 +41,7 @@ export default function MOEApp() {
         persistCatalogo={persistCatalogo}
         remisionesApi={remisionesApi}
         comisionesData={comisionesData}
+        clientesApi={clientesApi}
         onLogout={logout}
       />
     </DirtyGuardProvider>
