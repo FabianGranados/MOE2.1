@@ -179,8 +179,12 @@ export function EventForm({
             </button>
           )}
           {!isNew && !bloqueado && (
-            <button onClick={() => setShowConfirmDelete(true)} className="btn-icon hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-600">
-              <Trash2 className="w-4 h-4" />
+            <button
+              onClick={() => setShowConfirmDelete(true)}
+              className="btn-ghost border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
+              title="Eliminar este borrador"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Eliminar borrador
             </button>
           )}
         </div>

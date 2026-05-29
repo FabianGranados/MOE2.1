@@ -324,6 +324,7 @@ export function Shell({
                   onMarcarVendida={marcarVendida}
                   onMarcarPerdida={marcarPerdida}
                   onNuevaVersion={nuevaVersion}
+                  onEliminar={deleteEvent}
                 />
               )}
               {view === 'list' && section === 'pagos' && (

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { FileText, Lock, Plus, Search } from 'lucide-react';
+import { FileText, Lock, Plus, Search, Trash2 } from 'lucide-react';
 import { PageHeader } from '../shared/PageHeader.jsx';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { EstadoBadge } from '../shared/Estado.jsx';
 import { ContactActions } from '../shared/ContactActions.jsx';
+import { Confirm } from '../shared/Confirm.jsx';
 import { ModalVender } from './ModalVender.jsx';
 import { ModalPerder } from './ModalPerder.jsx';
 import { ESTADOS } from '../../constants.js';
@@ -12,10 +13,17 @@ import { money, fmtFecha } from '../../utils/format.js';
 import { aplicaIva, calcTotal } from '../../utils/calculos.js';
 import { semaforo } from '../../utils/semaforo.js';
 
-export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida, onMarcarPerdida, onNuevaVersion }) {
+const ROLES_PUEDE_BORRAR_BORRADOR = new Set([
+  'gerencia_general',
+  'direccion_comercial',
+  'asesor_comercial'
+]);
+
+export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida, onMarcarPerdida, onNuevaVersion, onEliminar }) {
   const [search, setSearch] = useState('');
   const [filtro, setFiltro] = useState('TODOS');
   const [accion, setAccion] = useState(null);
+  const [borradorAEliminar, setBorradorAEliminar] = useState(null);
 
   const filtered = useMemo(() => {
     return events
@@ -84,6 +92,11 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
         <div className="space-y-2">
           {filtered.map((e, idx) => {
             const puedeAccion = e.finalizado && e.estado === 'EN ESPERA';
+            // Borrador = no finalizada. Sólo el dueño (asesor) o gerencia/dirección pueden borrarla.
+            const esBorrador = !e.finalizado;
+            const esDueno = e.comercial === currentUser.alias || e.createdBy === currentUser.id;
+            const puedeBorrar = esBorrador && ROLES_PUEDE_BORRAR_BORRADOR.has(currentUser.rol)
+              && (currentUser.rol !== 'asesor_comercial' || esDueno);
             const sem = semaforo(e);
             return (
               <motion.div
@@ -176,6 +189,15 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
                           + Versión
                         </button>
                       )}
+                      {puedeBorrar && (
+                        <button
+                          onClick={() => setBorradorAEliminar(e)}
+                          className="text-[10px] px-2.5 py-1 border border-red-300 dark:border-red-500/30 hover:bg-red-50 dark:hover:bg-red-500/10 text-red-700 dark:text-red-400 rounded-full font-medium transition flex items-center gap-1"
+                          title="Eliminar este borrador"
+                        >
+                          <Trash2 className="w-3 h-3" /> Eliminar
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -184,6 +206,21 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
           })}
         </div>
       )}
+
+      <Confirm
+        open={!!borradorAEliminar}
+        onCancel={() => setBorradorAEliminar(null)}
+        onConfirm={() => {
+          if (borradorAEliminar && onEliminar) onEliminar(borradorAEliminar.id);
+          setBorradorAEliminar(null);
+        }}
+        title={borradorAEliminar ? `¿Eliminar borrador ${borradorAEliminar.numeroEvento}-${borradorAEliminar.version}?` : ''}
+        description={borradorAEliminar
+          ? `Razón social: ${borradorAEliminar.razonSocial || 'sin nombre'}. Esta acción no se puede deshacer. Sólo borra borradores; las cotizaciones finalizadas no se pueden eliminar.`
+          : ''}
+        confirmLabel="Eliminar borrador"
+        tone="danger"
+      />
 
       <ModalVender
         open={accion?.tipo === 'vender'}
