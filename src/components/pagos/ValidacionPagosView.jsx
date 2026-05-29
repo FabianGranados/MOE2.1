@@ -53,7 +53,7 @@ export function ValidacionPagosView({ events, currentUser, reloadEvents }) {
   }, [pagosAplanados, filtro]);
 
   const ejecutarAccion = async (estado, motivo) => {
-    if (!pagoEnAccion) return;
+    if (!pagoEnAccion) return { ok: false, error: 'No hay pago seleccionado' };
     const { pago, ev } = pagoEnAccion;
     const res = await resolverPago(pago.id, estado, motivo, currentUser);
     if (res.ok) {
@@ -67,7 +67,11 @@ export function ValidacionPagosView({ events, currentUser, reloadEvents }) {
       }, currentUser);
       await reloadEvents();
       setPagoEnAccion(null);
+      return { ok: true };
     }
+    // Error: lo devolvemos para que el modal lo muestre
+    console.error('[ValidacionPagos] resolverPago falló:', res);
+    return res;
   };
 
   return (
@@ -220,6 +224,7 @@ function EstadoChip({ estado }) {
 function ModalAccionPago({ accion, pago, ev, onCancel, onConfirm }) {
   const [motivo, setMotivo] = useState('');
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
 
   const config = {
     validado: { title: 'Aprobar pago',  subtitle: 'Confirma que viste la plata en el banco', cta: 'Aprobar pago', color: 'emerald', requiereMotivo: false },
@@ -227,10 +232,14 @@ function ModalAccionPago({ accion, pago, ev, onCancel, onConfirm }) {
   }[accion];
 
   const submit = async () => {
+    setErr('');
     if (config.requiereMotivo && !motivo.trim()) return;
     setBusy(true);
-    await onConfirm(accion, motivo.trim() || null);
+    const res = await onConfirm(accion, motivo.trim() || null);
     setBusy(false);
+    if (res && !res.ok) {
+      setErr(res.error || 'No se pudo procesar el pago');
+    }
   };
 
   return (
@@ -267,6 +276,12 @@ function ModalAccionPago({ accion, pago, ev, onCancel, onConfirm }) {
             className="input resize-none"
           />
         </Fld>
+
+        {err && (
+          <div className="bg-red-50 dark:bg-red-500/10 border border-red-300 dark:border-red-500/40 rounded-lg p-3 text-xs text-red-800 dark:text-red-300">
+            <strong>No se pudo guardar:</strong> {err}
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 pt-2">
           <button onClick={onCancel} className="btn-ghost" disabled={busy}>Cancelar</button>
