@@ -35,7 +35,7 @@ const MENU = [
 
 export function Shell({
   currentUser, events, persistEvents, catalogo, persistCatalogo,
-  rangosComision, persistRangos, remisionesApi, onLogout
+  remisionesApi, comisionesData, onLogout
 }) {
   const { theme, toggle: toggleTheme } = useTheme();
   const { confirmLeave } = useDirtyGuard();
@@ -268,7 +268,7 @@ export function Shell({
                 <HoyView
                   events={eventosVisibles}
                   currentUser={currentUser}
-                  rangosComision={rangosComision}
+                  rangosComision={comisionesData?.rangos}
                   onOpen={openEvent}
                   onNew={openNew}
                   onMarcarVendida={marcarVendida}
@@ -293,9 +293,7 @@ export function Shell({
                 <ComisionesView
                   events={events}
                   currentUser={currentUser}
-                  rangosComision={rangosComision}
-                  persistRangos={persistRangos}
-                  onOpen={openEvent}
+                  comisionesData={comisionesData}
                 />
               )}
               {view === 'list' && section === 'catalogo' && (
@@ -352,6 +350,11 @@ export function Shell({
                   onFinalize={finalizar}
                   onDelete={() => deleteEvent(activeEv.id)}
                   onNuevaVersion={() => nuevaVersion(activeEv)}
+                  onAplicarDescuento={async (cotizacionId, monto, motivo) => {
+                    const res = await comisionesData?.aplicarDesc(cotizacionId, monto, motivo, currentUser);
+                    // Refrescamos cotizaciones para que el evento muestre el nuevo descuento
+                    return res;
+                  }}
                   catalogo={catalogo}
                   allEvents={events}
                   currentUser={currentUser}

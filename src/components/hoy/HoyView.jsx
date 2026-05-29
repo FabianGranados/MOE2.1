@@ -12,7 +12,7 @@ import { clasificar } from '../../utils/eventos.js';
 import { requiereCierre } from '../../utils/semaforo.js';
 import { fmtFechaLarga, hoy, money } from '../../utils/format.js';
 import { calcTotal } from '../../utils/calculos.js';
-import { calcComision, esComisionGanada } from '../../utils/comisiones.js';
+import { baseComisionableEvento, pagadaAl100 } from '../../utils/comisiones.js';
 
 const fechaCapital = (() => {
   const s = fmtFechaLarga(hoy());
@@ -38,9 +38,12 @@ export function HoyView({ events, onOpen, onNew, onMarcarVendida, onMarcarPerdid
       if (ev.estado === 'EN ESPERA') enEspera++;
       if ((ev.fechaEvento || '').startsWith(mesActual) && ev.estado === 'VENDIDO') {
         vendidas++;
-        const com = calcComision(ev, rangosComision);
-        if (esComisionGanada(ev)) ganada += com;
-        else pendiente += com;
+        // Con tramos progresivos la comisión real se calcula en el módulo
+        // de Comisiones (sobre V mensual). Acá mostramos la base
+        // comisionable para tener un proxy de "potencial".
+        const base = baseComisionableEvento(ev);
+        if (pagadaAl100(ev)) ganada += base;
+        else pendiente += base;
       }
     });
 

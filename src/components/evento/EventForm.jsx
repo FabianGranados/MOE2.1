@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, FileText, Loader2, Lock, Plus, Send, Share2, ShieldCheck, Trash2
+  AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, FileText, Loader2, Lock, Plus, Send, Share2, ShieldCheck, Tag, Trash2
 } from 'lucide-react';
 import { Confirm } from '../shared/Confirm.jsx';
 import { Fld } from '../shared/Fld.jsx';
@@ -13,17 +13,19 @@ import { useDirtyGuard } from '../../hooks/useDirtyGuard.jsx';
 import { Cotizador } from './Cotizador.jsx';
 import { TabPagos } from './TabPagos.jsx';
 import { ShareModal } from './ShareModal.jsx';
+import { ModalDescuento } from '../comisiones/ModalDescuento.jsx';
 import {
   FORMAS_PAGO, TIPO_EVENTO, TIPOS_CLIENTE, TIPOS_DOCUMENTO_COTIZACION,
   TIPOS_DOCUMENTO_ID, TIPOS_PERSONA
 } from '../../constants.js';
 import { buildMapsUrl, esMapsAutoUrl, hoy, money, tiempoRelativo } from '../../utils/format.js';
-import { aplicaIva } from '../../utils/calculos.js';
+import { aplicaIva, calcTotal } from '../../utils/calculos.js';
 import { validarDatosCliente, validarEventoBorrador, validarLogistica } from '../../utils/validaciones.js';
+import { audit } from '../../data/audit.js';
 
 export function EventForm({
   initial, onCancel, onSave, onFinalize, onDelete, onNuevaVersion,
-  catalogo, allEvents, currentUser, isNew
+  onAplicarDescuento, catalogo, allEvents, currentUser, isNew
 }) {
   const { setDirty } = useDirtyGuard();
   const [ev, setEv] = useState(initial);
@@ -32,6 +34,7 @@ export function EventForm({
   const [showConfirmFinalize, setShowConfirmFinalize] = useState(false);
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [showDescuento, setShowDescuento] = useState(false);
   const [saveStatus, setSaveStatus] = useState('idle');
   const [lastSaved, setLastSaved] = useState(null);
   const [saveError, setSaveError] = useState(null); // { message, code, hint } cuando autosave o finalizar fallan
@@ -41,6 +44,9 @@ export function EventForm({
   const bloqueado = ev.finalizado === true;
   const vendido = ev.estado === 'VENDIDO';
   const perdido = ev.estado === 'PERDIDO';
+  const puedeAplicarDescuento =
+    !!onAplicarDescuento &&
+    ['gerencia_general', 'direccion_comercial'].includes(currentUser?.rol);
   const autoSaveActivo = !perdido;
   const set = (patch) => setEv((p) => ({ ...p, ...patch }));
 
@@ -155,10 +161,16 @@ export function EventForm({
             <SaveIndicator status={saveStatus} lastSaved={lastSaved} bloqueado={bloqueado} />
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           {!isNew && (
             <button onClick={() => setShowShare(true)} className="btn-ghost">
               <Share2 className="w-3.5 h-3.5" /> Compartir
+            </button>
+          )}
+          {!isNew && puedeAplicarDescuento && vendido && (
+            <button onClick={() => setShowDescuento(true)} className="btn-ghost" title="Aplicar descuento especial">
+              <Tag className="w-3.5 h-3.5" />
+              {(ev.descuentoAplicado || 0) > 0 ? `Desc: ${money(ev.descuentoAplicado)}` : 'Descuento'}
             </button>
           )}
           {bloqueado && onNuevaVersion && (
@@ -320,6 +332,40 @@ export function EventForm({
       />
 
       <ShareModal open={showShare} ev={ev} onClose={() => setShowShare(false)} />
+
+      {puedeAplicarDescuento && (
+        <ModalDescuento
+          open={showDescuento}
+          ev={ev}
+          totalCotizacion={calcTotal(ev)}
+          onClose={() => setShowDescuento(false)}
+          onSave={async (monto, motivo) => {
+            const result = await onAplicarDescuento(ev.id, monto, motivo);
+            if (result?.ok !== false) {
+              // Actualizar estado local con el nuevo descuento
+              setEv((p) => ({
+                ...p,
+                descuentoAplicado: Number(monto) || 0,
+                descuentoMotivo: motivo,
+                descuentoAplicadoPor: currentUser?.id,
+                descuentoAplicadoEn: new Date().toISOString()
+              }));
+              audit({
+                modulo: 'comisiones',
+                accion: 'aplicar_descuento',
+                entidadTipo: 'cotizacion',
+                entidadId: ev.id,
+                antes: { descuento: ev.descuentoAplicado || 0 },
+                despues: { descuento: monto, motivo }
+              }, currentUser);
+              toast.success('Descuento aplicado', { description: `${money(monto)} sobre la cotización` });
+              setShowDescuento(false);
+            } else {
+              toast.error('No se pudo aplicar el descuento', { description: result.error });
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

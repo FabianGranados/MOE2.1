@@ -87,6 +87,12 @@ function rowToEvent(row, items = [], pagos = [], historial = []) {
     createdBy: row.comercial_id || null,
     comentarios: row.comentarios || '',
 
+    // Descuento especial (aplicado post-venta por gerencia/dirección)
+    descuentoAplicado: Number(row.descuento_aplicado) || 0,
+    descuentoMotivo: row.descuento_motivo || '',
+    descuentoAplicadoPor: row.descuento_aplicado_por || null,
+    descuentoAplicadoEn: row.descuento_aplicado_en || null,
+
     fechaCreacion: row.fecha_creacion,
     fechaConfirmacionVenta: row.fecha_confirmacion_venta,
 
@@ -168,7 +174,10 @@ function eventToRow(ev) {
     comercial_alias: ev.comercial || null,
     comercial_id: ev.createdBy && isUUID(ev.createdBy) ? ev.createdBy : null,
     comentarios: ev.comentarios || null,
-    fecha_creacion: ev.fechaCreacion || undefined
+    fecha_creacion: ev.fechaCreacion || undefined,
+    // Descuento — NO se incluye acá. El descuento se gestiona vía
+    // aplicarDescuento() del adapter de comisiones (UPDATE separado con
+    // audit). Si lo incluyéramos acá lo sobrescribiríamos en cada save.
   };
 }
 
