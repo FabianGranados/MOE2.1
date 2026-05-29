@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadJSON, saveJSON } from '../data/storage.js';
-import { supabaseEnabled } from '../data/supabase.js';
+import { supabase, supabaseEnabled } from '../data/supabase.js';
 import { fetchAll, upsertEvent, deleteEvent } from '../data/cotizaciones.js';
 
 /**
@@ -11,6 +11,10 @@ import { fetchAll, upsertEvent, deleteEvent } from '../data/cotizaciones.js';
  *
  * Modo Supabase:
  *   · En el mount: fetchAll() trae todo lo visible por RLS.
+ *   · Cuando el usuario hace login (auth state SIGNED_IN), refetcha
+ *     porque el primer fetchAll corrió como anónimo y no vio nada.
+ *   · Cuando hace logout, limpia el estado para que no se filtre al
+ *     siguiente usuario.
  *   · persistEvents(next) compara contra el snapshot anterior y aplica
  *     diff: borra los desaparecidos, upsertea los nuevos o cambiados.
  *
@@ -22,33 +26,48 @@ export function useCotizaciones() {
   const [hydrated, setHydrated] = useState(false);
   const prevRef = useRef([]);
 
-  // ----- carga inicial ------------------------------------------------
+  const reload = useCallback(async () => {
+    try {
+      if (supabaseEnabled) {
+        const events = await fetchAll();
+        setValue(events);
+        prevRef.current = events;
+      } else {
+        const v = await loadJSON('events', []);
+        setValue(v);
+        prevRef.current = v;
+      }
+    } catch (e) {
+      console.warn('[useCotizaciones] reload falló:', e);
+    } finally {
+      setHydrated(true);
+    }
+  }, []);
+
+  // ----- carga inicial + listener de auth -----------------------------
   useEffect(() => {
     let mounted = true;
-    (async () => {
-      try {
-        if (supabaseEnabled) {
-          const events = await fetchAll();
-          if (!mounted) return;
-          setValue(events);
-          prevRef.current = events;
-        } else {
-          const v = await loadJSON('events', []);
-          if (!mounted) return;
-          setValue(v);
-          prevRef.current = v;
-        }
-      } catch (e) {
-        // Si falla la carga (RLS, red, etc.) no dejamos al usuario en
-        // pantalla de spinner para siempre — arrancamos vacío y que vea
-        // los errores en consola.
-        console.warn('[useCotizaciones] hidratación falló, arranco vacío:', e);
-      } finally {
-        if (mounted) setHydrated(true);
+    reload();
+
+    if (!supabaseEnabled) return () => { mounted = false; };
+
+    // Cuando el usuario entra/sale, refrescamos. Esto resuelve el bug
+    // donde el primer fetch corrió antes del login y devolvió vacío.
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (!mounted) return;
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        reload();
+      } else if (event === 'SIGNED_OUT') {
+        setValue([]);
+        prevRef.current = [];
       }
-    })();
-    return () => { mounted = false; };
-  }, []);
+    });
+
+    return () => {
+      mounted = false;
+      sub?.subscription?.unsubscribe();
+    };
+  }, [reload]);
 
   // ----- persist ------------------------------------------------------
   // Devuelve { ok, errors } para que la UI sepa si algo falló y muestre

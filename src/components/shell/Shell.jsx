@@ -186,20 +186,35 @@ export function Shell({
   };
 
   const nuevaVersion = async (ev) => {
-    // Versión nueva arranca desde cero — el comercial pidió que no se
-    // copien los datos para evitar confusiones por dejar valores viejos.
-    // Conservamos sólo el numeroEvento (sigue siendo el mismo cliente)
-    // y la versión incrementada.
+    // Versión nueva COPIA los datos de la versión anterior — en la
+    // práctica cliente, dirección, productos casi siempre se mantienen
+    // y el comercial sólo ajusta lo que pidió cambiar el cliente.
+    // Reseteamos lo que sí tiene que arrancar de cero por versión:
+    // estado, pagos, historial, fechas de confirmación.
     const versiones = events.filter((e) => e.numeroEvento === ev.numeroEvento);
     const maxV = Math.max(...versiones.map((e) => e.version || 1));
-    const fresh = newEvent(ev.numeroEvento, currentUser);
     const clone = {
-      ...fresh,
+      ...ev,
       id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-      version: maxV + 1
+      version: maxV + 1,
+      estado: 'EN ESPERA',
+      finalizado: false,
+      motivoPerdida: '',
+      pagos: [],
+      historial: [],
+      fechaCreacion: ev.fechaCreacion, // se respeta la del padre para auditoría
+      fechaConfirmacionVenta: null,
+      horariosConfirmados: false,
+      createdBy: currentUser?.id,
+      comercial: currentUser?.alias || ev.comercial,
+      // Items con id nuevo para no chocar con la versión anterior en la BD
+      items: (ev.items || []).map((it) => ({
+        ...it,
+        id: `it_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`
+      }))
     };
     await persistEvents([clone, ...events]);
-    toast.success(`Versión ${clone.version} creada`, { description: 'Edita la nueva versión' });
+    toast.success(`Versión ${clone.version} creada`, { description: 'Copiada de la anterior · ajusta lo que cambió' });
     setActiveId(clone.id);
     setView('detail');
     setSection('leads');

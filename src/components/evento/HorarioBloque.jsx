@@ -3,10 +3,30 @@ import { Fld } from '../shared/Fld.jsx';
 import { FRANJAS } from '../../constants.js';
 import { addDias, diffDias, fmtFechaCorta, hoy } from '../../utils/format.js';
 
+// Convierte "08:00" → "8:00 AM (mañana)"  ·  "20:30" → "8:30 PM (noche)"
+// Sirve como ayuda visual al lado del input type="time" que muestra 24h
+// y confunde al usuario (8:00 vs 20:00).
+function formatHoraAmigable(hhmm) {
+  if (!hhmm) return '';
+  const [hRaw, mRaw] = String(hhmm).split(':');
+  const h = parseInt(hRaw, 10);
+  const m = parseInt(mRaw, 10) || 0;
+  if (Number.isNaN(h)) return '';
+  const ampm = h < 12 ? 'AM' : 'PM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const momento =
+    h < 5 ? 'madrugada' :
+    h < 12 ? 'mañana' :
+    h < 18 ? 'tarde' :
+    'noche';
+  return `${h12}:${String(m).padStart(2, '0')} ${ampm} (${momento})`;
+}
+
 export function HorarioHora({ valor, onChange }) {
   const esCerrado = valor.tipo === 'cerrado';
+  const horaAmigable = formatHoraAmigable(valor.hora);
   const resumen = esCerrado
-    ? (valor.hora ? `${valor.hora} h (cerrado)` : 'Horario cerrado · falta hora')
+    ? (valor.hora ? `${valor.hora} h · ${horaAmigable}` : 'Horario cerrado · falta hora')
     : `Horario abierto · ${FRANJAS[valor.franja]}`;
   return (
     <div className="border border-border rounded-xl p-4 bg-surface-sunken/50">
@@ -61,6 +81,11 @@ export function HorarioHora({ valor, onChange }) {
             className="input font-mono text-base tracking-wider"
             style={{ fontVariantNumeric: 'tabular-nums' }}
           />
+          {valor.hora && (
+            <div className="mt-1.5 text-[11px] font-semibold text-brand">
+              → {formatHoraAmigable(valor.hora)}
+            </div>
+          )}
         </Fld>
       )}
 
@@ -202,6 +227,11 @@ export function HorarioBloque({ titulo, valor, onChange, fechaEvento, esDesmonta
             className="input font-mono text-base tracking-wider"
             style={{ fontVariantNumeric: 'tabular-nums' }}
           />
+          {valor.hora && (
+            <div className="mt-1.5 text-[11px] font-semibold text-brand">
+              → {formatHoraAmigable(valor.hora)}
+            </div>
+          )}
         </Fld>
       )}
 
@@ -209,7 +239,9 @@ export function HorarioBloque({ titulo, valor, onChange, fechaEvento, esDesmonta
         <div className="mt-3 pt-3 border-t border-border bg-surface rounded-lg p-2">
           <div className="text-[9px] uppercase tracking-wider text-fg-muted font-bold mb-0.5">Resumen</div>
           <div className="text-xs font-semibold text-fg">
-            {fmtFechaCorta(valor.fecha)} · {esCerrado ? (valor.hora ? `${valor.hora} h` : 'sin hora') : FRANJAS[valor.franja]}
+            {fmtFechaCorta(valor.fecha)} · {esCerrado
+              ? (valor.hora ? `${valor.hora} h · ${formatHoraAmigable(valor.hora)}` : 'sin hora')
+              : FRANJAS[valor.franja]}
           </div>
         </div>
       )}
