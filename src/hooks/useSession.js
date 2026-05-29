@@ -4,6 +4,25 @@ import { supabase, supabaseEnabled } from '../data/supabase.js';
 import { audit } from '../data/audit.js';
 import { USUARIOS } from '../constants.js';
 
+const PROFILE_CACHE_KEY = 'moe-user-profile';
+
+function readCachedProfile(authUserId) {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(PROFILE_CACHE_KEY) : null;
+    const cached = raw ? JSON.parse(raw) : null;
+    if (cached && cached.id === authUserId && cached.rol) return cached;
+  } catch {}
+  return null;
+}
+
+function writeCachedProfile(profile) {
+  try {
+    if (typeof localStorage !== 'undefined' && profile?.id && profile?.rol) {
+      localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profile));
+    }
+  } catch {}
+}
+
 /**
  * Hook de sesión.
  * - Si Supabase está activo: usa supabase.auth (fuente de verdad).
@@ -11,29 +30,68 @@ import { USUARIOS } from '../constants.js';
  *
  * El currentUser expuesto tiene la forma:
  *   { id, email, nombre, alias, rol }
+ *
+ * Optimización (mayo 2026): si tenemos el perfil cacheado en
+ * localStorage de un login previo, lo devolvemos al instante mientras
+ * refrescamos en background. Resuelve el cuelgue del query a
+ * public.usuarios después de SIGNED_IN, que dejaba al usuario atrapado
+ * en loading aunque la sesión sí estaba creada.
  */
 export function useSession() {
   const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState(null);
 
   // --------- Modo Supabase ----------------------------------------------
-  const loadSupabaseUser = useCallback(async (authUser) => {
-    if (!authUser) return null;
-    const { data, error } = await supabase
+  const fetchProfileFromDb = useCallback(async (authUser) => {
+    const fetchPromise = supabase
       .from('usuarios')
       .select('id,email,nombre,alias,role_id,activo')
       .eq('id', authUser.id)
       .maybeSingle();
+    const timeoutPromise = new Promise((resolve) =>
+      setTimeout(() => resolve({ data: null, error: { message: 'TIMEOUT' } }), 8000)
+    );
+    return Promise.race([fetchPromise, timeoutPromise]);
+  }, []);
+
+  const loadSupabaseUser = useCallback(async (authUser) => {
+    if (!authUser) return null;
+
+    // 1) Si tenemos cache válida, devolvemos inmediatamente y refrescamos
+    //    en background sin bloquear la UI.
+    const cached = readCachedProfile(authUser.id);
+    if (cached) {
+      console.log('💾 [loadSupabaseUser] usando perfil cacheado para', authUser.email);
+      // Refresh en background (no awaited, no bloquea)
+      fetchProfileFromDb(authUser).then(({ data, error }) => {
+        if (!error?.message && data) {
+          const fresh = { id: data.id, email: data.email, nombre: data.nombre, alias: data.alias, rol: data.role_id };
+          writeCachedProfile(fresh);
+          setCurrentUser((curr) => (curr?.id === fresh.id ? fresh : curr));
+        }
+      }).catch(() => {});
+      return cached;
+    }
+
+    // 2) Sin cache: fetch con timeout
+    const { data, error } = await fetchProfileFromDb(authUser);
+
+    if (error?.message === 'TIMEOUT') {
+      console.warn('⏱️ [loadSupabaseUser] query a usuarios tardó >8s. Devolviendo stub sinVincular para que el usuario pueda reintentar.');
+      return {
+        id: authUser.id,
+        email: authUser.email,
+        nombre: authUser.email,
+        alias: null,
+        rol: null,
+        sinVincular: true
+      };
+    }
     if (error) {
       console.error('[useSession] ERROR leyendo public.usuarios:', error);
-      console.error('  → auth.uid():', authUser.id);
-      console.error('  → email:', authUser.email);
-      console.error('  → code:', error.code, '· details:', error.details, '· hint:', error.hint);
     }
     if (!data) {
       console.warn('[useSession] Usuario sin fila en public.usuarios');
-      console.warn('  → auth.uid():', authUser.id);
-      console.warn('  → email:', authUser.email);
       console.warn('  Fix: insertar fila en public.usuarios con ese id y role_id.');
     }
     if (error || !data) {
@@ -51,14 +109,16 @@ export function useSession() {
       await supabase.auth.signOut();
       return null;
     }
-    return {
+    const profile = {
       id: data.id,
       email: data.email,
       nombre: data.nombre,
       alias: data.alias,
       rol: data.role_id
     };
-  }, []);
+    writeCachedProfile(profile);
+    return profile;
+  }, [fetchProfileFromDb]);
 
   useEffect(() => {
     if (supabaseEnabled) {
@@ -176,6 +236,9 @@ export function useSession() {
   const logout = useCallback(async () => {
     // Limpiar UI primero — si signOut o audit fallan, el usuario igual sale.
     setCurrentUser(null);
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(PROFILE_CACHE_KEY);
+    } catch {}
     try {
       if (currentUser) {
         audit({ modulo: 'auth', accion: 'logout', entidadTipo: 'usuario', entidadId: currentUser.id }, currentUser);
