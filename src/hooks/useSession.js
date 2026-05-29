@@ -126,20 +126,26 @@ export function useSession() {
   // --------- Login ------------------------------------------------------
   const login = useCallback(async (email, password) => {
     if (supabaseEnabled) {
-      // Timeout de 10s para que el botón no se quede en spinner para
-      // siempre si supabase auth está lento o la red está mala.
+      // Timeout generoso (25s) para conexiones lentas hacia Supabase
+      // (proyecto en US, usuario en Colombia, latencia típica 150-300ms).
+      // Importante: aunque el timeout dispare, la promesa de auth
+      // SIGUE corriendo en background y puede completarse después —
+      // por eso el mensaje sugiere recargar (probablemente ya entró).
       const authPromise = supabase.auth.signInWithPassword({
         email: email.toLowerCase().trim(),
         password: password.trim()
       });
       const timeoutPromise = new Promise((resolve) =>
-        setTimeout(() => resolve({ error: { message: 'TIMEOUT' } }), 10000)
+        setTimeout(() => resolve({ error: { message: 'TIMEOUT' } }), 25000)
       );
       const result = await Promise.race([authPromise, timeoutPromise]);
       const { data, error } = result;
 
       if (error?.message === 'TIMEOUT') {
-        return { ok: false, error: 'La conexión con el servidor está lenta. Intenta de nuevo.' };
+        return {
+          ok: false,
+          error: 'La conexión está lenta. Recarga la página (F5) — es muy probable que ya hayas entrado.'
+        };
       }
       if (error) return { ok: false, error: 'Email o contraseña incorrectos' };
 
