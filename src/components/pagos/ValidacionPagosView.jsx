@@ -1,0 +1,303 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle, CheckCircle2, ChevronRight, Clock, FileText,
+  Pause, ShieldCheck, X, XCircle
+} from 'lucide-react';
+import { PageHeader } from '../shared/PageHeader.jsx';
+import { EmptyState } from '../shared/EmptyState.jsx';
+import { Modal } from '../shared/Modal.jsx';
+import { Fld } from '../shared/Fld.jsx';
+import { fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
+import { resolverPago } from '../../data/pagos.js';
+import { audit } from '../../data/audit.js';
+
+const FILTROS = [
+  { key: 'pendiente', label: 'Pendientes',     color: 'amber' },
+  { key: 'en_espera', label: 'En espera',      color: 'sky' },
+  { key: 'rechazado', label: 'Rechazados',     color: 'red' },
+  { key: 'validado',  label: 'Validados',      color: 'emerald' }
+];
+
+export function ValidacionPagosView({ events, currentUser, reloadEvents }) {
+  const [filtro, setFiltro] = useState('pendiente');
+  const [pagoEnAccion, setPagoEnAccion] = useState(null); // { pago, ev, accion }
+
+  // Aplanar todos los pagos de todos los events
+  const pagosAplanados = useMemo(() => {
+    const out = [];
+    (events || []).forEach((ev) => {
+      (ev.pagos || []).forEach((p) => {
+        out.push({ pago: p, ev });
+      });
+    });
+    return out;
+  }, [events]);
+
+  const conteos = useMemo(() => {
+    const c = { pendiente: 0, validado: 0, rechazado: 0, en_espera: 0 };
+    pagosAplanados.forEach(({ pago }) => {
+      const estado = pago.estado || (pago.validado ? 'validado' : 'pendiente');
+      if (c[estado] !== undefined) c[estado]++;
+    });
+    return c;
+  }, [pagosAplanados]);
+
+  const filtrados = useMemo(() => {
+    return pagosAplanados
+      .filter(({ pago }) => {
+        const estado = pago.estado || (pago.validado ? 'validado' : 'pendiente');
+        return estado === filtro;
+      })
+      .sort((a, b) => (a.pago.fecha < b.pago.fecha ? -1 : 1));
+  }, [pagosAplanados, filtro]);
+
+  const ejecutarAccion = async (estado, motivo) => {
+    if (!pagoEnAccion) return;
+    const { pago, ev } = pagoEnAccion;
+    const res = await resolverPago(pago.id, estado, motivo, currentUser);
+    if (res.ok) {
+      audit({
+        modulo: 'pagos',
+        accion: estado === 'validado' ? 'validar' : estado === 'rechazado' ? 'rechazar' : 'en_espera',
+        entidadTipo: 'pago',
+        entidadId: pago.id,
+        antes: { estado: pago.estado || 'pendiente' },
+        despues: { estado, motivo, monto: pago.monto, cotizacion: `${ev.numeroEvento}-${ev.version || 1}` }
+      }, currentUser);
+      await reloadEvents();
+      setPagoEnAccion(null);
+    }
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto">
+      <PageHeader
+        title="Validación de pagos"
+        subtitle="Revisa los soportes contra el banco y aprueba, rechaza o deja en espera"
+        eyebrow={<><ShieldCheck className="w-3.5 h-3.5" /> Contabilidad</>}
+      />
+
+      {/* Filtros con contadores */}
+      <div className="card p-3 mb-5 flex flex-wrap gap-2">
+        {FILTROS.map((f) => (
+          <button
+            key={f.key}
+            onClick={() => setFiltro(f.key)}
+            className={`px-3 py-2 rounded-full text-xs font-semibold border transition flex items-center gap-2 ${
+              filtro === f.key
+                ? `bg-${f.color}-100 dark:bg-${f.color}-500/20 text-${f.color}-800 dark:text-${f.color}-300 border-${f.color}-300 dark:border-${f.color}-500/40`
+                : 'bg-surface-sunken text-fg-muted border-border hover:border-brand/30'
+            }`}
+          >
+            {f.label}
+            <span className="bg-surface px-1.5 py-0.5 rounded-full font-mono text-[10px]">
+              {conteos[f.key] || 0}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* Lista de pagos */}
+      {filtrados.length === 0 ? (
+        <EmptyState
+          icon={CheckCircle2}
+          title={filtro === 'pendiente' ? '¡Todo al día!' : 'Sin pagos en este estado'}
+          description={filtro === 'pendiente'
+            ? 'No hay pagos pendientes de validación.'
+            : 'Cuando un pago pase a este estado, aparecerá acá.'}
+        />
+      ) : (
+        <ul className="space-y-3">
+          {filtrados.map(({ pago, ev }) => (
+            <PagoRow
+              key={pago.id}
+              pago={pago}
+              ev={ev}
+              onAccion={(accion) => setPagoEnAccion({ pago, ev, accion })}
+            />
+          ))}
+        </ul>
+      )}
+
+      {pagoEnAccion && (
+        <ModalAccionPago
+          accion={pagoEnAccion.accion}
+          pago={pagoEnAccion.pago}
+          ev={pagoEnAccion.ev}
+          onCancel={() => setPagoEnAccion(null)}
+          onConfirm={ejecutarAccion}
+        />
+      )}
+    </div>
+  );
+}
+
+function PagoRow({ pago, ev, onAccion }) {
+  const estado = pago.estado || (pago.validado ? 'validado' : 'pendiente');
+
+  return (
+    <li className="card p-4">
+      <div className="flex items-start gap-4">
+        {/* Foto soporte */}
+        {pago.foto ? (
+          <a
+            href={pago.foto}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-20 h-20 rounded-lg overflow-hidden bg-surface-sunken flex-shrink-0 border border-border hover:border-brand/40 transition"
+            title="Ver soporte completo"
+          >
+            <img src={pago.foto} alt="" className="w-full h-full object-cover" />
+          </a>
+        ) : (
+          <div className="w-20 h-20 rounded-lg bg-surface-sunken flex items-center justify-center flex-shrink-0 border border-dashed border-border">
+            <FileText className="w-6 h-6 text-fg-subtle" />
+          </div>
+        )}
+
+        {/* Datos */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-baseline gap-2 flex-wrap mb-1">
+            <span className="text-2xl font-bold font-mono">{money(pago.monto)}</span>
+            <span className="chip bg-surface-sunken text-fg-muted border-border">{pago.metodo}</span>
+            <EstadoChip estado={estado} />
+          </div>
+          <div className="text-xs text-fg-muted space-y-0.5">
+            <div className="flex flex-wrap gap-x-3">
+              <span><strong>Cotización:</strong> <span className="font-mono">{ev.numeroEvento}-{ev.version || 1}</span> · {ev.razonSocial || 'Sin nombre'}</span>
+            </div>
+            <div className="flex flex-wrap gap-x-3">
+              <span>📅 Fecha del pago: <strong>{fmtFechaCorta(pago.fecha)}</strong></span>
+              {pago.banco && <span>🏦 {pago.banco}</span>}
+              {pago.referencia && <span>Ref: <span className="font-mono">{pago.referencia}</span></span>}
+            </div>
+            {pago.notas && (
+              <div className="text-[11px] text-fg-subtle italic">📝 {pago.notas}</div>
+            )}
+            {estado === 'validado' && pago.fechaValidacion && (
+              <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                ✓ Validado · {fmtFechaLarga(pago.fechaValidacion)}
+              </div>
+            )}
+            {pago.motivoResolucion && (
+              <div className="text-[11px] text-fg-subtle">📌 {pago.motivoResolucion}</div>
+            )}
+          </div>
+        </div>
+
+        {/* Acciones */}
+        {estado === 'pendiente' && (
+          <div className="flex flex-col gap-1.5 flex-shrink-0">
+            <button onClick={() => onAccion('validado')} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-full flex items-center gap-1 transition">
+              <ShieldCheck className="w-3.5 h-3.5" /> Aprobar
+            </button>
+            <button onClick={() => onAccion('rechazado')} className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-full flex items-center gap-1 transition">
+              <XCircle className="w-3.5 h-3.5" /> Rechazar
+            </button>
+            <button onClick={() => onAccion('en_espera')} className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold rounded-full flex items-center gap-1 transition">
+              <Pause className="w-3.5 h-3.5" /> En espera
+            </button>
+          </div>
+        )}
+        {estado === 'en_espera' && (
+          <div className="flex flex-col gap-1.5 flex-shrink-0">
+            <button onClick={() => onAccion('validado')} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-full flex items-center gap-1 transition">
+              <ShieldCheck className="w-3.5 h-3.5" /> Aprobar
+            </button>
+            <button onClick={() => onAccion('rechazado')} className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-full flex items-center gap-1 transition">
+              <XCircle className="w-3.5 h-3.5" /> Rechazar
+            </button>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function EstadoChip({ estado }) {
+  const map = {
+    pendiente: { label: 'Pendiente',  icon: Clock,         className: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40' },
+    validado:  { label: 'Validado',   icon: ShieldCheck,   className: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40' },
+    rechazado: { label: 'Rechazado',  icon: XCircle,       className: 'bg-red-100 text-red-800 border-red-300 dark:bg-red-500/20 dark:text-red-300 dark:border-red-500/40' },
+    en_espera: { label: 'En espera',  icon: Pause,         className: 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-500/40' }
+  }[estado] || { label: estado, icon: AlertTriangle, className: '' };
+  const Icon = map.icon;
+  return (
+    <span className={`chip ${map.className}`}>
+      <Icon className="w-3 h-3" /> {map.label}
+    </span>
+  );
+}
+
+function ModalAccionPago({ accion, pago, ev, onCancel, onConfirm }) {
+  const [motivo, setMotivo] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const config = {
+    validado: { title: 'Aprobar pago',  subtitle: 'Confirma que viste la plata en el banco', cta: 'Aprobar pago', color: 'emerald', requiereMotivo: false },
+    rechazado: { title: 'Rechazar pago', subtitle: 'El soporte no es válido o no entró al banco', cta: 'Rechazar', color: 'red', requiereMotivo: true },
+    en_espera: { title: 'Dejar en espera', subtitle: 'Necesitas más información para decidir', cta: 'Dejar en espera', color: 'sky', requiereMotivo: true }
+  }[accion];
+
+  const submit = async () => {
+    if (config.requiereMotivo && !motivo.trim()) return;
+    setBusy(true);
+    await onConfirm(accion, motivo.trim() || null);
+    setBusy(false);
+  };
+
+  return (
+    <Modal open onClose={onCancel} title={config.title} subtitle={config.subtitle}>
+      <div className="space-y-4">
+        <div className="card p-3 bg-surface-sunken/40">
+          <div className="text-xs text-fg-muted mb-1">Cotización</div>
+          <div className="text-sm font-bold">{ev.numeroEvento}-{ev.version || 1} · {ev.razonSocial}</div>
+          <div className="mt-2 grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <div className="text-fg-muted">Monto</div>
+              <div className="font-mono font-bold">{money(pago.monto)}</div>
+            </div>
+            <div>
+              <div className="text-fg-muted">Banco · Ref</div>
+              <div className="font-mono">{pago.banco || '—'} · {pago.referencia || '—'}</div>
+            </div>
+          </div>
+        </div>
+
+        <Fld
+          label={config.requiereMotivo ? 'Motivo (obligatorio)' : 'Notas (opcional)'}
+          required={config.requiereMotivo}
+        >
+          <textarea
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            rows={3}
+            placeholder={
+              accion === 'rechazado'
+                ? 'ej. La plata no entró al banco — soporte falso'
+                : accion === 'en_espera'
+                ? 'ej. Falta confirmar referencia con el cliente'
+                : ''
+            }
+            className="input resize-none"
+          />
+        </Fld>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button onClick={onCancel} className="btn-ghost" disabled={busy}>Cancelar</button>
+          <button
+            onClick={submit}
+            disabled={busy || (config.requiereMotivo && !motivo.trim())}
+            className={`px-4 py-2 rounded-full text-xs font-bold text-white transition ${
+              accion === 'validado' ? 'bg-emerald-600 hover:bg-emerald-700' :
+              accion === 'rechazado' ? 'bg-red-600 hover:bg-red-700' :
+              'bg-sky-600 hover:bg-sky-700'
+            } disabled:opacity-50`}
+          >
+            {busy ? 'Guardando...' : config.cta}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

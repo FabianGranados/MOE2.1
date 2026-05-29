@@ -39,6 +39,11 @@ export function Sidebar({ menu, section, onNavigate, currentUser, onLogout, them
               >
                 <Icon className={`w-4 h-4 ${active ? 'text-white' : 'text-stone-500 group-hover:text-stone-300'}`} />
                 <span className="flex-1 text-left">{m.label}</span>
+                {m.badge > 0 && (
+                  <span className="px-1.5 py-0.5 bg-rose-500/20 text-rose-300 text-[10px] font-bold rounded-full font-mono">
+                    {m.badge}
+                  </span>
+                )}
                 {active && <span className="w-1 h-4 rounded-full bg-rose-500" />}
               </button>
             );

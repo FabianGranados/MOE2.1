@@ -119,7 +119,11 @@ function rowToEvent(row, items = [], pagos = [], historial = []) {
       referencia: p.referencia || '',
       notas: p.notas || '',
       foto: p.foto_url || '',
-      validado: !!p.validado,
+      // Estado: pendiente | validado | rechazado | en_espera (migración 014)
+      estado: p.estado || (p.validado ? 'validado' : 'pendiente'),
+      motivoResolucion: p.motivo_resolucion || '',
+      validado: !!p.validado, // se mantiene para código legacy
+      validadoPor: p.validado_por || null,
       fechaValidacion: p.validado_en
     })),
 

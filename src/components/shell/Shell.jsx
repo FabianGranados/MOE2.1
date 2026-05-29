@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Briefcase, DollarSign, LayoutDashboard, Loader2, Package, Sun, Truck
+  Briefcase, DollarSign, LayoutDashboard, Loader2, Package, ShieldCheck, Sun, Truck
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
 import { Topbar } from './Topbar.jsx';
@@ -14,6 +14,7 @@ import { LeadsView } from '../leads/LeadsView.jsx';
 import { ComisionesView } from '../comisiones/ComisionesView.jsx';
 import { CatalogoView } from '../catalogo/CatalogoView.jsx';
 import { RemisionesView } from '../remisiones/RemisionesView.jsx';
+import { ValidacionPagosView } from '../pagos/ValidacionPagosView.jsx';
 import { EventForm } from '../evento/EventForm.jsx';
 import { audit } from '../../data/audit.js';
 import { useHotkey } from '../../hooks/useHotkey.js';
@@ -29,6 +30,7 @@ const MENU = [
   { key: 'dashboard',  label: 'Dashboard',            short: 'Dashboard', icon: LayoutDashboard, roles: ['gerencia_general', 'direccion_comercial', 'coord_admin_financiero', 'coord_admin_control'] },
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
+  { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
   { key: 'comisiones', label: 'Comisiones',           short: 'Comisión',  icon: DollarSign,      roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_financiero', 'contador_externo', 'asistente_contable'] },
   { key: 'catalogo',   label: 'Catálogo',             short: 'Catálogo',  icon: Package,         roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica'] }
 ];
@@ -38,8 +40,8 @@ const SECCION_INICIAL_POR_ROL = {
   gerencia_general:        'dashboard',
   direccion_comercial:     'hoy',
   asesor_comercial:        'hoy',
-  contador_externo:        'comisiones',
-  asistente_contable:      'comisiones',
+  contador_externo:        'pagos',
+  asistente_contable:      'pagos',
   coord_admin_financiero:  'dashboard',
   coord_admin_control:     'dashboard',
   jefe_bodega:             'remisiones',
@@ -48,7 +50,7 @@ const SECCION_INICIAL_POR_ROL = {
 };
 
 export function Shell({
-  currentUser, events, persistEvents, catalogo, persistCatalogo,
+  currentUser, events, persistEvents, reloadEvents, catalogo, persistCatalogo,
   remisionesApi, comisionesData, onLogout
 }) {
   const { theme, toggle: toggleTheme } = useTheme();
@@ -92,9 +94,28 @@ export function Shell({
   useHotkey('mod+k', () => setCmdOpen(true), []);
   useHotkey('mod+n', openNew, []);
 
+  // Contadores que aparecen como badge al lado del item del sidebar.
+  const pagosPendientesCount = useMemo(() => {
+    let n = 0;
+    (events || []).forEach((ev) => {
+      (ev.pagos || []).forEach((p) => {
+        const estado = p.estado || (p.validado ? 'validado' : 'pendiente');
+        if (estado === 'pendiente') n++;
+      });
+    });
+    return n;
+  }, [events]);
+
   const menu = useMemo(
-    () => MENU.filter((m) => m.roles.includes(currentUser.rol)),
-    [currentUser.rol]
+    () => MENU
+      .filter((m) => m.roles.includes(currentUser.rol))
+      .map((m) => {
+        if (m.badge === 'pagos_pendientes') {
+          return { ...m, badge: pagosPendientesCount };
+        }
+        return m;
+      }),
+    [currentUser.rol, pagosPendientesCount]
   );
 
   const eventosVisibles = useMemo(() => {
@@ -301,6 +322,13 @@ export function Shell({
                   onMarcarVendida={marcarVendida}
                   onMarcarPerdida={marcarPerdida}
                   onNuevaVersion={nuevaVersion}
+                />
+              )}
+              {view === 'list' && section === 'pagos' && (
+                <ValidacionPagosView
+                  events={events}
+                  currentUser={currentUser}
+                  reloadEvents={reloadEvents}
                 />
               )}
               {view === 'list' && section === 'comisiones' && (

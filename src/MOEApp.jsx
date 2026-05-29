@@ -12,7 +12,7 @@ import { useSession } from './hooks/useSession.js';
 
 export default function MOEApp() {
   const { loading, currentUser, login, logout } = useSession();
-  const [events, persistEvents, eventsHydrated]       = useCotizaciones();
+  const [events, persistEvents, eventsHydrated, reloadEvents] = useCotizaciones();
   const [catalogo, persistCatalogo, catalogoHydrated] = usePersistedState('catalogo', PRODUCTOS_INICIAL);
   const remisionesApi = useRemisiones();
   const comisionesData = useComisionesData();
@@ -34,6 +34,7 @@ export default function MOEApp() {
         currentUser={currentUser}
         events={events}
         persistEvents={persistEvents}
+        reloadEvents={reloadEvents}
         catalogo={catalogo}
         persistCatalogo={persistCatalogo}
         remisionesApi={remisionesApi}

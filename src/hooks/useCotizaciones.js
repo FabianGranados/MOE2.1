@@ -139,5 +139,5 @@ export function useCotizaciones() {
     return { ok: errors.length === 0, errors };
   }, []);
 
-  return [value, persist, hydrated];
+  return [value, persist, hydrated, reload];
 }
