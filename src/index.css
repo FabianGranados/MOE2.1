@@ -65,6 +65,13 @@
   input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   input[type='number'] { -moz-appearance: textfield; }
 
+  /* En dark mode el icono del date/time picker queda casi invisible.
+     Lo invertimos para que se vea blanco sobre fondo oscuro. */
+  .dark input[type='date']::-webkit-calendar-picker-indicator,
+  .dark input[type='time']::-webkit-calendar-picker-indicator {
+    filter: invert(1) brightness(0.9);
+  }
+
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: rgb(var(--border-strong)); border-radius: 10px; border: 2px solid rgb(var(--surface-sunken)); }
