@@ -1,12 +1,22 @@
 import { useState } from 'react';
-import { DollarSign, FileText, Plus, Trash2 } from 'lucide-react';
+import { DollarSign, FileText, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { Confirm } from '../shared/Confirm.jsx';
 import { ModalPago } from './ModalPago.jsx';
 import { REGLAS_PAGO } from '../../constants.js';
-import { fmtFecha, money } from '../../utils/format.js';
+import { fmtFecha, fmtFechaLarga, money } from '../../utils/format.js';
 import { calcPagado, calcTotal } from '../../utils/calculos.js';
+import { audit } from '../../data/audit.js';
 
-export function TabPagos({ ev, set }) {
+// Sólo estos roles pueden marcar un pago como validado. Los pagos no
+// validados NO cuentan para comisión.
+const ROLES_VALIDADOR = new Set([
+  'gerencia_general',
+  'contador_externo',
+  'asistente_contable',
+  'coord_admin_financiero'
+]);
+
+export function TabPagos({ ev, set, currentUser }) {
   const [showForm, setShowForm] = useState(false);
   const [confirmDel, setConfirmDel] = useState(null);
 
@@ -14,6 +24,8 @@ export function TabPagos({ ev, set }) {
   const pagado = calcPagado(ev);
   const saldo = total - pagado;
   const pct = total > 0 ? Math.round((pagado / total) * 100) : 0;
+
+  const puedeValidar = ROLES_VALIDADOR.has(currentUser?.rol);
 
   const addPago = (pago) => {
     set({ pagos: [...(ev.pagos || []), pago] });
@@ -23,12 +35,31 @@ export function TabPagos({ ev, set }) {
     set({ pagos: ev.pagos.filter((p) => p.id !== id) });
     setConfirmDel(null);
   };
-  const validarPago = (id) =>
+  const validarPago = (id) => {
+    if (!puedeValidar) return;
+    const pago = ev.pagos.find((p) => p.id === id);
     set({
       pagos: ev.pagos.map((p) =>
-        p.id === id ? { ...p, validado: true, fechaValidacion: new Date().toISOString() } : p
+        p.id === id
+          ? {
+              ...p,
+              validado: true,
+              fechaValidacion: new Date().toISOString(),
+              validadoPor: currentUser?.id || null,
+              validadoPorNombre: currentUser?.nombre || null
+            }
+          : p
       )
     });
+    audit({
+      modulo: 'pagos',
+      accion: 'validar',
+      entidadTipo: 'pago',
+      entidadId: id,
+      antes: { validado: false },
+      despues: { validado: true, monto: pago?.monto }
+    }, currentUser);
+  };
 
   return (
     <div className="space-y-4">
@@ -97,23 +128,37 @@ export function TabPagos({ ev, set }) {
                   <div className="text-sm font-bold font-mono">{money(p.monto)}</div>
                   <span className="chip bg-surface-sunken text-fg-muted border-border">{p.metodo}</span>
                   {p.validado ? (
-                    <span className="chip bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30">✓ Validado</span>
+                    <span className="chip bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30">
+                      <ShieldCheck className="w-3 h-3" /> Validado
+                    </span>
                   ) : (
-                    <span className="chip bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30">Por validar</span>
+                    <span className="chip bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30">
+                      <Lock className="w-3 h-3" /> Por validar
+                    </span>
                   )}
                 </div>
                 <div className="text-[11px] text-fg-muted mt-0.5">
                   {fmtFecha(p.fecha)} · {p.banco || '—'} {p.referencia && `· Ref: ${p.referencia}`}
                 </div>
+                {p.validado && p.validadoPorNombre && (
+                  <div className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-0.5">
+                    Validado por {p.validadoPorNombre}{p.fechaValidacion && ` · ${fmtFechaLarga(p.fechaValidacion)}`}
+                  </div>
+                )}
               </div>
               <div className="flex flex-col gap-1">
-                {!p.validado && (
+                {!p.validado && puedeValidar && (
                   <button
                     onClick={() => validarPago(p.id)}
-                    className="text-[10px] px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full font-medium transition"
+                    className="text-[10px] px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full font-medium transition flex items-center gap-1"
                   >
-                    ✓ Validar
+                    <ShieldCheck className="w-3 h-3" /> Validar
                   </button>
+                )}
+                {!p.validado && !puedeValidar && (
+                  <span className="text-[10px] text-fg-subtle italic px-2 py-1">
+                    Sólo contabilidad
+                  </span>
                 )}
                 <button
                   onClick={() => setConfirmDel(p.id)}

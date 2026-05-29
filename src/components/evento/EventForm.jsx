@@ -239,7 +239,7 @@ export function EventForm({
             </fieldset>
           )}
           {wizardStep === 3 && vendido && (
-            <TabPagos ev={ev} set={set} />
+            <TabPagos ev={ev} set={set} currentUser={currentUser} />
           )}
         </motion.div>
 
