@@ -27,11 +27,25 @@ import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 const MENU = [
   { key: 'hoy',        label: 'HOY',                  short: 'Hoy',       icon: Sun,             roles: ['direccion_comercial', 'asesor_comercial'] },
   { key: 'dashboard',  label: 'Dashboard',            short: 'Dashboard', icon: LayoutDashboard, roles: ['gerencia_general', 'direccion_comercial', 'coord_admin_financiero', 'coord_admin_control'] },
-  { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control', 'asistente_contable'] },
+  { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
-  { key: 'comisiones', label: 'Comisiones',           short: 'Comisión',  icon: DollarSign,      roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_financiero', 'contador_externo'] },
+  { key: 'comisiones', label: 'Comisiones',           short: 'Comisión',  icon: DollarSign,      roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_financiero', 'contador_externo', 'asistente_contable'] },
   { key: 'catalogo',   label: 'Catálogo',             short: 'Catálogo',  icon: Package,         roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica'] }
 ];
+
+// Sección de arranque según el rol (lo más útil para empezar el día).
+const SECCION_INICIAL_POR_ROL = {
+  gerencia_general:        'dashboard',
+  direccion_comercial:     'hoy',
+  asesor_comercial:        'hoy',
+  contador_externo:        'comisiones',
+  asistente_contable:      'comisiones',
+  coord_admin_financiero:  'dashboard',
+  coord_admin_control:     'dashboard',
+  jefe_bodega:             'remisiones',
+  coord_logistica:         'remisiones',
+  logistico_campo:         'remisiones'
+};
 
 export function Shell({
   currentUser, events, persistEvents, catalogo, persistCatalogo,
@@ -39,8 +53,8 @@ export function Shell({
 }) {
   const { theme, toggle: toggleTheme } = useTheme();
   const { confirmLeave } = useDirtyGuard();
-  const [section, setSection] = useState(() =>
-    currentUser.rol === 'gerencia_general' ? 'dashboard' : 'hoy'
+  const [section, setSection] = useState(
+    () => SECCION_INICIAL_POR_ROL[currentUser.rol] || 'hoy'
   );
   const [activeId, setActiveId] = useState(null);
   const [view, setView] = useState('list');
