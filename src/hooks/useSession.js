@@ -63,27 +63,53 @@ export function useSession() {
   useEffect(() => {
     if (supabaseEnabled) {
       let mounted = true;
-      (async () => {
+      let initialResolved = false;
+
+      const resolveInitial = () => {
+        if (mounted && !initialResolved) {
+          initialResolved = true;
+          setLoading(false);
+        }
+      };
+
+      // Suscribirse a auth state. INITIAL_SESSION dispara casi de
+      // inmediato (con o sin sesión cacheada). Eso resuelve el loading.
+      // Eventos siguientes (SIGNED_IN, SIGNED_OUT, TOKEN_REFRESHED) sólo
+      // actualizan currentUser sin volver a tocar loading.
+      //
+      // Bug viejo: hacíamos `await supabase.auth.getSession()` en un IIFE
+      // y si el refresh de token se colgaba (red mala, token vencido),
+      // el `setLoading(false)` del finally nunca corría → la app quedaba
+      // pegada en "Cargando MOE..." para siempre. Solo se arreglaba
+      // borrando localStorage o usando modo incógnito.
+      const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
+        if (!mounted) return;
         try {
-          const { data: { session } } = await supabase.auth.getSession();
-          if (!mounted) return;
           const u = await loadSupabaseUser(session?.user);
           if (mounted) setCurrentUser(u);
         } catch (e) {
-          console.warn('[useSession] getSession falló:', e);
-        } finally {
-          if (mounted) setLoading(false);
-        }
-      })();
-      const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
-        try {
-          const u = await loadSupabaseUser(session?.user);
-          setCurrentUser(u);
-        } catch (e) {
           console.warn('[useSession] onAuthStateChange:', e);
+        } finally {
+          resolveInitial();
         }
       });
-      return () => { mounted = false; sub?.subscription?.unsubscribe(); };
+
+      // Red de seguridad: si por la razón que sea onAuthStateChange no
+      // dispara INITIAL_SESSION en 5s (token refresh colgado, red mala),
+      // forzamos loading=false. El usuario verá el login; si tenía sesión
+      // válida, vuelve a entrar limpio. Mejor que un spinner eterno.
+      const timeoutId = setTimeout(() => {
+        if (!initialResolved && mounted) {
+          console.warn('[useSession] auth no respondió en 5s, asumiendo sin sesión');
+          resolveInitial();
+        }
+      }, 5000);
+
+      return () => {
+        mounted = false;
+        clearTimeout(timeoutId);
+        sub?.subscription?.unsubscribe();
+      };
     }
     // Modo demo: lee de localStorage
     (async () => {
