@@ -74,19 +74,17 @@ export function useSession() {
 
       // Suscribirse a auth state. INITIAL_SESSION dispara casi de
       // inmediato (con o sin sesión cacheada). Eso resuelve el loading.
-      // Eventos siguientes (SIGNED_IN, SIGNED_OUT, TOKEN_REFRESHED) sólo
-      // actualizan currentUser sin volver a tocar loading.
-      //
-      // Bug viejo: hacíamos `await supabase.auth.getSession()` en un IIFE
-      // y si el refresh de token se colgaba (red mala, token vencido),
-      // el `setLoading(false)` del finally nunca corría → la app quedaba
-      // pegada en "Cargando MOE..." para siempre. Solo se arreglaba
-      // borrando localStorage o usando modo incógnito.
-      const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      // SIGNED_IN dispara después de login exitoso → carga el perfil
+      // y dispara audit. SIGNED_OUT limpia.
+      const { data: sub } = supabase.auth.onAuthStateChange(async (event, session) => {
         if (!mounted) return;
         try {
           const u = await loadSupabaseUser(session?.user);
           if (mounted) setCurrentUser(u);
+          // Audit sólo cuando es un login real (no la sesión inicial)
+          if (event === 'SIGNED_IN' && u && !u.sinVincular) {
+            audit({ modulo: 'auth', accion: 'login', entidadTipo: 'usuario', entidadId: u.id }, u);
+          }
         } catch (e) {
           console.warn('[useSession] onAuthStateChange:', e);
         } finally {
@@ -128,20 +126,28 @@ export function useSession() {
   // --------- Login ------------------------------------------------------
   const login = useCallback(async (email, password) => {
     if (supabaseEnabled) {
-      const { data, error } = await supabase.auth.signInWithPassword({
+      // Timeout de 10s para que el botón no se quede en spinner para
+      // siempre si supabase auth está lento o la red está mala.
+      const authPromise = supabase.auth.signInWithPassword({
         email: email.toLowerCase().trim(),
         password: password.trim()
       });
-      if (error) return { ok: false, error: 'Email o contraseña incorrectos' };
-      const u = await loadSupabaseUser(data.user);
-      if (!u) return { ok: false, error: 'Usuario inactivo o no vinculado' };
-      if (u.sinVincular) {
-        await supabase.auth.signOut();
-        return { ok: false, error: 'Tu cuenta existe pero no está vinculada a un rol. Contacta a Gerencia.' };
+      const timeoutPromise = new Promise((resolve) =>
+        setTimeout(() => resolve({ error: { message: 'TIMEOUT' } }), 10000)
+      );
+      const result = await Promise.race([authPromise, timeoutPromise]);
+      const { data, error } = result;
+
+      if (error?.message === 'TIMEOUT') {
+        return { ok: false, error: 'La conexión con el servidor está lenta. Intenta de nuevo.' };
       }
-      setCurrentUser(u);
-      audit({ modulo: 'auth', accion: 'login', entidadTipo: 'usuario', entidadId: u.id }, u);
-      return { ok: true, user: u };
+      if (error) return { ok: false, error: 'Email o contraseña incorrectos' };
+
+      // No esperamos loadSupabaseUser ni hacemos audit acá — el
+      // listener onAuthStateChange lo hace cuando dispara SIGNED_IN.
+      // Eso desbloquea el spinner del botón inmediatamente y deja que
+      // MOEApp renderice Shell cuando currentUser se actualice.
+      return { ok: true, user: data?.user };
     }
     // Modo demo
     const u = USUARIOS.find(
