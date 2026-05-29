@@ -77,16 +77,19 @@ export function useSession() {
       // SIGNED_IN dispara después de login exitoso → carga el perfil
       // y dispara audit. SIGNED_OUT limpia.
       const { data: sub } = supabase.auth.onAuthStateChange(async (event, session) => {
+        console.log('🔔 [useSession] onAuthStateChange event:', event, 'session?', !!session);
         if (!mounted) return;
         try {
+          if (session?.user) console.log('  → cargando perfil de:', session.user.email);
           const u = await loadSupabaseUser(session?.user);
+          console.log('  → perfil cargado:', u ? `rol=${u.rol}, alias=${u.alias}` : 'null');
           if (mounted) setCurrentUser(u);
           // Audit sólo cuando es un login real (no la sesión inicial)
           if (event === 'SIGNED_IN' && u && !u.sinVincular) {
             audit({ modulo: 'auth', accion: 'login', entidadTipo: 'usuario', entidadId: u.id }, u);
           }
         } catch (e) {
-          console.warn('[useSession] onAuthStateChange:', e);
+          console.error('❌ [useSession] onAuthStateChange ERROR:', e);
         } finally {
           resolveInitial();
         }
@@ -126,11 +129,9 @@ export function useSession() {
   // --------- Login ------------------------------------------------------
   const login = useCallback(async (email, password) => {
     if (supabaseEnabled) {
-      // Timeout generoso (25s) para conexiones lentas hacia Supabase
-      // (proyecto en US, usuario en Colombia, latencia típica 150-300ms).
-      // Importante: aunque el timeout dispare, la promesa de auth
-      // SIGUE corriendo en background y puede completarse después —
-      // por eso el mensaje sugiere recargar (probablemente ya entró).
+      console.log('🔐 [login] iniciando signInWithPassword para:', email);
+      const t0 = Date.now();
+
       const authPromise = supabase.auth.signInWithPassword({
         email: email.toLowerCase().trim(),
         password: password.trim()
@@ -140,6 +141,11 @@ export function useSession() {
       );
       const result = await Promise.race([authPromise, timeoutPromise]);
       const { data, error } = result;
+      const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+
+      console.log(`🔐 [login] signInWithPassword respondió en ${elapsed}s · error?`, error?.message || 'no');
+      if (data?.session) console.log('  → session creada ✓');
+      if (data?.user) console.log('  → user.id:', data.user.id);
 
       if (error?.message === 'TIMEOUT') {
         return {
@@ -151,8 +157,6 @@ export function useSession() {
 
       // No esperamos loadSupabaseUser ni hacemos audit acá — el
       // listener onAuthStateChange lo hace cuando dispara SIGNED_IN.
-      // Eso desbloquea el spinner del botón inmediatamente y deja que
-      // MOEApp renderice Shell cuando currentUser se actualice.
       return { ok: true, user: data?.user };
     }
     // Modo demo
