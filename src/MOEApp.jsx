@@ -1,5 +1,6 @@
 import { Login } from './components/auth/Login.jsx';
 import { Shell } from './components/shell/Shell.jsx';
+import { ClientePortal } from './components/cliente/ClientePortal.jsx';
 import { SpinnerPage } from './components/shared/Skeleton.jsx';
 import { SinVincular } from './components/shared/SinVincular.jsx';
 import { PRODUCTOS_INICIAL, ROLES } from './constants.js';
@@ -28,6 +29,17 @@ export default function MOEApp() {
   // Usuario autenticado pero sin vincular a un rol válido
   if (!currentUser.rol || !ROLES[currentUser.rol]) {
     return <SinVincular email={currentUser.email} onLogout={logout} />;
+  }
+
+  // El cliente final ve un portal simplificado, no el shell interno.
+  if (currentUser.rol === 'cliente') {
+    return (
+      <ClientePortal
+        currentUser={currentUser}
+        events={events}
+        onLogout={logout}
+      />
+    );
   }
 
   return (

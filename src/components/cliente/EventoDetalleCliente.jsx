@@ -1,0 +1,255 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Calendar, MapPin, Package, Truck, FileText, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
+import { money, fmtFechaLarga, fmtFechaCorta } from '../../utils/format.js';
+import { fetchByCotizacion } from '../../data/remisiones.js';
+
+const ESTADO_PAGO = {
+  validado:   { label: 'Validado',  color: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
+  pendiente:  { label: 'En revisión', color: 'text-amber-600 dark:text-amber-400', Icon: Clock },
+  rechazado:  { label: 'Rechazado', color: 'text-rose-600 dark:text-rose-400',  Icon: AlertCircle }
+};
+
+function totalCotizacion(ev) {
+  return (ev.items || []).reduce((acc, it) => {
+    const sub = (Number(it.cantidad) || 0) * (Number(it.precio) || 0) * (Number(it.dias) || 1);
+    return acc + sub;
+  }, 0) - (Number(ev.descuentoEspecial) || 0);
+}
+
+function pagoEstado(p) {
+  return p.estado || (p.validado ? 'validado' : 'pendiente');
+}
+
+export function EventoDetalleCliente({ evento, onBack }) {
+  const [remision, setRemision] = useState(null);
+  const total = useMemo(() => totalCotizacion(evento), [evento]);
+  const pagos = evento.pagos || [];
+  const pagadoValidado = pagos
+    .filter((p) => pagoEstado(p) === 'validado')
+    .reduce((a, p) => a + (Number(p.monto) || 0), 0);
+  const saldo = Math.max(0, total - pagadoValidado);
+
+  useEffect(() => {
+    let mounted = true;
+    if (evento.estado === 'VENDIDO') {
+      fetchByCotizacion(evento.id, evento.version || 1).then((r) => {
+        if (mounted) setRemision(r);
+      });
+    }
+    return () => { mounted = false; };
+  }, [evento.id, evento.version, evento.estado]);
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-4">
+      <div className="flex items-center gap-3 flex-wrap">
+        <button onClick={onBack} className="btn-icon flex-shrink-0">
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-lg font-semibold tracking-tight truncate">
+              {evento.tipoEvento || 'Evento'}
+            </h1>
+            <span className="font-mono text-[11px] px-2 py-0.5 bg-surface-sunken border border-border rounded">
+              {evento.numeroEvento}-{evento.version}
+            </span>
+          </div>
+          {evento.fechaEvento && (
+            <p className="text-xs text-fg-muted mt-0.5">{fmtFechaLarga(evento.fechaEvento)}</p>
+          )}
+        </div>
+      </div>
+
+      <Bloque titulo="Resumen del evento" Icon={Calendar}>
+        <Dato label="Fecha" valor={evento.fechaEvento ? fmtFechaLarga(evento.fechaEvento) : '—'} />
+        <Dato
+          label="Dirección"
+          valor={
+            evento.direccion ? (
+              <span>
+                {evento.direccion}{evento.ciudad ? ` · ${evento.ciudad}` : ''}
+                {evento.mapsUrl && (
+                  <a
+                    href={evento.mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-2 text-brand hover:underline text-[11px]"
+                  >
+                    Abrir en Maps ↗
+                  </a>
+                )}
+              </span>
+            ) : '—'
+          }
+        />
+        <Dato
+          label="Montaje"
+          valor={
+            evento.montaje?.fecha
+              ? `${fmtFechaCorta(evento.montaje.fecha)} · ${
+                  evento.montaje.tipo === 'cerrado'
+                    ? `Hora ${evento.montaje.hora || '—'}`
+                    : `Franja ${evento.montaje.franja || '—'}`
+                }`
+              : '—'
+          }
+        />
+        <Dato
+          label="Desmontaje"
+          valor={
+            evento.desmontaje?.fecha
+              ? `${fmtFechaCorta(evento.desmontaje.fecha)} · ${
+                  evento.desmontaje.tipo === 'cerrado'
+                    ? `Hora ${evento.desmontaje.hora || '—'}`
+                    : `Franja ${evento.desmontaje.franja || '—'}`
+                }`
+              : '—'
+          }
+        />
+      </Bloque>
+
+      <Bloque titulo={`Productos contratados (${(evento.items || []).length})`} Icon={Package}>
+        {(evento.items || []).length === 0 ? (
+          <div className="text-[11px] text-fg-muted">Aún no se cargaron productos.</div>
+        ) : (
+          <ul className="space-y-1.5 text-[12px]">
+            {(evento.items || []).map((it) => (
+              <li key={it.id} className="flex items-baseline gap-3">
+                <span className="font-mono text-fg-muted whitespace-nowrap">×{it.cantidad}</span>
+                <span className="flex-1">{it.nombre}</span>
+                {(Number(it.dias) || 1) > 1 && (
+                  <span className="text-[10px] text-fg-subtle whitespace-nowrap">{it.dias} días</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-3 pt-3 border-t border-border flex items-baseline justify-between">
+          <span className="text-[11px] text-fg-muted uppercase tracking-wider">Total del evento</span>
+          <span className="text-base font-bold tabular-nums">{money(total)}</span>
+        </div>
+      </Bloque>
+
+      <Bloque titulo="Pagos" Icon={FileText}>
+        <div className="grid grid-cols-3 gap-2 mb-3 text-center">
+          <Kpi label="Total" valor={money(total)} />
+          <Kpi label="Pagado" valor={money(pagadoValidado)} acento="emerald" />
+          <Kpi label="Saldo" valor={money(saldo)} acento={saldo > 0 ? 'amber' : 'emerald'} />
+        </div>
+        {pagos.length === 0 ? (
+          <div className="text-[11px] text-fg-muted">Aún no se ha registrado ningún pago.</div>
+        ) : (
+          <ul className="space-y-2">
+            {pagos.map((p) => {
+              const est = pagoEstado(p);
+              const meta = ESTADO_PAGO[est] || ESTADO_PAGO.pendiente;
+              const { Icon } = meta;
+              return (
+                <li
+                  key={p.id}
+                  className="flex items-start justify-between gap-3 p-2.5 rounded-lg border border-border bg-surface-sunken/40"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12px] font-semibold tabular-nums">{money(p.monto)}</div>
+                    <div className="text-[11px] text-fg-muted">
+                      {p.fecha ? fmtFechaCorta(p.fecha) : '—'} · {p.metodo || '—'}
+                      {p.banco ? ` · ${p.banco}` : ''}
+                    </div>
+                  </div>
+                  <span className={`text-[11px] font-semibold flex items-center gap-1 ${meta.color}`}>
+                    <Icon className="w-3.5 h-3.5" />
+                    {meta.label}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="mt-3 pt-3 border-t border-border text-[10px] text-fg-subtle">
+          Los pagos en revisión los está verificando contabilidad contra el extracto bancario.
+          Apenas se confirme la entrada del dinero el estado cambia a Validado.
+        </p>
+      </Bloque>
+
+      {evento.estado === 'VENDIDO' && (
+        <Bloque titulo="Logística del evento" Icon={Truck}>
+          {!remision ? (
+            <div className="text-[11px] text-fg-muted">
+              La remisión operativa aparecerá acá cuando Decolounge la prepare.
+            </div>
+          ) : !remision.finalizada ? (
+            <div className="text-[11px] text-fg-muted">
+              La remisión está en preparación. Te avisaremos cuando esté lista.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="text-[12px] font-semibold">Remisión {remision.numero}</div>
+                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                  Lista para ejecutarse
+                </span>
+              </div>
+              {remision.notasOperativas && (
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-fg-subtle mb-1">Notas operativas</div>
+                  <div className="text-[12px] whitespace-pre-wrap">{remision.notasOperativas}</div>
+                </div>
+              )}
+              {(remision.addendums || []).length > 0 && (
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-fg-subtle mb-1">
+                    Otrosíes ({remision.addendums.length})
+                  </div>
+                  <ul className="space-y-1.5">
+                    {remision.addendums.map((a) => (
+                      <li key={a.id} className="text-[11px] p-2 rounded border border-border bg-surface-sunken/40">
+                        <div className="text-fg-muted text-[10px]">
+                          {a.creadoPorNombre || '—'} · {a.creadoEn ? fmtFechaCorta(a.creadoEn.slice(0, 10)) : '—'}
+                        </div>
+                        <div className="mt-0.5">{a.texto}</div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </Bloque>
+      )}
+    </div>
+  );
+}
+
+function Bloque({ titulo, Icon, children }) {
+  return (
+    <div className="card p-4">
+      <div className="flex items-center gap-2 mb-3 text-[10px] font-bold uppercase tracking-wider text-fg-muted">
+        {Icon && <Icon className="w-3.5 h-3.5" />}
+        {titulo}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Dato({ label, valor }) {
+  return (
+    <div className="grid grid-cols-3 gap-3 py-1.5 text-[12px] border-b border-border last:border-0">
+      <div className="text-fg-muted">{label}</div>
+      <div className="col-span-2 font-medium">{valor}</div>
+    </div>
+  );
+}
+
+function Kpi({ label, valor, acento }) {
+  const color =
+    acento === 'emerald' ? 'text-emerald-600 dark:text-emerald-400'
+    : acento === 'amber' ? 'text-amber-600 dark:text-amber-400'
+    : '';
+  return (
+    <div className="rounded-lg border border-border p-2 bg-surface-sunken/40">
+      <div className="text-[9px] uppercase tracking-wider text-fg-subtle">{label}</div>
+      <div className={`text-sm font-bold tabular-nums ${color}`}>{valor}</div>
+    </div>
+  );
+}
