@@ -2,14 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   ArrowLeft, Calendar, MapPin, Package, Truck, FileText, CheckCircle2,
-  Clock, AlertCircle, FileSignature, ChevronRight, ThumbsUp, Loader2
+  Clock, AlertCircle, FileSignature, ChevronRight, ThumbsUp, Loader2, Download
 } from 'lucide-react';
 import { money, fmtFechaLarga, fmtFechaCorta } from '../../utils/format.js';
-import { calcTotal } from '../../utils/calculos.js';
+import {
+  aplicaIva, calcIva, calcItemTotal, calcProductos, calcTotal, calcTransporte
+} from '../../utils/calculos.js';
 import { fetchByCotizacion } from '../../data/remisiones.js';
 import { fetchByCotizacion as fetchOSByCotizacion } from '../../data/ordenesServicio.js';
 import { aceptarCotizacion } from '../../data/clienteAcciones.js';
+import { descargarCotizacionPDF } from '../evento/pdfCotizacion.js';
 import { Confirm } from '../shared/Confirm.jsx';
+import { FotoProducto } from '../shared/FotoProducto.jsx';
 
 const ESTADO_PAGO = {
   validado:   { label: 'Validado',    color: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
@@ -26,8 +30,14 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
   const [os, setOs] = useState(null);
   const [confirmandoVenta, setConfirmandoVenta] = useState(false);
   const [aceptando, setAceptando] = useState(false);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
 
+  const subtotalProductos = useMemo(() => calcProductos(evento), [evento]);
+  const subtotalTransporte = useMemo(() => calcTransporte(evento), [evento]);
+  const iva = useMemo(() => calcIva(evento), [evento]);
   const total = useMemo(() => calcTotal(evento), [evento]);
+  const llevaIva = aplicaIva(evento);
+
   const pagos = evento.pagos || [];
   const pagadoValidado = pagos
     .filter((p) => pagoEstado(p) === 'validado')
@@ -57,13 +67,23 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
       return;
     }
     toast.success('¡Cotización confirmada!', {
-      description: 'Decolounge recibió tu confirmación. Tu comercial te contactará para los siguientes pasos.'
+      description: 'Ya puedes firmar la Orden de Servicio y registrar tu pago.'
     });
     if (onReloadEvents) await onReloadEvents();
   };
 
+  const handleDescargarPdf = async () => {
+    setDescargandoPdf(true);
+    const res = await descargarCotizacionPDF(evento);
+    setDescargandoPdf(false);
+    if (!res?.ok) {
+      toast.error('No se pudo generar el PDF', { description: res?.error || '' });
+    }
+  };
+
   return (
     <div className="max-w-3xl mx-auto space-y-4">
+      {/* Header con back + descargar PDF */}
       <div className="flex items-center gap-3 flex-wrap">
         <button onClick={onBack} className="btn-icon flex-shrink-0">
           <ArrowLeft className="w-4 h-4" />
@@ -81,9 +101,18 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
             <p className="text-xs text-fg-muted mt-0.5">{fmtFechaLarga(evento.fechaEvento)}</p>
           )}
         </div>
+        <button
+          onClick={handleDescargarPdf}
+          disabled={descargandoPdf}
+          className="btn-ghost text-[11px]"
+          title="Descargar la cotización en PDF"
+        >
+          {descargandoPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+          PDF
+        </button>
       </div>
 
-      {/* CTA grande arriba: confirmar cotización cuando esté pendiente */}
+      {/* CTA grande: confirmar cotización pendiente */}
       {evento.estado === 'EN ESPERA' && evento.finalizado !== false && (
         <div className="card p-5 border-amber-300/60 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/5 space-y-3">
           <div>
@@ -92,7 +121,7 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
               <strong className="text-sm">Esperando tu confirmación</strong>
             </div>
             <p className="text-[12px] text-amber-800/90 dark:text-amber-200/80 mt-1">
-              Revisa los productos, fechas y total. Si está todo bien, confirma la cotización
+              Revisa con calma productos, fotos, fechas y total. Si todo está bien, confirma la cotización
               para reservar tu mobiliario.
             </p>
           </div>
@@ -107,6 +136,7 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
         </div>
       )}
 
+      {/* Resumen del evento */}
       <Bloque titulo="Resumen del evento" Icon={Calendar}>
         <Dato label="Fecha" valor={evento.fechaEvento ? fmtFechaLarga(evento.fechaEvento) : '—'} />
         <Dato
@@ -150,26 +180,36 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
         />
       </Bloque>
 
+      {/* Productos con fotos y subtotales */}
       <Bloque titulo={`Productos contratados (${(evento.items || []).length})`} Icon={Package}>
         {(evento.items || []).length === 0 ? (
           <div className="text-[11px] text-fg-muted">Aún no se cargaron productos.</div>
         ) : (
-          <ul className="space-y-1.5 text-[12px]">
+          <ul className="space-y-2.5">
             {(evento.items || []).map((it) => (
-              <li key={it.id} className="flex items-baseline gap-3">
-                <span className="font-mono text-fg-muted whitespace-nowrap">×{it.cantidad}</span>
-                <span className="flex-1">{it.nombre}</span>
-                {(Number(it.dias) || 1) > 1 && (
-                  <span className="text-[10px] text-fg-subtle whitespace-nowrap">{it.dias} días</span>
-                )}
-              </li>
+              <ItemRow key={it.id} item={it} />
             ))}
           </ul>
         )}
-        <div className="mt-3 pt-3 border-t border-border flex items-baseline justify-between">
-          <span className="text-[11px] text-fg-muted uppercase tracking-wider">Total del evento</span>
-          <span className="text-base font-bold tabular-nums">{money(total)}</span>
-        </div>
+
+        {/* Breakdown completo del total */}
+        {(evento.items || []).length > 0 && (
+          <div className="mt-4 pt-4 border-t border-border space-y-1.5 text-[12px]">
+            <RowTotales label="Subtotal productos" valor={subtotalProductos} />
+            {subtotalTransporte > 0 && (
+              <RowTotales label="Transporte y servicios" valor={subtotalTransporte} />
+            )}
+            {llevaIva && <RowTotales label="IVA 19%" valor={iva} muted />}
+            <div className="pt-2 mt-2 border-t border-border flex items-baseline justify-between">
+              <span className="text-[11px] uppercase tracking-wider text-fg-muted font-bold">
+                Total{llevaIva ? ' (IVA incluido)' : ''}
+              </span>
+              <span className="text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                {money(total)}
+              </span>
+            </div>
+          </div>
+        )}
       </Bloque>
 
       {/* OS sólo aparece cuando ya está confirmada (VENDIDO) */}
@@ -177,8 +217,7 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
         <Bloque titulo="Orden de Servicio" Icon={FileSignature}>
           {os == null ? (
             <div className="text-[11px] text-fg-muted">
-              Tu Orden de Servicio aún no está disponible. Tu comercial la creará pronto
-              y te avisaremos para que la revises y firmes.
+              Tu Orden de Servicio aún no está disponible. Tu comercial la creará pronto.
             </div>
           ) : os.estado === 'firmada' ? (
             <div className="space-y-2">
@@ -210,8 +249,7 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
               </div>
               <p className="text-[11px] text-fg-muted">
                 Para que tu evento pueda ejecutarse necesitamos que firmes la Orden de
-                Servicio con los datos finales (responsable de recepción, dirección,
-                horarios, etc.) y aceptes los términos del contrato.
+                Servicio con los datos finales y aceptes los términos del contrato.
               </p>
               <button
                 onClick={() => onFirmarOS && onFirmarOS(evento.id)}
@@ -225,7 +263,7 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
         </Bloque>
       )}
 
-      {/* Pagos siempre visibles - el cliente debe ver lo que adeuda */}
+      {/* Pagos siempre visibles */}
       {evento.estado !== 'PERDIDO' && (
         <Bloque titulo="Pagos" Icon={FileText}>
           <div className="grid grid-cols-3 gap-2 mb-3 text-center">
@@ -234,7 +272,11 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
             <Kpi label="Saldo" valor={money(saldo)} acento={saldo > 0 ? 'amber' : 'emerald'} />
           </div>
           {pagos.length === 0 ? (
-            <div className="text-[11px] text-fg-muted">Aún no se ha registrado ningún pago.</div>
+            <div className="text-[11px] text-fg-muted">
+              {evento.estado === 'EN ESPERA'
+                ? 'Cuando confirmes la cotización podrás registrar tu anticipo (50%).'
+                : 'Aún no se ha registrado ningún pago.'}
+            </div>
           ) : (
             <ul className="space-y-2">
               {pagos.map((p) => {
@@ -266,6 +308,7 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
         </Bloque>
       )}
 
+      {/* Logística cuando hay remisión */}
       {evento.estado === 'VENDIDO' && (
         <Bloque titulo="Logística del evento" Icon={Truck}>
           {!remision ? (
@@ -317,10 +360,56 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
         onCancel={() => setConfirmandoVenta(false)}
         onConfirm={handleAceptar}
         title="¿Confirmar esta cotización?"
-        description="Al confirmar le indicas a Decolounge que aceptas los productos, fechas y total cotizados. Tu comercial seguirá con el proceso para reservar tu mobiliario."
+        description={
+          'Al confirmar le indicas a Decolounge que aceptas los productos, fechas y total cotizados. ' +
+          'Los siguientes pasos serán: (1) firmar tu Orden de Servicio con los datos finales del montaje ' +
+          'y aceptar los términos, y (2) registrar el anticipo del 50% (lo puedes subir desde aquí o ' +
+          'enviárselo directamente a tu comercial).'
+        }
         confirmLabel="Sí, confirmar"
         tone="success"
       />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Componentes internos
+// ---------------------------------------------------------------------
+
+function ItemRow({ item }) {
+  const subtotal = calcItemTotal(item);
+  const cantidad = Number(item.cantidad) || 0;
+  const dias = Number(item.dias) || 1;
+  return (
+    <li className="flex items-stretch gap-3 p-2.5 rounded-lg border border-border bg-surface-sunken/40">
+      <div className="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-surface border border-border">
+        <FotoProducto foto={item.foto} nombre={item.nombre} />
+      </div>
+      <div className="flex-1 min-w-0 flex flex-col justify-center">
+        <div className="text-[13px] font-semibold leading-tight">{item.nombre}</div>
+        {item.categoria && (
+          <div className="text-[10px] text-fg-subtle mt-0.5">{item.categoria}</div>
+        )}
+        <div className="text-[11px] text-fg-muted mt-1">
+          <span className="font-mono">×{cantidad}</span>
+          {dias > 1 && <span> · {dias} días</span>}
+        </div>
+      </div>
+      <div className="text-right flex flex-col justify-center flex-shrink-0">
+        <div className="text-[13px] font-bold tabular-nums">{money(subtotal)}</div>
+      </div>
+    </li>
+  );
+}
+
+function RowTotales({ label, valor, muted }) {
+  return (
+    <div className="flex items-baseline justify-between">
+      <span className={`text-[11px] ${muted ? 'text-fg-subtle' : 'text-fg-muted'}`}>{label}</span>
+      <span className={`tabular-nums ${muted ? 'text-fg-subtle text-[11px]' : 'font-semibold'}`}>
+        {money(valor)}
+      </span>
     </div>
   );
 }
