@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Calendar, Car, ChevronLeft, ChevronRight, ChevronRightCircle, Clock,
+  Calendar, Car, ChevronLeft, ChevronRight, Clock,
   Loader2, MapPin, Package, PackagePlus, Plus, Route, Truck, Wrench
 } from 'lucide-react';
 import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
@@ -435,7 +435,7 @@ function ListaVehiculos({ vehiculos, onCrear, onEditar }) {
                   {v.capacidadM3 && ` · ${v.capacidadM3} m³`}
                 </div>
               </div>
-              <ChevronRightCircle className="w-4 h-4 text-fg-subtle flex-shrink-0" />
+              <ChevronRight className="w-4 h-4 text-fg-subtle flex-shrink-0" />
             </button>
           ))}
         </div>
