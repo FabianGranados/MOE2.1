@@ -7,6 +7,7 @@ import { MiPanelView } from './MiPanelView.jsx';
 import { EventoDetalleCliente } from './EventoDetalleCliente.jsx';
 import { MiCuentaView } from './MiCuentaView.jsx';
 import { FirmaOSPortalView } from './FirmaOSPortalView.jsx';
+import { ModalSubirPago } from './ModalSubirPago.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
 import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 
@@ -20,6 +21,7 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const [section, setSection] = useState('panel');
   const [activeId, setActiveId] = useState(null);
   const [firmandoOSId, setFirmandoOSId] = useState(null);
+  const [subirPagoId, setSubirPagoId] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const navigateTo = (k) => {
@@ -46,6 +48,10 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
     setFirmandoOSId(cotizacionId);
   };
 
+  const onSubirPago = (cotizacionId) => {
+    setSubirPagoId(cotizacionId);
+  };
+
   const activeEv = useMemo(
     () => (events || []).find((e) => e.id === activeId),
     [events, activeId]
@@ -54,6 +60,11 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const firmandoEv = useMemo(
     () => (events || []).find((e) => e.id === firmandoOSId),
     [events, firmandoOSId]
+  );
+
+  const subirPagoEv = useMemo(
+    () => (events || []).find((e) => e.id === subirPagoId),
+    [events, subirPagoId]
   );
 
   return (
@@ -102,6 +113,7 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
                   reloadEvents={reloadEvents}
                   onOpen={openEvento}
                   onFirmarOS={onFirmarOS}
+                  onSubirPago={onSubirPago}
                 />
               )}
               {section === 'panel' && !firmandoEv && activeEv && (
@@ -109,6 +121,7 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
                   evento={activeEv}
                   onBack={goBack}
                   onFirmarOS={onFirmarOS}
+                  onSubirPago={onSubirPago}
                   onReloadEvents={reloadEvents}
                 />
               )}
@@ -119,6 +132,13 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
           </ErrorBoundary>
         </main>
       </div>
+
+      <ModalSubirPago
+        open={!!subirPagoEv}
+        onClose={() => setSubirPagoId(null)}
+        evento={subirPagoEv}
+        onPagoRegistrado={reloadEvents}
+      />
     </div>
   );
 }

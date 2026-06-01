@@ -39,6 +39,71 @@ export async function invitarClienteAlPortal({ email, nombre, clienteId }) {
 }
 
 /**
+ * Registrar un pago desde el portal cliente.
+ * Sube la foto del comprobante a Storage (bucket comprobantes-pagos)
+ * y luego inserta la fila en public.pagos con estado=pendiente.
+ * Contabilidad lo valida después.
+ *
+ * @param {object} datos
+ *   cotizacionId, monto, fecha, metodo, banco, referencia, notas, tipoPago
+ * @param {File} archivo  - foto del comprobante
+ */
+export async function registrarPagoComoCliente(datos, archivo) {
+  if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
+  if (!datos?.cotizacionId) return { ok: false, error: 'COTIZACION_REQUERIDA' };
+  if (!Number(datos.monto) || Number(datos.monto) <= 0) return { ok: false, error: 'MONTO_INVALIDO' };
+  if (!datos.fecha) return { ok: false, error: 'FECHA_REQUERIDA' };
+  if (!datos.metodo) return { ok: false, error: 'METODO_REQUERIDO' };
+  if (!archivo) return { ok: false, error: 'COMPROBANTE_REQUERIDO' };
+
+  // 1) Subir foto del comprobante
+  const ext = (archivo.name?.split('.').pop() || 'jpg').toLowerCase();
+  const fileName = `${datos.cotizacionId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error: upErr } = await supabase.storage
+    .from('comprobantes-pagos')
+    .upload(fileName, archivo, {
+      contentType: archivo.type || 'image/jpeg',
+      upsert: false
+    });
+  if (upErr) {
+    return { ok: false, error: 'ERROR_SUBIENDO_COMPROBANTE', detalle: upErr.message };
+  }
+
+  // 2) URL firmada (válida 30 días) — Storage es bucket privado
+  const { data: signed } = await supabase.storage
+    .from('comprobantes-pagos')
+    .createSignedUrl(fileName, 60 * 60 * 24 * 30);
+  const fotoUrl = signed?.signedUrl || null;
+
+  // 3) Insertar en pagos
+  const { data, error } = await supabase
+    .from('pagos')
+    .insert({
+      cotizacion_id: datos.cotizacionId,
+      tipo_pago: datos.tipoPago || 'ANTICIPO',
+      monto: Number(datos.monto),
+      fecha: datos.fecha,
+      metodo: datos.metodo,
+      banco: datos.banco || null,
+      referencia: datos.referencia || null,
+      notas: datos.notas || null,
+      foto_url: fotoUrl,
+      estado: 'pendiente',
+      validado: false
+    })
+    .select()
+    .single();
+
+  if (error) {
+    // Limpiar el archivo subido para no dejar basura
+    await supabase.storage.from('comprobantes-pagos').remove([fileName]).catch(() => {});
+    return { ok: false, error: 'ERROR_REGISTRANDO_PAGO', detalle: error.message };
+  }
+
+  return { ok: true, pagoId: data.id };
+}
+
+/**
  * Enviar email de restablecimiento de contraseña.
  * Usa el flujo nativo de Supabase Auth.
  */

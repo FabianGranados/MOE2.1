@@ -25,7 +25,7 @@ function pagoEstado(p) {
   return p.estado || (p.validado ? 'validado' : 'pendiente');
 }
 
-export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvents }) {
+export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onSubirPago, onReloadEvents }) {
   const [remision, setRemision] = useState(null);
   const [os, setOs] = useState(null);
   const [confirmandoVenta, setConfirmandoVenta] = useState(false);
@@ -271,6 +271,18 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvent
             <Kpi label="Pagado" valor={money(pagadoValidado)} acento="emerald" />
             <Kpi label="Saldo" valor={money(saldo)} acento={saldo > 0 ? 'amber' : 'emerald'} />
           </div>
+
+          {/* Botón subir comprobante — sólo si está confirmado y hay saldo */}
+          {evento.estado === 'VENDIDO' && saldo > 0 && onSubirPago && (
+            <button
+              onClick={() => onSubirPago(evento.id)}
+              className="btn-primary w-full justify-center mb-3"
+            >
+              <FileText className="w-4 h-4" />
+              Subir comprobante de pago
+            </button>
+          )}
+
           {pagos.length === 0 ? (
             <div className="text-[11px] text-fg-muted">
               {evento.estado === 'EN ESPERA'

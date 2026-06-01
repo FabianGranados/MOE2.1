@@ -62,7 +62,7 @@ function useOSMap(events) {
   return map;
 }
 
-export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirmarOS }) {
+export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirmarOS, onSubirPago }) {
   const firstName = (currentUser?.nombre || 'Cliente').split(' ')[0];
   const osMap = useOSMap(events);
 
@@ -107,6 +107,7 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
               os={null}
               onOpen={onOpen}
               onFirmarOS={onFirmarOS}
+              onSubirPago={onSubirPago}
               reloadEvents={reloadEvents}
             />
           ))}
@@ -125,6 +126,7 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
               os={osMap[ev.id] || null}
               onOpen={onOpen}
               onFirmarOS={onFirmarOS}
+              onSubirPago={onSubirPago}
               reloadEvents={reloadEvents}
             />
           ))}
@@ -144,6 +146,7 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
                 os={null}
                 onOpen={onOpen}
                 onFirmarOS={onFirmarOS}
+                onSubirPago={onSubirPago}
                 reloadEvents={reloadEvents}
                 compacta
               />
@@ -172,7 +175,7 @@ function Seccion({ titulo, subtitulo, urgente, children }) {
 // La card del evento es ahora un panel rico con todos los datos y los
 // botones de acción inline — no requiere entrar al detalle salvo para
 // ver el resumen completo.
-function CardEvento({ evento, os, onOpen, onFirmarOS, reloadEvents, compacta = false }) {
+function CardEvento({ evento, os, onOpen, onFirmarOS, onSubirPago, reloadEvents, compacta = false }) {
   const meta = ESTADO_CLIENTE[evento.estado] || ESTADO_CLIENTE['EN ESPERA'];
   const total = calcTotal(evento);
   const pagado = pagadoValidado(evento);
@@ -202,9 +205,7 @@ function CardEvento({ evento, os, onOpen, onFirmarOS, reloadEvents, compacta = f
   };
 
   const handleSubirPago = () => {
-    toast('Próximamente', {
-      description: 'En breve podrás subir tus comprobantes de pago directo desde acá.'
-    });
+    if (onSubirPago) onSubirPago(evento.id);
   };
 
   return (
