@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Briefcase, Building2, CalendarDays, ChartBarBig, DollarSign, Banknote, LayoutDashboard, Loader2, Package,
-  PackageCheck, PieChart, Receipt, ShieldCheck, ShoppingCart, Sun, Truck
+  Briefcase, Building2, CalendarDays, ChartBarBig, Crown, DollarSign, Banknote, LayoutDashboard, Loader2, Package,
+  PackageCheck, PieChart, Receipt, Route, ShieldCheck, ShoppingCart, Sun, Truck
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
 import { Topbar } from './Topbar.jsx';
@@ -18,6 +18,8 @@ import { GastosView } from '../finanzas/GastosView.jsx';
 import { CalendarioPagosView } from '../finanzas/CalendarioPagosView.jsx';
 import { ReportesView } from '../finanzas/ReportesView.jsx';
 import { BodegaView } from '../bodega/BodegaView.jsx';
+import { LogisticaView } from '../logistica/LogisticaView.jsx';
+import { GerenciaView } from '../gerencia/GerenciaView.jsx';
 import { LeadsView } from '../leads/LeadsView.jsx';
 import { ComisionesView } from '../comisiones/ComisionesView.jsx';
 import { CatalogoView } from '../catalogo/CatalogoView.jsx';
@@ -36,7 +38,8 @@ import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 
 const MENU = [
   { key: 'hoy',        label: 'HOY',                  short: 'Hoy',       icon: Sun,             roles: ['direccion_comercial', 'asesor_comercial'] },
-  { key: 'dashboard',  label: 'Dashboard',            short: 'Dashboard', icon: LayoutDashboard, roles: ['gerencia_general', 'direccion_comercial', 'coord_admin_control'] },
+  { key: 'gerencia',   label: 'Panel Ejecutivo',      short: 'Gerencia',  icon: Crown,           roles: ['gerencia_general'] },
+  { key: 'dashboard',  label: 'Dashboard',            short: 'Dashboard', icon: LayoutDashboard, roles: ['direccion_comercial', 'coord_admin_control'] },
   { key: 'finanzas',   label: 'Finanzas',             short: 'Finanzas',  icon: PieChart,        roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'cartera',    label: 'Cartera',              short: 'Cartera',   icon: Banknote,        roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero', 'direccion_comercial'] },
   { key: 'facturas',   label: 'Facturas',             short: 'Facturas',  icon: Receipt,         roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
@@ -46,6 +49,7 @@ const MENU = [
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
   { key: 'bodega',     label: 'Bodega',               short: 'Bodega',    icon: PackageCheck,    roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control'] },
+  { key: 'logistica',  label: 'Logística',            short: 'Logística', icon: Route,           roles: ['gerencia_general', 'coord_logistica', 'jefe_bodega', 'coord_admin_control'] },
   { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
   { key: 'clientes',   label: 'Clientes',             short: 'Clientes',  icon: Building2,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'asistente_contable', 'contador_externo', 'coord_admin_control', 'coord_admin_financiero'] },
   { key: 'comisiones', label: 'Comisiones',           short: 'Comisión',  icon: DollarSign,      roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_financiero', 'contador_externo'] },
@@ -54,7 +58,7 @@ const MENU = [
 
 // Sección de arranque según el rol (lo más útil para empezar el día).
 const SECCION_INICIAL_POR_ROL = {
-  gerencia_general:        'dashboard',
+  gerencia_general:        'gerencia',
   direccion_comercial:     'hoy',
   asesor_comercial:        'hoy',
   contador_externo:        'reportes',
@@ -62,7 +66,7 @@ const SECCION_INICIAL_POR_ROL = {
   coord_admin_financiero:  'calendario',
   coord_admin_control:     'gastos',
   jefe_bodega:             'bodega',
-  coord_logistica:         'remisiones',
+  coord_logistica:         'logistica',
   logistico_campo:         'remisiones'
 };
 
@@ -376,6 +380,21 @@ export function Shell({
                   events={events}
                   remisionesApi={remisionesApi}
                   currentUser={currentUser}
+                />
+              )}
+              {view === 'list' && section === 'logistica' && (
+                <LogisticaView
+                  events={events}
+                  remisionesApi={remisionesApi}
+                  currentUser={currentUser}
+                />
+              )}
+              {view === 'list' && section === 'gerencia' && (
+                <GerenciaView
+                  events={events}
+                  remisionesApi={remisionesApi}
+                  currentUser={currentUser}
+                  onNavigate={navigateTo}
                 />
               )}
               {view === 'list' && section === 'leads' && (
