@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Briefcase, Building2, DollarSign, LayoutDashboard, Loader2, Package, ShieldCheck, Sun, Truck
+  Briefcase, Building2, DollarSign, LayoutDashboard, Loader2, Package,
+  PieChart, ShieldCheck, Sun, Truck
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
 import { Topbar } from './Topbar.jsx';
@@ -10,6 +11,7 @@ import { MobileNav } from './MobileNav.jsx';
 import { CommandPalette } from './CommandPalette.jsx';
 import { HoyView } from '../hoy/HoyView.jsx';
 import { DashboardView } from '../dashboard/DashboardView.jsx';
+import { FinanzasView } from '../finanzas/FinanzasView.jsx';
 import { LeadsView } from '../leads/LeadsView.jsx';
 import { ComisionesView } from '../comisiones/ComisionesView.jsx';
 import { CatalogoView } from '../catalogo/CatalogoView.jsx';
@@ -28,7 +30,8 @@ import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 
 const MENU = [
   { key: 'hoy',        label: 'HOY',                  short: 'Hoy',       icon: Sun,             roles: ['direccion_comercial', 'asesor_comercial'] },
-  { key: 'dashboard',  label: 'Dashboard',            short: 'Dashboard', icon: LayoutDashboard, roles: ['gerencia_general', 'direccion_comercial', 'coord_admin_financiero', 'coord_admin_control'] },
+  { key: 'dashboard',  label: 'Dashboard',            short: 'Dashboard', icon: LayoutDashboard, roles: ['gerencia_general', 'direccion_comercial', 'coord_admin_control'] },
+  { key: 'finanzas',   label: 'Finanzas',             short: 'Finanzas',  icon: PieChart,        roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
   { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
@@ -42,9 +45,9 @@ const SECCION_INICIAL_POR_ROL = {
   gerencia_general:        'dashboard',
   direccion_comercial:     'hoy',
   asesor_comercial:        'hoy',
-  contador_externo:        'pagos',
-  asistente_contable:      'pagos',
-  coord_admin_financiero:  'dashboard',
+  contador_externo:        'finanzas',
+  asistente_contable:      'finanzas',
+  coord_admin_financiero:  'finanzas',
   coord_admin_control:     'dashboard',
   jefe_bodega:             'remisiones',
   coord_logistica:         'remisiones',
@@ -314,6 +317,14 @@ export function Shell({
               )}
               {view === 'list' && section === 'dashboard' && (
                 <DashboardView events={events} onOpen={openEvent} />
+              )}
+              {view === 'list' && section === 'finanzas' && (
+                <FinanzasView
+                  events={events}
+                  currentUser={currentUser}
+                  onOpenEvento={openEvent}
+                  onNavigate={navigateTo}
+                />
               )}
               {view === 'list' && section === 'leads' && (
                 <LeadsView
