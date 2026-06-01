@@ -11,7 +11,8 @@ import { Confirm } from '../shared/Confirm.jsx';
 import { money, fmtFechaCorta, fmtFechaLarga } from '../../utils/format.js';
 import { BANCOS } from '../../constants.js';
 import {
-  fetchAprobacionesBySolicitud, registrarAprobacion, siguienteAccion
+  fetchAprobacionesBySolicitud, registrarAprobacion, siguienteAccion,
+  subirComprobantePago, subirFacturaProveedor
 } from '../../data/gastos.js';
 import { ESTADO_META } from './GastosView.jsx';
 
@@ -32,6 +33,7 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
   const [fechaPago, setFechaPago] = useState('');
   const [banco, setBanco] = useState('');
   const [referenciaPago, setReferenciaPago] = useState('');
+  const [comprobante, setComprobante] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [confirmAnular, setConfirmAnular] = useState(false);
@@ -64,8 +66,22 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
       if (!fechaPago) { setErr('Indica la fecha de pago programada'); return; }
       if (!banco) { setErr('Indica desde qué cuenta se va a pagar'); return; }
     }
+    if (siguiente?.tipo === 'ejecucion_pago' && resultado === 'aprobado' && !comprobante) {
+      setErr('Sube la foto/PDF del comprobante del pago — sin él no se puede ejecutar.');
+      return;
+    }
 
     setBusy(true);
+
+    // Si es ejecución, primero subir el comprobante
+    if (siguiente?.tipo === 'ejecucion_pago' && resultado === 'aprobado' && comprobante) {
+      const up = await subirComprobantePago(solicitud.id, comprobante);
+      if (!up?.ok) {
+        setBusy(false);
+        setErr(`No se pudo subir el comprobante: ${up?.error || 'error desconocido'}`);
+        return;
+      }
+    }
     const res = await registrarAprobacion({
       solicitudId: solicitud.id,
       tipo: siguiente.tipo,
@@ -90,6 +106,7 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
     setFechaPago('');
     setBanco('');
     setReferenciaPago('');
+    setComprobante(null);
     if (onReload) await onReload();
     await reload();
   };
@@ -149,15 +166,26 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
             <Linea label="Notas del solicitante" valor={solicitud.observacionesSolicitante} />
           )}
           {solicitud.cotizacionProveedorUrl && (
-            <div className="grid grid-cols-2 gap-2 py-0.5">
+            <div className="grid grid-cols-3 gap-2 py-0.5">
               <div className="text-fg-muted">Cotización proveedor</div>
-              <a
-                href={solicitud.cotizacionProveedorUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-brand hover:underline flex items-center gap-1"
-              >
+              <a href={solicitud.cotizacionProveedorUrl} target="_blank" rel="noopener noreferrer" className="col-span-2 text-brand hover:underline flex items-center gap-1">
                 Ver archivo <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          )}
+          {solicitud.facturaProveedorUrl && (
+            <div className="grid grid-cols-3 gap-2 py-0.5">
+              <div className="text-fg-muted">Factura proveedor</div>
+              <a href={solicitud.facturaProveedorUrl} target="_blank" rel="noopener noreferrer" className="col-span-2 text-brand hover:underline flex items-center gap-1">
+                Ver factura <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          )}
+          {solicitud.comprobantePagoUrl && (
+            <div className="grid grid-cols-3 gap-2 py-0.5">
+              <div className="text-fg-muted">Comprobante del pago</div>
+              <a href={solicitud.comprobantePagoUrl} target="_blank" rel="noopener noreferrer" className="col-span-2 text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 font-semibold">
+                <CheckCircle2 className="w-3 h-3" /> Ver comprobante
               </a>
             </div>
           )}
@@ -206,15 +234,49 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
             )}
 
             {siguiente.tipo === 'ejecucion_pago' && (
-              <Fld label="Referencia del pago (opcional)" hint="N° transacción, comprobante, etc.">
-                <input
-                  type="text"
-                  value={referenciaPago}
-                  onChange={(e) => setReferenciaPago(e.target.value)}
-                  className="input"
-                  placeholder="Ej. 1234567890"
-                />
-              </Fld>
+              <>
+                <Fld label="Referencia del pago" hint="N° transacción del banco">
+                  <input
+                    type="text"
+                    value={referenciaPago}
+                    onChange={(e) => setReferenciaPago(e.target.value)}
+                    className="input"
+                    placeholder="Ej. 1234567890"
+                  />
+                </Fld>
+                <Fld label="Comprobante del pago" hint="Foto/PDF del soporte del banco (obligatorio)">
+                  {!comprobante ? (
+                    <label className="block">
+                      <input
+                        type="file"
+                        accept="image/*,application/pdf"
+                        capture="environment"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f && f.size > 10 * 1024 * 1024) { setErr('Máx 10 MB'); return; }
+                          setComprobante(f || null);
+                        }}
+                        className="hidden"
+                      />
+                      <div className="border-2 border-dashed border-border hover:border-brand/50 rounded-xl p-4 text-center cursor-pointer transition">
+                        <FileText className="w-6 h-6 mx-auto text-fg-subtle mb-1" />
+                        <div className="text-[11px] font-semibold">Subir comprobante</div>
+                        <div className="text-[10px] text-fg-subtle">PDF, JPG, PNG · máx 10MB</div>
+                      </div>
+                    </label>
+                  ) : (
+                    <div className="flex items-center justify-between p-2 rounded-lg border border-emerald-300 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10">
+                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-300 min-w-0">
+                        <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span className="truncate">{comprobante.name}</span>
+                      </div>
+                      <button onClick={() => setComprobante(null)} className="text-fg-muted hover:text-red-600">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </Fld>
+              </>
             )}
 
             <Fld label="Observaciones (opcional para aprobar, obligatorio para rechazar)">

@@ -160,6 +160,65 @@ export async function subirCotizacionProveedor(solicitudId, archivo) {
 }
 
 // ---------------------------------------------------------------------
+// SUBIR COMPROBANTE DEL PAGO (cuando Financiera ejecuta)
+// Se sube al bucket comprobantes-pagos en una carpeta dedicada a gastos.
+// ---------------------------------------------------------------------
+export async function subirComprobantePago(solicitudId, archivo) {
+  if (!supabase || !solicitudId || !archivo) {
+    return { ok: false, error: 'PARAMS_INVALIDOS' };
+  }
+  const ext = (archivo.name?.split('.').pop() || 'jpg').toLowerCase();
+  const path = `gastos/${solicitudId}/comprobante-${Date.now()}.${ext}`;
+
+  const { error: upErr } = await supabase.storage
+    .from('comprobantes-pagos')
+    .upload(path, archivo, { contentType: archivo.type || 'application/octet-stream', upsert: false });
+  if (upErr) return { ok: false, error: upErr.message };
+
+  const { data: signed } = await supabase.storage
+    .from('comprobantes-pagos')
+    .createSignedUrl(path, 60 * 60 * 24 * 365);
+  const url = signed?.signedUrl;
+
+  const { error: updErr } = await supabase
+    .from('gastos_solicitudes')
+    .update({ comprobante_pago_url: url, actualizado_en: new Date().toISOString() })
+    .eq('id', solicitudId);
+  if (updErr) return { ok: false, error: updErr.message };
+
+  return { ok: true, url };
+}
+
+// ---------------------------------------------------------------------
+// SUBIR FACTURA DEL PROVEEDOR (cuando llega la factura)
+// ---------------------------------------------------------------------
+export async function subirFacturaProveedor(solicitudId, archivo) {
+  if (!supabase || !solicitudId || !archivo) {
+    return { ok: false, error: 'PARAMS_INVALIDOS' };
+  }
+  const ext = (archivo.name?.split('.').pop() || 'jpg').toLowerCase();
+  const path = `${solicitudId}/factura-${Date.now()}.${ext}`;
+
+  const { error: upErr } = await supabase.storage
+    .from('documentos-clientes')
+    .upload(path, archivo, { contentType: archivo.type || 'application/octet-stream', upsert: false });
+  if (upErr) return { ok: false, error: upErr.message };
+
+  const { data: signed } = await supabase.storage
+    .from('documentos-clientes')
+    .createSignedUrl(path, 60 * 60 * 24 * 365);
+  const url = signed?.signedUrl;
+
+  const { error: updErr } = await supabase
+    .from('gastos_solicitudes')
+    .update({ factura_proveedor_url: url, actualizado_en: new Date().toISOString() })
+    .eq('id', solicitudId);
+  if (updErr) return { ok: false, error: updErr.message };
+
+  return { ok: true, url };
+}
+
+// ---------------------------------------------------------------------
 // APROBAR / RECHAZAR (CAC, Gerencia, etc.)
 // El trigger valida quién puede aprobar qué.
 // ---------------------------------------------------------------------

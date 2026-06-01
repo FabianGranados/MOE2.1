@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Briefcase, Building2, DollarSign, Banknote, LayoutDashboard, Loader2, Package,
+  Briefcase, Building2, CalendarDays, DollarSign, Banknote, LayoutDashboard, Loader2, Package,
   PieChart, Receipt, ShieldCheck, ShoppingCart, Sun, Truck
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
@@ -15,6 +15,7 @@ import { FinanzasView } from '../finanzas/FinanzasView.jsx';
 import { CarteraView } from '../finanzas/CarteraView.jsx';
 import { FacturasView } from '../finanzas/FacturasView.jsx';
 import { GastosView } from '../finanzas/GastosView.jsx';
+import { CalendarioPagosView } from '../finanzas/CalendarioPagosView.jsx';
 import { LeadsView } from '../leads/LeadsView.jsx';
 import { ComisionesView } from '../comisiones/ComisionesView.jsx';
 import { CatalogoView } from '../catalogo/CatalogoView.jsx';
@@ -38,6 +39,7 @@ const MENU = [
   { key: 'cartera',    label: 'Cartera',              short: 'Cartera',   icon: Banknote,        roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero', 'direccion_comercial'] },
   { key: 'facturas',   label: 'Facturas',             short: 'Facturas',  icon: Receipt,         roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'gastos',     label: 'Compras y gastos',     short: 'Gastos',    icon: ShoppingCart,    roles: ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica'] },
+  { key: 'calendario', label: 'Calendario pagos',     short: 'Calendario',icon: CalendarDays,    roles: ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo'] },
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
   { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
@@ -53,7 +55,7 @@ const SECCION_INICIAL_POR_ROL = {
   asesor_comercial:        'hoy',
   contador_externo:        'finanzas',
   asistente_contable:      'finanzas',
-  coord_admin_financiero:  'finanzas',
+  coord_admin_financiero:  'calendario',
   coord_admin_control:     'gastos',
   jefe_bodega:             'remisiones',
   coord_logistica:         'remisiones',
@@ -349,6 +351,12 @@ export function Shell({
               )}
               {view === 'list' && section === 'gastos' && (
                 <GastosView
+                  events={events}
+                  currentUser={currentUser}
+                />
+              )}
+              {view === 'list' && section === 'calendario' && (
+                <CalendarioPagosView
                   events={events}
                   currentUser={currentUser}
                 />
