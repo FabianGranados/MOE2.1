@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/os/firma/:token", "destination": "/index.html" }
+  ]
+}
