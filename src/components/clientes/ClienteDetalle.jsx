@@ -1,13 +1,20 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft, Building2, Calendar, CheckCircle2, ExternalLink, FileText,
-  History, Mail, Phone, Plus, ShieldCheck, Trash2, Upload, User, XCircle
+  History, Mail, Phone, Plus, ShieldCheck, Trash2, Upload, User, UserPlus, XCircle
 } from 'lucide-react';
 import { Fld } from '../shared/Fld.jsx';
 import { Modal } from '../shared/Modal.jsx';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
 import { TIPOS_DOCUMENTO } from '../../data/clientes.js';
+import { ModalInvitarPortal } from './ModalInvitarPortal.jsx';
+
+const ROLES_PUEDE_INVITAR_PORTAL = new Set([
+  'gerencia_general',
+  'direccion_comercial',
+  'asesor_comercial'
+]);
 
 const ESTADOS_CREDITO = [
   { key: 'sin_credito', label: 'Sin crédito (contado)' },
@@ -32,6 +39,7 @@ export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchH
   const [documentos, setDocumentos] = useState([]);
   const [showCambiarCredito, setShowCambiarCredito] = useState(false);
   const [tipoSubir, setTipoSubir] = useState(null);
+  const [showInvitarPortal, setShowInvitarPortal] = useState(false);
 
   const refreshDocs = async () => {
     if (clientesApi?.fetchDocumentos && cliente?.id) {
@@ -50,17 +58,28 @@ export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchH
 
   const puedeCambiarCredito = ROLES_PUEDE_CAMBIAR_CREDITO.has(currentUser?.rol);
   const puedeSubirDocs = ['gerencia_general', 'direccion_comercial', 'asistente_contable', 'contador_externo', 'coord_admin_control', 'coord_admin_financiero'].includes(currentUser?.rol);
+  const puedeInvitarPortal = ROLES_PUEDE_INVITAR_PORTAL.has(currentUser?.rol);
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="mb-4 flex items-center gap-3">
-        <button onClick={onClose} className="btn-icon">
+      <div className="mb-4 flex items-center gap-3 flex-wrap">
+        <button onClick={onClose} className="btn-icon flex-shrink-0">
           <ArrowLeft className="w-4 h-4" />
         </button>
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">{cliente.razonSocial}</h1>
+        <div className="flex-1 min-w-0">
+          <h1 className="text-lg font-semibold tracking-tight truncate">{cliente.razonSocial}</h1>
           <p className="text-xs text-fg-muted font-mono">{cliente.tipoDoc} {cliente.numeroDoc}</p>
         </div>
+        {puedeInvitarPortal && (
+          <button
+            onClick={() => setShowInvitarPortal(true)}
+            className="btn-primary text-[12px] flex-shrink-0"
+            title="Crear acceso al portal del cliente"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            Invitar al portal
+          </button>
+        )}
       </div>
 
       {/* Estado actual del crédito · grande arriba */}
@@ -215,6 +234,14 @@ export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchH
             }
             return res;
           }}
+        />
+      )}
+
+      {showInvitarPortal && (
+        <ModalInvitarPortal
+          open={showInvitarPortal}
+          onClose={() => setShowInvitarPortal(false)}
+          cliente={cliente}
         />
       )}
     </div>

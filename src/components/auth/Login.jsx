@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertCircle, ChevronRight, Eye, EyeOff, KeyRound, Loader2, Mail, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
+import { AlertCircle, CheckCircle2, ChevronRight, Eye, EyeOff, KeyRound, Loader2, Mail, Sparkles } from 'lucide-react';
 import { Avatar } from '../shared/Avatar.jsx';
+import { Modal } from '../shared/Modal.jsx';
 import { supabaseEnabled } from '../../data/supabase.js';
+import { pedirResetPassword } from '../../data/clienteAcciones.js';
 
 // Atajos visibles SOLO en modo demo (localStorage). Cuando MOE corre contra
 // Supabase real, las contraseñas reales viven en auth.users y los atajos
@@ -19,6 +22,7 @@ export function Login({ onLogin }) {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showReset, setShowReset] = useState(false);
 
   const handleSubmit = async () => {
     if (!email || !password) return;
@@ -106,8 +110,24 @@ export function Login({ onLogin }) {
                 <>Iniciar sesión <ChevronRight className="w-4 h-4" /></>
               )}
             </button>
+
+            {supabaseEnabled && (
+              <button
+                type="button"
+                onClick={() => setShowReset(true)}
+                className="text-[11px] text-fg-muted hover:text-fg mt-2 mx-auto block transition"
+              >
+                ¿Olvidaste tu contraseña?
+              </button>
+            )}
           </div>
         </div>
+
+        <ModalOlvideContrasena
+          open={showReset}
+          onClose={() => setShowReset(false)}
+          emailInicial={email}
+        />
 
         {!supabaseEnabled && (
           <div className="mt-5 card overflow-hidden">
@@ -142,5 +162,94 @@ export function Login({ onLogin }) {
         </div>
       </motion.div>
     </div>
+  );
+}
+
+function ModalOlvideContrasena({ open, onClose, emailInicial }) {
+  const [email, setEmail] = useState(emailInicial || '');
+  const [busy, setBusy] = useState(false);
+  const [enviado, setEnviado] = useState(false);
+  const [err, setErr] = useState('');
+
+  const handleClose = () => {
+    setEmail(emailInicial || '');
+    setBusy(false);
+    setEnviado(false);
+    setErr('');
+    onClose();
+  };
+
+  const handleSubmit = async () => {
+    setErr('');
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setErr('Ingresa un correo válido');
+      return;
+    }
+    setBusy(true);
+    const res = await pedirResetPassword(email);
+    setBusy(false);
+    if (!res?.ok) {
+      setErr(res?.error || 'No se pudo enviar el correo');
+      return;
+    }
+    setEnviado(true);
+    toast.success('Correo enviado', { description: 'Revisa tu bandeja de entrada.' });
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={handleClose}
+      size="sm"
+      title={
+        <span className="flex items-center gap-2">
+          <KeyRound className="w-4 h-4 text-brand" /> Restablecer contraseña
+        </span>
+      }
+    >
+      {!enviado ? (
+        <div className="space-y-3 p-1">
+          <p className="text-[12px] text-fg-muted">
+            Ingresa tu correo y te enviaremos un enlace para crear una nueva contraseña.
+          </p>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="tu@correo.com"
+            className="input"
+            disabled={busy}
+            onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
+          />
+          {err && (
+            <div className="text-[11px] text-red-600 dark:text-red-400">{err}</div>
+          )}
+          <div className="flex gap-2 pt-1">
+            <button onClick={handleClose} className="btn-ghost flex-1" disabled={busy}>
+              Cancelar
+            </button>
+            <button onClick={handleSubmit} className="btn-primary flex-1" disabled={busy}>
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
+              Enviar enlace
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3 p-1">
+          <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+            <CheckCircle2 className="w-5 h-5" />
+            <strong className="text-sm">Correo enviado</strong>
+          </div>
+          <p className="text-[12px] text-fg-muted">
+            Si el correo <strong>{email}</strong> está registrado, recibirás en unos
+            minutos un enlace para restablecer tu contraseña. Revisa también la carpeta
+            de spam.
+          </p>
+          <button onClick={handleClose} className="btn-primary w-full">
+            Entendido
+          </button>
+        </div>
+      )}
+    </Modal>
   );
 }
