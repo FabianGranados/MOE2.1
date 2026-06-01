@@ -1,25 +1,23 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Calendar, FileText, User } from 'lucide-react';
+import { LayoutDashboard, User } from 'lucide-react';
 import { PortalSidebar } from './PortalSidebar.jsx';
 import { PortalTopbar } from './PortalTopbar.jsx';
-import { MisEventosView } from './MisEventosView.jsx';
+import { MiPanelView } from './MiPanelView.jsx';
 import { EventoDetalleCliente } from './EventoDetalleCliente.jsx';
-import { MisPagosView } from './MisPagosView.jsx';
 import { MiCuentaView } from './MiCuentaView.jsx';
 import { FirmaOSPortalView } from './FirmaOSPortalView.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
 import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 
 const MENU = [
-  { key: 'eventos', label: 'Mis eventos', icon: Calendar },
-  { key: 'pagos',   label: 'Mis pagos',   icon: FileText },
-  { key: 'cuenta',  label: 'Mi cuenta',   icon: User }
+  { key: 'panel',  label: 'Mi panel',  icon: LayoutDashboard },
+  { key: 'cuenta', label: 'Mi cuenta', icon: User }
 ];
 
-export function ClientePortal({ currentUser, events, onLogout }) {
+export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const { theme, toggle: toggleTheme } = useTheme();
-  const [section, setSection] = useState('eventos');
+  const [section, setSection] = useState('panel');
   const [activeId, setActiveId] = useState(null);
   const [firmandoOSId, setFirmandoOSId] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -33,7 +31,7 @@ export function ClientePortal({ currentUser, events, onLogout }) {
   const openEvento = (id) => {
     setActiveId(id);
     setFirmandoOSId(null);
-    setSection('eventos');
+    setSection('panel');
   };
 
   const goBack = () => {
@@ -82,14 +80,14 @@ export function ClientePortal({ currentUser, events, onLogout }) {
         />
 
         <main className="p-4 md:p-8 max-w-[1100px] mx-auto">
-          <ErrorBoundary key={`${section}-${activeId || ''}-boundary`}>
+          <ErrorBoundary key={`${section}-${activeId || ''}-${firmandoOSId || ''}-boundary`}>
             <motion.div
-              key={`${section}-${activeId || ''}`}
+              key={`${section}-${activeId || ''}-${firmandoOSId || ''}`}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             >
-              {section === 'eventos' && firmandoEv && (
+              {section === 'panel' && firmandoEv && (
                 <FirmaOSPortalView
                   evento={firmandoEv}
                   currentUser={currentUser}
@@ -97,18 +95,20 @@ export function ClientePortal({ currentUser, events, onLogout }) {
                   onFirmada={() => setFirmandoOSId(null)}
                 />
               )}
-              {section === 'eventos' && !firmandoEv && !activeEv && (
-                <MisEventosView events={events} onOpen={openEvento} />
+              {section === 'panel' && !firmandoEv && !activeEv && (
+                <MiPanelView
+                  currentUser={currentUser}
+                  events={events}
+                  onOpen={openEvento}
+                />
               )}
-              {section === 'eventos' && !firmandoEv && activeEv && (
+              {section === 'panel' && !firmandoEv && activeEv && (
                 <EventoDetalleCliente
                   evento={activeEv}
                   onBack={goBack}
                   onFirmarOS={onFirmarOS}
+                  onReloadEvents={reloadEvents}
                 />
-              )}
-              {section === 'pagos' && (
-                <MisPagosView events={events} onOpenEvento={openEvento} />
               )}
               {section === 'cuenta' && (
                 <MiCuentaView currentUser={currentUser} />

@@ -1,30 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Calendar, MapPin, Package, Truck, FileText, CheckCircle2, Clock, AlertCircle, FileSignature, ChevronRight } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  ArrowLeft, Calendar, MapPin, Package, Truck, FileText, CheckCircle2,
+  Clock, AlertCircle, FileSignature, ChevronRight, ThumbsUp, Loader2
+} from 'lucide-react';
 import { money, fmtFechaLarga, fmtFechaCorta } from '../../utils/format.js';
+import { calcTotal } from '../../utils/calculos.js';
 import { fetchByCotizacion } from '../../data/remisiones.js';
 import { fetchByCotizacion as fetchOSByCotizacion } from '../../data/ordenesServicio.js';
+import { aceptarCotizacion } from '../../data/clienteAcciones.js';
+import { Confirm } from '../shared/Confirm.jsx';
 
 const ESTADO_PAGO = {
-  validado:   { label: 'Validado',  color: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
-  pendiente:  { label: 'En revisión', color: 'text-amber-600 dark:text-amber-400', Icon: Clock },
-  rechazado:  { label: 'Rechazado', color: 'text-rose-600 dark:text-rose-400',  Icon: AlertCircle }
+  validado:   { label: 'Validado',    color: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
+  pendiente:  { label: 'En revisión', color: 'text-amber-600 dark:text-amber-400',    Icon: Clock },
+  rechazado:  { label: 'Rechazado',   color: 'text-rose-600 dark:text-rose-400',     Icon: AlertCircle }
 };
-
-function totalCotizacion(ev) {
-  return (ev.items || []).reduce((acc, it) => {
-    const sub = (Number(it.cantidad) || 0) * (Number(it.precio) || 0) * (Number(it.dias) || 1);
-    return acc + sub;
-  }, 0) - (Number(ev.descuentoEspecial) || 0);
-}
 
 function pagoEstado(p) {
   return p.estado || (p.validado ? 'validado' : 'pendiente');
 }
 
-export function EventoDetalleCliente({ evento, onBack, onFirmarOS }) {
+export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onReloadEvents }) {
   const [remision, setRemision] = useState(null);
   const [os, setOs] = useState(null);
-  const total = useMemo(() => totalCotizacion(evento), [evento]);
+  const [confirmandoVenta, setConfirmandoVenta] = useState(false);
+  const [aceptando, setAceptando] = useState(false);
+
+  const total = useMemo(() => calcTotal(evento), [evento]);
   const pagos = evento.pagos || [];
   const pagadoValidado = pagos
     .filter((p) => pagoEstado(p) === 'validado')
@@ -44,13 +47,28 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS }) {
     return () => { mounted = false; };
   }, [evento.id, evento.version, evento.estado]);
 
+  const handleAceptar = async () => {
+    setAceptando(true);
+    const res = await aceptarCotizacion(evento.id);
+    setAceptando(false);
+    setConfirmandoVenta(false);
+    if (!res?.ok) {
+      toast.error('No se pudo confirmar la cotización', { description: res?.error || 'Intenta de nuevo' });
+      return;
+    }
+    toast.success('¡Cotización confirmada!', {
+      description: 'Decolounge recibió tu confirmación. Tu comercial te contactará para los siguientes pasos.'
+    });
+    if (onReloadEvents) await onReloadEvents();
+  };
+
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
+    <div className="max-w-3xl mx-auto space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
         <button onClick={onBack} className="btn-icon flex-shrink-0">
           <ArrowLeft className="w-4 h-4" />
         </button>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-lg font-semibold tracking-tight truncate">
               {evento.tipoEvento || 'Evento'}
@@ -65,6 +83,30 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS }) {
         </div>
       </div>
 
+      {/* CTA grande arriba: confirmar cotización cuando esté pendiente */}
+      {evento.estado === 'EN ESPERA' && evento.finalizado !== false && (
+        <div className="card p-5 border-amber-300/60 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/5 space-y-3">
+          <div>
+            <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300">
+              <Clock className="w-5 h-5" />
+              <strong className="text-sm">Esperando tu confirmación</strong>
+            </div>
+            <p className="text-[12px] text-amber-800/90 dark:text-amber-200/80 mt-1">
+              Revisa los productos, fechas y total. Si está todo bien, confirma la cotización
+              para reservar tu mobiliario.
+            </p>
+          </div>
+          <button
+            onClick={() => setConfirmandoVenta(true)}
+            className="btn-primary w-full justify-center"
+            disabled={aceptando}
+          >
+            {aceptando ? <Loader2 className="w-4 h-4 animate-spin" /> : <ThumbsUp className="w-4 h-4" />}
+            Confirmar esta cotización
+          </button>
+        </div>
+      )}
+
       <Bloque titulo="Resumen del evento" Icon={Calendar}>
         <Dato label="Fecha" valor={evento.fechaEvento ? fmtFechaLarga(evento.fechaEvento) : '—'} />
         <Dato
@@ -74,12 +116,7 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS }) {
               <span>
                 {evento.direccion}{evento.ciudad ? ` · ${evento.ciudad}` : ''}
                 {evento.mapsUrl && (
-                  <a
-                    href={evento.mapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ml-2 text-brand hover:underline text-[11px]"
-                  >
+                  <a href={evento.mapsUrl} target="_blank" rel="noopener noreferrer" className="ml-2 text-brand hover:underline text-[11px]">
                     Abrir en Maps ↗
                   </a>
                 )}
@@ -135,47 +172,7 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS }) {
         </div>
       </Bloque>
 
-      <Bloque titulo="Pagos" Icon={FileText}>
-        <div className="grid grid-cols-3 gap-2 mb-3 text-center">
-          <Kpi label="Total" valor={money(total)} />
-          <Kpi label="Pagado" valor={money(pagadoValidado)} acento="emerald" />
-          <Kpi label="Saldo" valor={money(saldo)} acento={saldo > 0 ? 'amber' : 'emerald'} />
-        </div>
-        {pagos.length === 0 ? (
-          <div className="text-[11px] text-fg-muted">Aún no se ha registrado ningún pago.</div>
-        ) : (
-          <ul className="space-y-2">
-            {pagos.map((p) => {
-              const est = pagoEstado(p);
-              const meta = ESTADO_PAGO[est] || ESTADO_PAGO.pendiente;
-              const { Icon } = meta;
-              return (
-                <li
-                  key={p.id}
-                  className="flex items-start justify-between gap-3 p-2.5 rounded-lg border border-border bg-surface-sunken/40"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[12px] font-semibold tabular-nums">{money(p.monto)}</div>
-                    <div className="text-[11px] text-fg-muted">
-                      {p.fecha ? fmtFechaCorta(p.fecha) : '—'} · {p.metodo || '—'}
-                      {p.banco ? ` · ${p.banco}` : ''}
-                    </div>
-                  </div>
-                  <span className={`text-[11px] font-semibold flex items-center gap-1 ${meta.color}`}>
-                    <Icon className="w-3.5 h-3.5" />
-                    {meta.label}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <p className="mt-3 pt-3 border-t border-border text-[10px] text-fg-subtle">
-          Los pagos en revisión los está verificando contabilidad contra el extracto bancario.
-          Apenas se confirme la entrada del dinero el estado cambia a Validado.
-        </p>
-      </Bloque>
-
+      {/* OS sólo aparece cuando ya está confirmada (VENDIDO) */}
       {evento.estado === 'VENDIDO' && (
         <Bloque titulo="Orden de Servicio" Icon={FileSignature}>
           {os == null ? (
@@ -228,6 +225,47 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS }) {
         </Bloque>
       )}
 
+      {/* Pagos siempre visibles - el cliente debe ver lo que adeuda */}
+      {evento.estado !== 'PERDIDO' && (
+        <Bloque titulo="Pagos" Icon={FileText}>
+          <div className="grid grid-cols-3 gap-2 mb-3 text-center">
+            <Kpi label="Total" valor={money(total)} />
+            <Kpi label="Pagado" valor={money(pagadoValidado)} acento="emerald" />
+            <Kpi label="Saldo" valor={money(saldo)} acento={saldo > 0 ? 'amber' : 'emerald'} />
+          </div>
+          {pagos.length === 0 ? (
+            <div className="text-[11px] text-fg-muted">Aún no se ha registrado ningún pago.</div>
+          ) : (
+            <ul className="space-y-2">
+              {pagos.map((p) => {
+                const est = pagoEstado(p);
+                const meta = ESTADO_PAGO[est] || ESTADO_PAGO.pendiente;
+                const { Icon } = meta;
+                return (
+                  <li key={p.id} className="flex items-start justify-between gap-3 p-2.5 rounded-lg border border-border bg-surface-sunken/40">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12px] font-semibold tabular-nums">{money(p.monto)}</div>
+                      <div className="text-[11px] text-fg-muted">
+                        {p.fecha ? fmtFechaCorta(p.fecha) : '—'} · {p.metodo || '—'}
+                        {p.banco ? ` · ${p.banco}` : ''}
+                      </div>
+                    </div>
+                    <span className={`text-[11px] font-semibold flex items-center gap-1 ${meta.color}`}>
+                      <Icon className="w-3.5 h-3.5" />
+                      {meta.label}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p className="mt-3 pt-3 border-t border-border text-[10px] text-fg-subtle">
+            Los pagos en revisión los está verificando contabilidad contra el extracto bancario.
+            Apenas se confirme la entrada del dinero el estado cambia a Validado.
+          </p>
+        </Bloque>
+      )}
+
       {evento.estado === 'VENDIDO' && (
         <Bloque titulo="Logística del evento" Icon={Truck}>
           {!remision ? (
@@ -273,6 +311,16 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS }) {
           )}
         </Bloque>
       )}
+
+      <Confirm
+        open={confirmandoVenta}
+        onCancel={() => setConfirmandoVenta(false)}
+        onConfirm={handleAceptar}
+        title="¿Confirmar esta cotización?"
+        description="Al confirmar le indicas a Decolounge que aceptas los productos, fechas y total cotizados. Tu comercial seguirá con el proceso para reservar tu mobiliario."
+        confirmLabel="Sí, confirmar"
+        tone="success"
+      />
     </div>
   );
 }

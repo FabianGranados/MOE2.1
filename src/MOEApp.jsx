@@ -37,6 +37,7 @@ export default function MOEApp() {
       <ClientePortal
         currentUser={currentUser}
         events={events}
+        reloadEvents={reloadEvents}
         onLogout={logout}
       />
     );
