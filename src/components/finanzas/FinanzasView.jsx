@@ -172,6 +172,8 @@ export function FinanzasView({ events, currentUser, onOpenEvento, onNavigate }) 
           valor={money(stats.cartera)}
           Icon={Banknote}
           color="indigo"
+          accion="Ver cartera"
+          onClick={() => onNavigate?.('cartera')}
         />
         <KpiCard
           label="Cobrado este mes"

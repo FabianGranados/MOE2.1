@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Briefcase, Building2, DollarSign, LayoutDashboard, Loader2, Package,
+  Briefcase, Building2, DollarSign, Banknote, LayoutDashboard, Loader2, Package,
   PieChart, ShieldCheck, Sun, Truck
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
@@ -12,6 +12,7 @@ import { CommandPalette } from './CommandPalette.jsx';
 import { HoyView } from '../hoy/HoyView.jsx';
 import { DashboardView } from '../dashboard/DashboardView.jsx';
 import { FinanzasView } from '../finanzas/FinanzasView.jsx';
+import { CarteraView } from '../finanzas/CarteraView.jsx';
 import { LeadsView } from '../leads/LeadsView.jsx';
 import { ComisionesView } from '../comisiones/ComisionesView.jsx';
 import { CatalogoView } from '../catalogo/CatalogoView.jsx';
@@ -32,6 +33,7 @@ const MENU = [
   { key: 'hoy',        label: 'HOY',                  short: 'Hoy',       icon: Sun,             roles: ['direccion_comercial', 'asesor_comercial'] },
   { key: 'dashboard',  label: 'Dashboard',            short: 'Dashboard', icon: LayoutDashboard, roles: ['gerencia_general', 'direccion_comercial', 'coord_admin_control'] },
   { key: 'finanzas',   label: 'Finanzas',             short: 'Finanzas',  icon: PieChart,        roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
+  { key: 'cartera',    label: 'Cartera',              short: 'Cartera',   icon: Banknote,        roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero', 'direccion_comercial'] },
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
   { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
@@ -324,6 +326,13 @@ export function Shell({
                   currentUser={currentUser}
                   onOpenEvento={openEvent}
                   onNavigate={navigateTo}
+                />
+              )}
+              {view === 'list' && section === 'cartera' && (
+                <CarteraView
+                  events={events}
+                  currentUser={currentUser}
+                  onOpenEvento={openEvent}
                 />
               )}
               {view === 'list' && section === 'leads' && (
