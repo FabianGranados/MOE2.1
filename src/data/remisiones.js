@@ -47,6 +47,16 @@ function rowToRemision(row, addendums = []) {
     fechaFinalizacion: row.fecha_finalizacion,
     creadoPor: row.creado_por,
     fechaCreacion: row.created_at,
+    // Estado operativo de bodega (migración 025)
+    estadoBodega: row.estado_bodega || 'pendiente_armado',
+    armadoPor: row.armado_por,
+    armadoPorNombre: row.armado_por_nombre || '',
+    armadoEn: row.armado_en,
+    notasArmado: row.notas_armado || '',
+    devolucionPor: row.devolucion_por,
+    devolucionPorNombre: row.devolucion_por_nombre || '',
+    devolucionEn: row.devolucion_en,
+    notasDevolucion: row.notas_devolucion || '',
     addendums: (addendums || [])
       .slice()
       .sort((a, b) => (a.creado_en < b.creado_en ? -1 : 1))

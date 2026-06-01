@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
   Briefcase, Building2, CalendarDays, ChartBarBig, DollarSign, Banknote, LayoutDashboard, Loader2, Package,
-  PieChart, Receipt, ShieldCheck, ShoppingCart, Sun, Truck
+  PackageCheck, PieChart, Receipt, ShieldCheck, ShoppingCart, Sun, Truck
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
 import { Topbar } from './Topbar.jsx';
@@ -17,6 +17,7 @@ import { FacturasView } from '../finanzas/FacturasView.jsx';
 import { GastosView } from '../finanzas/GastosView.jsx';
 import { CalendarioPagosView } from '../finanzas/CalendarioPagosView.jsx';
 import { ReportesView } from '../finanzas/ReportesView.jsx';
+import { BodegaView } from '../bodega/BodegaView.jsx';
 import { LeadsView } from '../leads/LeadsView.jsx';
 import { ComisionesView } from '../comisiones/ComisionesView.jsx';
 import { CatalogoView } from '../catalogo/CatalogoView.jsx';
@@ -44,6 +45,7 @@ const MENU = [
   { key: 'reportes',   label: 'Reportes',             short: 'Reportes',  icon: ChartBarBig,        roles: ['gerencia_general', 'coord_admin_financiero', 'asistente_contable', 'contador_externo'] },
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
+  { key: 'bodega',     label: 'Bodega',               short: 'Bodega',    icon: PackageCheck,    roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control'] },
   { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
   { key: 'clientes',   label: 'Clientes',             short: 'Clientes',  icon: Building2,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'asistente_contable', 'contador_externo', 'coord_admin_control', 'coord_admin_financiero'] },
   { key: 'comisiones', label: 'Comisiones',           short: 'Comisión',  icon: DollarSign,      roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_financiero', 'contador_externo'] },
@@ -59,7 +61,7 @@ const SECCION_INICIAL_POR_ROL = {
   asistente_contable:      'finanzas',
   coord_admin_financiero:  'calendario',
   coord_admin_control:     'gastos',
-  jefe_bodega:             'remisiones',
+  jefe_bodega:             'bodega',
   coord_logistica:         'remisiones',
   logistico_campo:         'remisiones'
 };
@@ -366,6 +368,13 @@ export function Shell({
               {view === 'list' && section === 'reportes' && (
                 <ReportesView
                   events={events}
+                  currentUser={currentUser}
+                />
+              )}
+              {view === 'list' && section === 'bodega' && (
+                <BodegaView
+                  events={events}
+                  remisionesApi={remisionesApi}
                   currentUser={currentUser}
                 />
               )}
