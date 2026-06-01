@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Calendar, MapPin, Package, Truck, FileText, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Calendar, MapPin, Package, Truck, FileText, CheckCircle2, Clock, AlertCircle, FileSignature, ChevronRight } from 'lucide-react';
 import { money, fmtFechaLarga, fmtFechaCorta } from '../../utils/format.js';
 import { fetchByCotizacion } from '../../data/remisiones.js';
+import { fetchByCotizacion as fetchOSByCotizacion } from '../../data/ordenesServicio.js';
 
 const ESTADO_PAGO = {
   validado:   { label: 'Validado',  color: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
@@ -20,8 +21,9 @@ function pagoEstado(p) {
   return p.estado || (p.validado ? 'validado' : 'pendiente');
 }
 
-export function EventoDetalleCliente({ evento, onBack }) {
+export function EventoDetalleCliente({ evento, onBack, onFirmarOS }) {
   const [remision, setRemision] = useState(null);
+  const [os, setOs] = useState(null);
   const total = useMemo(() => totalCotizacion(evento), [evento]);
   const pagos = evento.pagos || [];
   const pagadoValidado = pagos
@@ -34,6 +36,9 @@ export function EventoDetalleCliente({ evento, onBack }) {
     if (evento.estado === 'VENDIDO') {
       fetchByCotizacion(evento.id, evento.version || 1).then((r) => {
         if (mounted) setRemision(r);
+      });
+      fetchOSByCotizacion(evento.id, evento.version || 1).then((r) => {
+        if (mounted) setOs(r);
       });
     }
     return () => { mounted = false; };
@@ -170,6 +175,58 @@ export function EventoDetalleCliente({ evento, onBack }) {
           Apenas se confirme la entrada del dinero el estado cambia a Validado.
         </p>
       </Bloque>
+
+      {evento.estado === 'VENDIDO' && (
+        <Bloque titulo="Orden de Servicio" Icon={FileSignature}>
+          {os == null ? (
+            <div className="text-[11px] text-fg-muted">
+              Tu Orden de Servicio aún no está disponible. Tu comercial la creará pronto
+              y te avisaremos para que la revises y firmes.
+            </div>
+          ) : os.estado === 'firmada' ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span className="text-[12px] font-semibold">Firmada</span>
+                </div>
+                <div className="text-[11px] text-fg-muted">
+                  {os.firmadoEn ? new Date(os.firmadoEn).toLocaleString('es-CO') : '—'}
+                </div>
+              </div>
+              <div className="text-[11px] text-fg-muted">
+                Firmada por <strong>{os.firmadoPorNombre}</strong>
+              </div>
+              <button
+                onClick={() => onFirmarOS && onFirmarOS(evento.id)}
+                className="btn-ghost text-[11px] w-full justify-between mt-2"
+              >
+                Ver detalles de la firma
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+                <Clock className="w-4 h-4" />
+                <span className="text-[12px] font-semibold">Pendiente de firma</span>
+              </div>
+              <p className="text-[11px] text-fg-muted">
+                Para que tu evento pueda ejecutarse necesitamos que firmes la Orden de
+                Servicio con los datos finales (responsable de recepción, dirección,
+                horarios, etc.) y aceptes los términos del contrato.
+              </p>
+              <button
+                onClick={() => onFirmarOS && onFirmarOS(evento.id)}
+                className="btn-primary w-full justify-center"
+              >
+                <FileSignature className="w-4 h-4" />
+                Firmar Orden de Servicio
+              </button>
+            </div>
+          )}
+        </Bloque>
+      )}
 
       {evento.estado === 'VENDIDO' && (
         <Bloque titulo="Logística del evento" Icon={Truck}>
