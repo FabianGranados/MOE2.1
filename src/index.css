@@ -3,50 +3,65 @@
 @tailwind utilities;
 
 @layer base {
+  /* =====================================================================
+   * MOE · Design tokens · Branding Decolounge 2026
+   *
+   * Paleta oficial:
+   *   Magenta  #E200CD  brand principal
+   *   MagentaD #A50C97  brand hover
+   *   Rosa     #FF6FE6  acento claro
+   *   Orquídea #B23BE0  acentos secundarios
+   *   Púrpura  #7B2CD6  decoración
+   *   Indigo   #4D23B8  refuerzo
+   *   Cobalto  #1B34D8  contraste
+   *   Medianoche #121A4A  fondo profundo (sidebars dark)
+   *   Champán  #EFE4D4  fondos cálidos modo día
+   *   Tinta    #0C0B16  texto oscuro
+   * ===================================================================== */
   :root {
     --surface: 255 255 255;
     --surface-elev: 255 255 255;
-    --surface-sunken: 250 250 249;
+    --surface-sunken: 250 247 244;   /* champán muy claro */
 
-    --border: 231 229 228;
-    --border-strong: 214 211 209;
+    --border: 230 224 216;
+    --border-strong: 210 200 188;
 
-    --fg: 28 25 23;
-    --fg-muted: 87 83 78;
-    --fg-subtle: 168 162 158;
+    --fg: 12 11 22;                  /* tinta */
+    --fg-muted: 86 78 100;
+    --fg-subtle: 156 144 178;        /* muted oficial */
 
-    --brand: 225 29 72;
-    --brand-hover: 190 18 60;
-    --brand-soft: 255 228 230;
-    --brand-softer: 255 241 242;
+    --brand: 226 0 205;              /* magenta */
+    --brand-hover: 165 12 151;       /* magentaD */
+    --brand-soft: 255 222 248;       /* rosa muy claro */
+    --brand-softer: 255 240 252;     /* rosa apenas teñido */
 
     --success: 5 150 105;
     --warning: 217 119 6;
     --danger: 220 38 38;
-    --info: 79 70 229;
+    --info: 77 35 184;               /* indigo Decolounge */
   }
 
   .dark {
-    --surface: 20 17 16;
-    --surface-elev: 28 25 23;
-    --surface-sunken: 12 10 9;
+    --surface: 22 18 31;             /* tinta levemente más claro */
+    --surface-elev: 28 24 41;
+    --surface-sunken: 12 11 22;      /* tinta */
 
-    --border: 41 37 36;
-    --border-strong: 68 64 60;
+    --border: 50 42 70;
+    --border-strong: 86 72 118;
 
-    --fg: 245 245 244;
-    --fg-muted: 168 162 158;
-    --fg-subtle: 120 113 108;
+    --fg: 236 231 244;               /* ink */
+    --fg-muted: 178 168 200;
+    --fg-subtle: 130 120 156;
 
-    --brand: 244 63 94;
-    --brand-hover: 225 29 72;
-    --brand-soft: 63 18 32;
-    --brand-softer: 42 12 22;
+    --brand: 255 111 230;            /* rosa luminoso */
+    --brand-hover: 226 0 205;        /* magenta */
+    --brand-soft: 73 12 70;
+    --brand-softer: 42 8 42;
 
     --success: 16 185 129;
     --warning: 245 158 11;
     --danger: 239 68 68;
-    --info: 99 102 241;
+    --info: 178 59 224;              /* orquídea */
   }
 
   * { border-color: rgb(var(--border)); }

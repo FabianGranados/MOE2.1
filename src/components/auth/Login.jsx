@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { AlertCircle, CheckCircle2, ChevronRight, Eye, EyeOff, KeyRound, Loader2, Mail, Sparkles } from 'lucide-react';
 import { Avatar } from '../shared/Avatar.jsx';
+import { LogoDecolounge } from '../shared/LogoDecolounge.jsx';
 import { Modal } from '../shared/Modal.jsx';
 import { supabaseEnabled } from '../../data/supabase.js';
 import { pedirResetPassword } from '../../data/clienteAcciones.js';
@@ -45,10 +46,10 @@ export function Login({ onLogin }) {
         className="relative w-full max-w-md"
       >
         <div className="text-center mb-8">
-          <div className="inline-flex w-14 h-14 rounded-2xl bg-gradient-to-br from-fg to-stone-950 text-surface items-center justify-center font-extrabold text-2xl shadow-pop mb-4">
-            D
+          <div className="inline-flex mb-4 shadow-pop rounded-full">
+            <LogoDecolounge size={64} />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">MOE · Decolounge</h1>
+          <h1 className="text-2xl font-serif font-semibold tracking-tight">MOE · Decolounge</h1>
           <p className="text-sm text-fg-muted mt-1">Master Operativo de Eventos</p>
         </div>
 

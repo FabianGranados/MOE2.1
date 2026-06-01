@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import { OSForm } from './OSForm.jsx';
 import { obtenerPorToken, firmarPorToken } from '../../data/ordenesServicio.js';
 import { useTheme } from '../../hooks/useTheme.js';
+import { LogoDecolounge } from '../shared/LogoDecolounge.jsx';
 
 /**
  * Página pública /os/firma/:token
@@ -80,11 +81,9 @@ export function FirmaOSPublica({ token }) {
 function Header() {
   return (
     <header className="mb-5 flex items-center gap-3">
-      <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-rose-500 to-rose-600 text-white flex items-center justify-center font-extrabold text-base shadow-lg shadow-rose-600/20">
-        D
-      </div>
+      <LogoDecolounge size={44} />
       <div>
-        <div className="text-sm font-bold tracking-tight">Decolounge S.A.S.</div>
+        <div className="text-sm font-semibold tracking-tight font-serif">Decolounge S.A.S.</div>
         <div className="text-[10px] text-fg-muted uppercase tracking-[0.15em]">Orden de Servicio</div>
       </div>
     </header>

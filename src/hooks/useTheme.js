@@ -6,7 +6,9 @@ function getInitial() {
   if (typeof window === 'undefined') return 'light';
   const stored = localStorage.getItem(STORAGE_KEY);
   if (stored === 'light' || stored === 'dark') return stored;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  // Decolounge usa default modo día — la mayoría de eventos se atienden de día.
+  // Si el cliente quiere oscuro, puede cambiarlo y se respeta.
+  return 'light';
 }
 
 export function useTheme() {

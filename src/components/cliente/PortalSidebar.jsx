@@ -1,5 +1,6 @@
 import { LogOut, Moon, Sun } from 'lucide-react';
 import { Avatar } from '../shared/Avatar.jsx';
+import { LogoDecolounge } from '../shared/LogoDecolounge.jsx';
 
 export function PortalSidebar({
   menu,
@@ -15,17 +16,15 @@ export function PortalSidebar({
   return (
     <>
       <aside
-        className={`fixed top-0 left-0 h-screen w-[240px] bg-stone-950 text-stone-300 flex flex-col z-40 transition-transform duration-200 ${
+        className={`fixed top-0 left-0 h-screen w-[240px] bg-[#121A4A] text-stone-300 flex flex-col z-40 transition-transform duration-200 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
-        <div className="h-16 flex items-center border-b border-stone-800/60 px-5 flex-shrink-0">
-          <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-rose-500 to-rose-600 text-white flex items-center justify-center font-extrabold text-sm mr-2.5 shadow-lg shadow-rose-600/20">
-            D
-          </div>
-          <div>
-            <div className="text-sm font-semibold text-white tracking-tight">Decolounge</div>
-            <div className="text-[9px] text-stone-500 uppercase tracking-[0.15em]">Portal · Cliente</div>
+        <div className="h-16 flex items-center border-b border-white/10 px-5 flex-shrink-0 gap-2.5">
+          <LogoDecolounge size={36} className="flex-shrink-0" />
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-white tracking-tight font-serif">Decolounge</div>
+            <div className="text-[9px] text-white/40 uppercase tracking-[0.15em]">Portal · Cliente</div>
           </div>
         </div>
 
@@ -48,7 +47,7 @@ export function PortalSidebar({
               >
                 <Icon className={`w-4 h-4 ${active ? 'text-white' : 'text-stone-500 group-hover:text-stone-300'}`} />
                 <span className="flex-1 text-left">{m.label}</span>
-                {active && <span className="w-1 h-4 rounded-full bg-rose-500" />}
+                {active && <span className="w-1 h-4 rounded-full bg-[#E200CD]" />}
               </button>
             );
           })}
