@@ -1,27 +1,30 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import {
   Calendar, CheckCircle2, ChevronRight, Clock,
-  FileSignature, MapPin, Sparkles
+  FileSignature, MapPin, Sparkles, ThumbsUp, Upload, Eye, Loader2
 } from 'lucide-react';
-import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
-import { calcTotal, calcPagado } from '../../utils/calculos.js';
+import { money, fmtFechaLarga, diasHasta } from '../../utils/format.js';
+import { calcTotal } from '../../utils/calculos.js';
+import { supabase } from '../../data/supabase.js';
+import { aceptarCotizacion } from '../../data/clienteAcciones.js';
+import { Confirm } from '../shared/Confirm.jsx';
 
-// Etiquetas y colores DESDE LA PERSPECTIVA DEL CLIENTE (no la interna)
 const ESTADO_CLIENTE = {
   'EN ESPERA': {
     label: 'Esperando tu confirmación',
     chip: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30',
-    accion: 'confirmar'
+    accionable: true
   },
   'VENDIDO': {
     label: 'Confirmado',
     chip: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-    accion: 'gestionar'
+    accionable: true
   },
   'PERDIDO': {
     label: 'Cerrado',
     chip: 'bg-stone-500/10 text-stone-600 dark:text-stone-400 border-stone-500/30',
-    accion: null
+    accionable: false
   }
 };
 
@@ -31,33 +34,47 @@ function pagadoValidado(ev) {
     .reduce((a, p) => a + (Number(p.monto) || 0), 0);
 }
 
-export function MiPanelView({ currentUser, events, onOpen }) {
-  const firstName = (currentUser?.nombre || 'Cliente').split(' ')[0];
-
-  // Sólo cotizaciones finalizadas son visibles al cliente. Las borradores no.
-  const eventos = useMemo(() => (events || []).filter((e) => e.finalizado !== false), [events]);
-
-  const porConfirmar = useMemo(
-    () => eventos.filter((e) => e.estado === 'EN ESPERA'),
-    [eventos]
+// Fetch en una sola query del estado de la OS de todas las cotizaciones
+// del cliente. Devuelve un map cotizacionId → { estado, id, firmadoEn }
+function useOSMap(events) {
+  const [map, setMap] = useState({});
+  const ids = useMemo(
+    () => (events || []).filter((e) => e.estado === 'VENDIDO').map((e) => e.id),
+    [events]
   );
+  useEffect(() => {
+    let mounted = true;
+    if (!supabase || ids.length === 0) { setMap({}); return; }
+    (async () => {
+      const { data, error } = await supabase
+        .from('ordenes_servicio')
+        .select('id, cotizacion_id, estado, firmado_en, firmado_por_nombre')
+        .in('cotizacion_id', ids)
+        .in('estado', ['pendiente_llenar', 'firmada']);
+      if (!mounted) return;
+      if (error) { console.warn('[useOSMap]', error.message); return; }
+      const m = {};
+      (data || []).forEach((r) => { m[r.cotizacion_id] = r; });
+      setMap(m);
+    })();
+    return () => { mounted = false; };
+  }, [ids.join('|')]);
+  return map;
+}
 
+export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirmarOS }) {
+  const firstName = (currentUser?.nombre || 'Cliente').split(' ')[0];
+  const osMap = useOSMap(events);
+
+  const eventos = useMemo(() => (events || []).filter((e) => e.finalizado !== false), [events]);
+  const porConfirmar = useMemo(() => eventos.filter((e) => e.estado === 'EN ESPERA'), [eventos]);
   const confirmadas = useMemo(
     () => eventos
       .filter((e) => e.estado === 'VENDIDO')
-      .sort((a, b) => {
-        const fa = a.fechaEvento || '';
-        const fb = b.fechaEvento || '';
-        return fa < fb ? -1 : 1;
-      }),
+      .sort((a, b) => (a.fechaEvento || '') < (b.fechaEvento || '') ? -1 : 1),
     [eventos]
   );
-
-  const cerradas = useMemo(
-    () => eventos.filter((e) => e.estado === 'PERDIDO'),
-    [eventos]
-  );
-
+  const cerradas = useMemo(() => eventos.filter((e) => e.estado === 'PERDIDO'), [eventos]);
   const sinNada = porConfirmar.length === 0 && confirmadas.length === 0 && cerradas.length === 0;
 
   return (
@@ -72,7 +89,7 @@ export function MiPanelView({ currentUser, events, onOpen }) {
           <Sparkles className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
           <div className="text-sm font-semibold mb-1">Aún no tienes cotizaciones</div>
           <div className="text-xs text-fg-muted">
-            Cuando Decolounge te envíe una cotización aparecerá acá para que la revises y confirmes.
+            Cuando Decolounge te envíe una cotización aparecerá acá.
           </div>
         </div>
       )}
@@ -80,11 +97,18 @@ export function MiPanelView({ currentUser, events, onOpen }) {
       {porConfirmar.length > 0 && (
         <Seccion
           titulo="Esperando tu confirmación"
-          subtitulo={`${porConfirmar.length} ${porConfirmar.length === 1 ? 'cotización pendiente' : 'cotizaciones pendientes'} de revisar`}
+          subtitulo={`${porConfirmar.length} ${porConfirmar.length === 1 ? 'cotización pendiente' : 'cotizaciones pendientes'}`}
           urgente
         >
           {porConfirmar.map((ev) => (
-            <CardCotizacion key={ev.id} evento={ev} onOpen={onOpen} />
+            <CardEvento
+              key={ev.id}
+              evento={ev}
+              os={null}
+              onOpen={onOpen}
+              onFirmarOS={onFirmarOS}
+              reloadEvents={reloadEvents}
+            />
           ))}
         </Seccion>
       )}
@@ -95,7 +119,14 @@ export function MiPanelView({ currentUser, events, onOpen }) {
           subtitulo={`${confirmadas.length} ${confirmadas.length === 1 ? 'evento' : 'eventos'} en curso`}
         >
           {confirmadas.map((ev) => (
-            <CardCotizacion key={ev.id} evento={ev} onOpen={onOpen} />
+            <CardEvento
+              key={ev.id}
+              evento={ev}
+              os={osMap[ev.id] || null}
+              onOpen={onOpen}
+              onFirmarOS={onFirmarOS}
+              reloadEvents={reloadEvents}
+            />
           ))}
         </Seccion>
       )}
@@ -107,7 +138,15 @@ export function MiPanelView({ currentUser, events, onOpen }) {
           </summary>
           <div className="space-y-2 mt-3">
             {cerradas.map((ev) => (
-              <CardCotizacion key={ev.id} evento={ev} onOpen={onOpen} compacta />
+              <CardEvento
+                key={ev.id}
+                evento={ev}
+                os={null}
+                onOpen={onOpen}
+                onFirmarOS={onFirmarOS}
+                reloadEvents={reloadEvents}
+                compacta
+              />
             ))}
           </div>
         </details>
@@ -125,32 +164,56 @@ function Seccion({ titulo, subtitulo, urgente, children }) {
         </h2>
         {subtitulo && <span className="text-[11px] text-fg-muted">{subtitulo}</span>}
       </div>
-      <div className="space-y-3">
-        {children}
-      </div>
+      <div className="space-y-3">{children}</div>
     </section>
   );
 }
 
-function CardCotizacion({ evento, onOpen, compacta = false }) {
+// La card del evento es ahora un panel rico con todos los datos y los
+// botones de acción inline — no requiere entrar al detalle salvo para
+// ver el resumen completo.
+function CardEvento({ evento, os, onOpen, onFirmarOS, reloadEvents, compacta = false }) {
   const meta = ESTADO_CLIENTE[evento.estado] || ESTADO_CLIENTE['EN ESPERA'];
   const total = calcTotal(evento);
   const pagado = pagadoValidado(evento);
   const saldo = Math.max(0, total - pagado);
   const dias = diasHasta(evento.fechaEvento);
-
   const proximidad =
     dias !== null && dias >= 0 && dias <= 60
       ? dias === 0 ? 'Hoy' : dias === 1 ? 'Mañana' : `En ${dias} días`
       : null;
 
+  const [confirmAceptar, setConfirmAceptar] = useState(false);
+  const [aceptando, setAceptando] = useState(false);
+
+  const handleAceptar = async () => {
+    setAceptando(true);
+    const res = await aceptarCotizacion(evento.id);
+    setAceptando(false);
+    setConfirmAceptar(false);
+    if (!res?.ok) {
+      toast.error('No se pudo confirmar', { description: res?.error || 'Intenta de nuevo' });
+      return;
+    }
+    toast.success('¡Cotización confirmada!', {
+      description: 'Tu comercial te contactará para los siguientes pasos.'
+    });
+    if (reloadEvents) await reloadEvents();
+  };
+
+  const handleSubirPago = () => {
+    toast('Próximamente', {
+      description: 'En breve podrás subir tus comprobantes de pago directo desde acá.'
+    });
+  };
+
   return (
-    <button
-      onClick={() => onOpen(evento.id)}
-      className={`card w-full p-4 text-left hover:border-brand/50 transition group ${
-        meta.accion === 'confirmar' ? 'border-amber-300/60 dark:border-amber-500/30' : ''
+    <div
+      className={`card p-4 transition ${
+        meta.label === 'Esperando tu confirmación' ? 'border-amber-300/60 dark:border-amber-500/30' : ''
       }`}
     >
+      {/* Cabecera */}
       <div className="flex items-start gap-3 flex-wrap">
         <div className="flex-1 min-w-0 space-y-2">
           <div className="flex items-center gap-2 flex-wrap">
@@ -160,6 +223,16 @@ function CardCotizacion({ evento, onOpen, compacta = false }) {
             <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${meta.chip}`}>
               {meta.label}
             </span>
+            {os?.estado === 'firmada' && (
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30">
+                OS firmada
+              </span>
+            )}
+            {os?.estado === 'pendiente_llenar' && (
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30">
+                OS por firmar
+              </span>
+            )}
             {proximidad && evento.estado !== 'PERDIDO' && (
               <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
                 {proximidad}
@@ -168,9 +241,7 @@ function CardCotizacion({ evento, onOpen, compacta = false }) {
           </div>
 
           {!compacta && (
-            <div className="text-sm font-semibold truncate">
-              {evento.tipoEvento || 'Evento'}
-            </div>
+            <div className="text-sm font-semibold truncate">{evento.tipoEvento || 'Evento'}</div>
           )}
 
           {!compacta && (
@@ -193,7 +264,7 @@ function CardCotizacion({ evento, onOpen, compacta = false }) {
           )}
         </div>
 
-        <div className="text-right space-y-1 flex-shrink-0">
+        <div className="text-right space-y-0.5 flex-shrink-0">
           <div className="text-[10px] uppercase tracking-wider text-fg-subtle">Total</div>
           <div className="text-base font-bold tabular-nums">{money(total)}</div>
           {evento.estado === 'VENDIDO' && total > 0 && (
@@ -203,27 +274,93 @@ function CardCotizacion({ evento, onOpen, compacta = false }) {
               </div>
             ) : (
               <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                Pagado al 100%
+                Pagado 100%
               </div>
             )
           )}
         </div>
-
-        <ChevronRight className="w-4 h-4 text-fg-subtle group-hover:text-brand transition flex-shrink-0 mt-1" />
       </div>
 
-      {evento.estado === 'EN ESPERA' && !compacta && (
-        <div className="mt-3 pt-3 border-t border-amber-200/50 dark:border-amber-500/20 flex items-center gap-2 text-[11px] text-amber-700 dark:text-amber-400 font-semibold">
-          <Clock className="w-3.5 h-3.5" />
-          Toca para revisar y confirmar
+      {/* Botones de acción inline */}
+      {!compacta && meta.accionable && (
+        <div className="mt-4 pt-3 border-t border-border flex flex-wrap gap-2">
+          {evento.estado === 'EN ESPERA' && (
+            <>
+              <button
+                onClick={() => setConfirmAceptar(true)}
+                className="btn-primary flex-1 min-w-[140px] justify-center"
+                disabled={aceptando}
+              >
+                {aceptando ? <Loader2 className="w-4 h-4 animate-spin" /> : <ThumbsUp className="w-4 h-4" />}
+                Confirmar cotización
+              </button>
+              <button
+                onClick={() => onOpen(evento.id)}
+                className="btn-ghost"
+              >
+                <Eye className="w-4 h-4" />
+                Ver detalles
+              </button>
+            </>
+          )}
+
+          {evento.estado === 'VENDIDO' && (
+            <>
+              {os?.estado === 'pendiente_llenar' ? (
+                <button
+                  onClick={() => onFirmarOS(evento.id)}
+                  className="btn-primary flex-1 min-w-[140px] justify-center"
+                >
+                  <FileSignature className="w-4 h-4" />
+                  Firmar Orden de Servicio
+                </button>
+              ) : os?.estado === 'firmada' ? (
+                <button
+                  onClick={() => onFirmarOS(evento.id)}
+                  className="btn-ghost"
+                >
+                  <FileSignature className="w-4 h-4" />
+                  Ver OS firmada
+                </button>
+              ) : null}
+
+              {saldo > 0 && (
+                <button
+                  onClick={handleSubirPago}
+                  className={`${os?.estado === 'pendiente_llenar' ? 'btn-ghost' : 'btn-primary flex-1 min-w-[140px] justify-center'}`}
+                >
+                  <Upload className="w-4 h-4" />
+                  Subir pago
+                </button>
+              )}
+
+              <button
+                onClick={() => onOpen(evento.id)}
+                className="btn-ghost"
+              >
+                <Eye className="w-4 h-4" />
+                Ver detalles
+              </button>
+            </>
+          )}
         </div>
       )}
-      {evento.estado === 'VENDIDO' && !compacta && (
-        <div className="mt-3 pt-3 border-t border-border flex items-center gap-2 text-[11px] text-fg-muted">
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-          Toca para ver detalles, firmar la OS o registrar pagos
-        </div>
+
+      {compacta && (
+        <button onClick={() => onOpen(evento.id)} className="text-[11px] text-fg-muted hover:text-fg flex items-center gap-1 mt-2">
+          Ver detalles <ChevronRight className="w-3 h-3" />
+        </button>
       )}
-    </button>
+
+      <Confirm
+        open={confirmAceptar}
+        onCancel={() => setConfirmAceptar(false)}
+        onConfirm={handleAceptar}
+        title="¿Confirmar esta cotización?"
+        description="Al confirmar le indicas a Decolounge que aceptas los productos, fechas y total cotizados. Tu comercial seguirá con el proceso para reservar tu mobiliario."
+        confirmLabel="Sí, confirmar"
+        tone="success"
+      />
+    </div>
   );
 }

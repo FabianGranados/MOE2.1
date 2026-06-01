@@ -99,7 +99,9 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
                 <MiPanelView
                   currentUser={currentUser}
                   events={events}
+                  reloadEvents={reloadEvents}
                   onOpen={openEvento}
+                  onFirmarOS={onFirmarOS}
                 />
               )}
               {section === 'panel' && !firmandoEv && activeEv && (
