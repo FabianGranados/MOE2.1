@@ -34,6 +34,42 @@ const VACIA = {
   firmadoPorNombre: ''
 };
 
+// La cotización guarda el horario como { tipo: 'abierto'|'cerrado', franja, hora }.
+// El form de la OS lo expresa como '9-12' | '13-16' | 'otro' (+ otro libre).
+// Esta función mapea de uno a otro para pre-llenar la OS con lo que ya
+// quedó pactado en la cotización; el cliente puede confirmar o cambiar.
+function inferirHorarioOS(bloque) {
+  if (!bloque) return { horario: '', otro: '' };
+  const { tipo, franja, hora } = bloque;
+  if (tipo === 'cerrado' && hora) {
+    return { horario: 'otro', otro: hora };
+  }
+  if (tipo === 'abierto') {
+    if (franja === 'manana') return { horario: '9-12', otro: '' };
+    if (franja === 'tarde')  return { horario: '13-16', otro: '' };
+  }
+  return { horario: '', otro: '' };
+}
+
+// Construye un patch de pre-llenado a partir de la cotización (acepta
+// tanto snake_case del RPC público como camelCase del adapter interno).
+function prefillFromCotizacion(cot) {
+  if (!cot) return {};
+  const montaje = cot.montaje || {};
+  const desmontaje = cot.desmontaje || {};
+  const hm = inferirHorarioOS(montaje);
+  const hd = inferirHorarioOS(desmontaje);
+  return {
+    montajeFecha: montaje.fecha || '',
+    montajeHorario: hm.horario,
+    montajeHorarioOtro: hm.otro,
+    direccion: cot.direccion || '',
+    desmontajeFecha: desmontaje.fecha || '',
+    desmontajeHorario: hd.horario,
+    desmontajeHorarioOtro: hd.otro
+  };
+}
+
 /**
  * Formulario reutilizable para llenar y firmar una OS.
  * Lo usan tanto el portal del cliente como la página pública /os/firma/:token
@@ -54,11 +90,21 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
       .join('\n');
   }, [items]);
 
-  const [datos, setDatos] = useState(() => ({
-    ...VACIA,
-    ...osInicial,
-    productosTexto: osInicial?.productosTexto || productosPrellenados
-  }));
+  // Merge inteligente: arranca de VACIA, aplica prefill de la cotización
+  // (fechas, horarios, dirección pactadas) y encima los datos guardados
+  // de osInicial — pero SÓLO si no están vacíos, para no pisar el
+  // prefill con strings "" que vienen de una OS recién creada.
+  const [datos, setDatos] = useState(() => {
+    const base = { ...VACIA, ...prefillFromCotizacion(cotizacion) };
+    if (osInicial) {
+      Object.keys(osInicial).forEach((k) => {
+        const v = osInicial[k];
+        if (v !== '' && v !== null && v !== undefined) base[k] = v;
+      });
+    }
+    if (!base.productosTexto) base.productosTexto = productosPrellenados;
+    return base;
+  });
 
   const [errores, setErrores] = useState({});
   const [err, setErr] = useState('');
