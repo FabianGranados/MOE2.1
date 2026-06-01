@@ -96,6 +96,15 @@ function rowToEvent(row, items = [], pagos = [], historial = []) {
     fechaCreacion: row.fecha_creacion,
     fechaConfirmacionVenta: row.fecha_confirmacion_venta,
 
+    // Factura Sigo (registro, MOE no la emite)
+    numeroFactura: row.numero_factura || null,
+    fechaFactura: row.fecha_factura || null,
+    montoFacturado: row.monto_facturado != null ? Number(row.monto_facturado) : null,
+    facturaAnulada: !!row.factura_anulada,
+    facturaAnuladaMotivo: row.factura_anulada_motivo || '',
+    facturaAnuladaEn: row.factura_anulada_en || null,
+    facturaRegistradaEn: row.factura_registrada_en || null,
+
     items: (items || []).map((it) => ({
       id: it.id,
       productoId: it.producto_id,

@@ -109,6 +109,20 @@ export function FinanzasView({ events, currentUser, onOpenEvento, onNavigate }) 
     return out;
   }, [stats]);
 
+  // Cotizaciones vendidas que faltan facturar
+  const pendientesFacturar = useMemo(() => {
+    return (events || [])
+      .filter((e) => e.estado === 'VENDIDO')
+      .filter((e) => !e.numeroFactura || e.facturaAnulada)
+      .map((e) => {
+        const total = calcTotal(e);
+        const dias = e.fechaEvento ? -diasHasta(e.fechaEvento) : null;
+        return { ev: e, total, dias };
+      })
+      .sort((a, b) => (b.dias ?? -999) - (a.dias ?? -999))
+      .slice(0, 5);
+  }, [events]);
+
   // ----- Alertas -----
   const alertaMora = useMemo(() => {
     return (events || [])
@@ -267,7 +281,7 @@ export function FinanzasView({ events, currentUser, onOpenEvento, onNavigate }) 
       </div>
 
       {/* Alertas */}
-      <div className="grid lg:grid-cols-3 gap-3">
+      <div className="grid lg:grid-cols-2 xl:grid-cols-4 gap-3">
         <PanelAlerta
           titulo="Clientes en mora"
           subtitulo="Eventos pasados con saldo pendiente"
@@ -326,6 +340,39 @@ export function FinanzasView({ events, currentUser, onOpenEvento, onNavigate }) 
           vacioMensaje="Sin pagos atrasados ✓"
           accion="Ir a Validación"
           onAccion={() => onNavigate?.('pagos')}
+        />
+
+        <PanelAlerta
+          titulo="Pendientes por facturar"
+          subtitulo="Cotizaciones VENDIDO sin factura Sigo"
+          Icon={FileText}
+          color="warning"
+          items={pendientesFacturar}
+          renderItem={(x) => (
+            <button
+              onClick={() => onNavigate?.('facturas')}
+              className="w-full text-left p-2.5 rounded-lg border border-border hover:border-amber-400 dark:hover:border-amber-500/40 hover:bg-amber-50/50 dark:hover:bg-amber-500/5 transition"
+            >
+              <div className="flex items-center justify-between mb-1">
+                <span className="font-mono text-[10px] px-1.5 py-0.5 bg-surface-sunken border border-border rounded">
+                  {x.ev.numeroEvento}-{x.ev.version}
+                </span>
+                {x.dias !== null && x.dias > 0 && (
+                  <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase">
+                    pasó {x.dias}d
+                  </span>
+                )}
+              </div>
+              <div className="text-[12px] font-semibold truncate">{x.ev.razonSocial}</div>
+              <div className="flex justify-between text-[11px] mt-1">
+                <span className="text-fg-muted">A facturar</span>
+                <span className="font-mono font-semibold">{money(x.total)}</span>
+              </div>
+            </button>
+          )}
+          vacioMensaje="Todo facturado ✓"
+          accion="Ir a Facturas"
+          onAccion={() => onNavigate?.('facturas')}
         />
 
         <PanelAlerta
