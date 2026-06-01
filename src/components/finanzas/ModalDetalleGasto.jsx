@@ -14,7 +14,9 @@ import {
   fetchAprobacionesBySolicitud, registrarAprobacion, siguienteAccion,
   subirComprobantePago, subirFacturaProveedor
 } from '../../data/gastos.js';
+import { descargarOrdenTrabajoPDF } from './pdfOrdenTrabajo.js';
 import { ESTADO_META } from './GastosView.jsx';
+import { Download } from 'lucide-react';
 
 const TIPOS_PASO = [
   { tipo: 'aprobacion_cac',        label: 'Aprobación CAC',        Icon: ShieldCheck },
@@ -52,6 +54,9 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
   if (!solicitud) return null;
   const meta = ESTADO_META[solicitud.estado] || ESTADO_META.pendiente_aprobacion;
   const siguiente = siguienteAccion(solicitud, aprobaciones);
+  const tieneOTAprobada = aprobaciones.some((a) => a.tipo === 'aprobacion_cac' && a.resultado === 'aprobado')
+    && (Number(solicitud.monto) <= 2_000_000 ||
+        aprobaciones.some((a) => a.tipo === 'aprobacion_gerencia' && a.resultado === 'aprobado'));
   const meAplica = siguiente && siguiente.rolesPermitidos.includes(currentUser?.rol) && solicitud.solicitanteId !== currentUser?.id;
   const requiereGerencia = Number(solicitud.monto) > 2_000_000;
   const puedeAnular = ['pendiente_aprobacion', 'aprobada', 'programada', 'lista_para_pagar'].includes(solicitud.estado);
@@ -125,6 +130,25 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
       subtitle={`${solicitud.numero}`}
     >
       <div className="space-y-4 p-1">
+        {/* Banner: OT lista para descargar */}
+        {tieneOTAprobada && (
+          <div className="card p-3 border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-between gap-2 flex-wrap">
+            <div className="text-[12px]">
+              <strong className="text-emerald-700 dark:text-emerald-300">OT aprobada</strong>
+              <span className="text-fg-muted"> · descargable para enviar al proveedor</span>
+            </div>
+            <button
+              onClick={async () => {
+                const res = await descargarOrdenTrabajoPDF(solicitud, aprobaciones);
+                if (!res.ok) toast.error('No se pudo generar el PDF', { description: res.error });
+              }}
+              className="btn-primary text-[11px]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Descargar OT (PDF)
+            </button>
+          </div>
+        )}
         {/* Estado + monto */}
         <div className="card p-3 bg-surface-sunken/40">
           <div className="flex items-start justify-between gap-3 flex-wrap">

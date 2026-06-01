@@ -13,6 +13,7 @@ import {
 } from '../../data/gastos.js';
 import { ModalNuevaSolicitud } from './ModalNuevaSolicitud.jsx';
 import { ModalDetalleGasto } from './ModalDetalleGasto.jsx';
+import { MiGestionCAC } from './MiGestionCAC.jsx';
 
 const ESTADO_META = {
   pendiente_aprobacion: { label: 'Pendiente aprobación', color: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 border-amber-200 dark:border-amber-500/30', dot: 'bg-amber-500' },
@@ -27,6 +28,7 @@ const ESTADO_META = {
 
 const TABS = [
   { key: 'mi_accion',  label: 'Mi acción pendiente' },
+  { key: 'mi_gestion', label: 'Mi gestión', solo: ['coord_admin_control', 'gerencia_general', 'coord_admin_financiero'] },
   { key: 'en_curso',   label: 'En curso' },
   { key: 'pagadas',    label: 'Pagadas' },
   { key: 'cerradas',   label: 'Cerradas' },
@@ -94,6 +96,7 @@ export function GastosView({ events, currentUser, onReloadEvents }) {
 
   // Filtrado por tab + búsqueda
   const visibles = useMemo(() => {
+    if (tab === 'mi_gestion') return []; // este tab muestra MiGestionCAC, no lista
     let lista = enriquecidas;
     if (tab === 'mi_accion') lista = lista.filter((s) => s.meAplica);
     else if (tab === 'en_curso') lista = lista.filter((s) => !['rechazada', 'anulada', 'conciliada'].includes(s.estado));
@@ -152,7 +155,7 @@ export function GastosView({ events, currentUser, onReloadEvents }) {
 
       {/* Tabs */}
       <div className="flex items-center flex-wrap gap-1 border-b border-border">
-        {TABS.map((t) => {
+        {TABS.filter((t) => !t.solo || t.solo.includes(currentUser?.rol)).map((t) => {
           const count = t.key === 'mi_accion' ? stats.miAccion
             : t.key === 'en_curso' ? stats.enCurso
             : null;
@@ -178,44 +181,53 @@ export function GastosView({ events, currentUser, onReloadEvents }) {
         })}
       </div>
 
-      {/* Búsqueda */}
-      <div className="relative max-w-md">
-        <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
-        <input
-          type="text"
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          placeholder="Concepto, proveedor, número, solicitante..."
-          className="w-full pl-9 pr-3 py-1.5 rounded-full border border-border bg-surface text-[11px]"
-        />
-      </div>
+      {/* Búsqueda · no aplica en mi_gestion */}
+      {tab !== 'mi_gestion' && (
+        <div className="relative max-w-md">
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
+          <input
+            type="text"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Concepto, proveedor, número, solicitante..."
+            className="w-full pl-9 pr-3 py-1.5 rounded-full border border-border bg-surface text-[11px]"
+          />
+        </div>
+      )}
 
-      {/* Lista */}
-      {cargando ? (
-        <div className="card p-12 text-center">
-          <Loader2 className="w-6 h-6 mx-auto animate-spin text-fg-muted mb-2" />
-          <div className="text-[12px] text-fg-muted">Cargando solicitudes...</div>
-        </div>
-      ) : visibles.length === 0 ? (
-        <div className="card p-10 text-center">
-          <ShoppingCart className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
-          <div className="text-sm font-semibold mb-1">
-            {tab === 'mi_accion' ? 'Sin pendientes en tu bandeja 🎉' : 'Sin solicitudes para mostrar'}
+      {/* Tab Mi gestión: dashboard personal */}
+      {tab === 'mi_gestion' && (
+        <MiGestionCAC currentUser={currentUser} solicitudes={solicitudes} />
+      )}
+
+      {/* Lista normal */}
+      {tab !== 'mi_gestion' && (
+        cargando ? (
+          <div className="card p-12 text-center">
+            <Loader2 className="w-6 h-6 mx-auto animate-spin text-fg-muted mb-2" />
+            <div className="text-[12px] text-fg-muted">Cargando solicitudes...</div>
           </div>
-          <div className="text-xs text-fg-muted">
-            {tab === 'mi_accion' ? 'Nada espera tu acción en este momento.' : 'Crea una nueva o cambia el filtro.'}
+        ) : visibles.length === 0 ? (
+          <div className="card p-10 text-center">
+            <ShoppingCart className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
+            <div className="text-sm font-semibold mb-1">
+              {tab === 'mi_accion' ? 'Sin pendientes en tu bandeja 🎉' : 'Sin solicitudes para mostrar'}
+            </div>
+            <div className="text-xs text-fg-muted">
+              {tab === 'mi_accion' ? 'Nada espera tu acción en este momento.' : 'Crea una nueva o cambia el filtro.'}
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="card divide-y divide-border overflow-hidden">
-          {visibles.map((s) => (
-            <FilaSolicitud
-              key={s.id}
-              s={s}
-              onAbrir={() => setSolicitudActiva(s)}
-            />
-          ))}
-        </div>
+        ) : (
+          <div className="card divide-y divide-border overflow-hidden">
+            {visibles.map((s) => (
+              <FilaSolicitud
+                key={s.id}
+                s={s}
+                onAbrir={() => setSolicitudActiva(s)}
+              />
+            ))}
+          </div>
+        )
       )}
 
       {mostrandoNueva && (
