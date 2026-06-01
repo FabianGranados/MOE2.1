@@ -6,7 +6,7 @@
 export function LogoDecolounge({ size = 40, className = '', alt = 'Decolounge' }) {
   return (
     <img
-      src="/decolounge-logo.png"
+      src="/logo_decolounge_transparente.png"
       alt={alt}
       width={size}
       height={size}
