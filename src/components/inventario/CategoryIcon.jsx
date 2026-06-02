@@ -1,12 +1,43 @@
 import {
-  Armchair, Box, Coffee, GlassWater, Layers, Lamp,
+  Armchair, Box, GlassWater, Layers, Lamp,
   Package, Sofa, Sparkles, Table2
 } from 'lucide-react';
 
 /**
- * Mapa de categoría → icono lineal de lucide-react.
+ * Silla de comedor / banquetes simple, line-art.
+ * Lucide no trae una silla sin brazos, así que va custom.
+ */
+function DiningChair({ size = 24, strokeWidth = 1.75, className = '' }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      {/* Respaldo (rectángulo vertical) */}
+      <path d="M8 3 L8 13" />
+      <path d="M16 3 L16 13" />
+      <path d="M8 6 L16 6" />
+      <path d="M8 9 L16 9" />
+      {/* Asiento horizontal */}
+      <path d="M6 13 L18 13" />
+      {/* Patas */}
+      <path d="M8 13 L8 21" />
+      <path d="M16 13 L16 21" />
+    </svg>
+  );
+}
+
+/**
+ * Mapa de categoría → icono lineal.
  * Si la categoría no está en el mapa, devuelve un genérico (Package).
- * El icono se renderiza con stroke y color brand (line-art style).
  */
 const MAP = {
   poltronas:          Armchair,
@@ -19,10 +50,10 @@ const MAP = {
   mesa:               Table2,
   'barras y counter': GlassWater,
   barras:             GlassWater,
-  silletería:         Armchair,
-  silleteria:         Armchair,
-  silla:              Armchair,
-  sillas:             Armchair,
+  silletería:         DiningChair,
+  silleteria:         DiningChair,
+  silla:              DiningChair,
+  sillas:             DiningChair,
   accesorios:         Sparkles,
   accesorio:          Sparkles,
   separadores:        Layers,

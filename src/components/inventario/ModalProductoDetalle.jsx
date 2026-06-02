@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Box, ChevronRight, Download, Edit3, History, Loader2, MapPin, Package,
-  PackagePlus, Save, ShieldAlert, Trash2, Wrench, X
+  Box, Camera, ChevronRight, Download, Edit3, History, Loader2, MapPin,
+  Package, PackagePlus, Save, ShieldAlert, Trash2, Upload, Wrench, X
 } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import {
   fetchItems, crearItemsLote, actualizarItem, actualizarProducto,
-  cambioEstadoMasivo, eliminarItem, fetchMovimientosItem, exportarItemsCSV
+  cambioEstadoMasivo, eliminarItem, fetchMovimientosItem, exportarItemsCSV,
+  subirFotoProducto
 } from '../../data/inventario.js';
 
 const ESTADOS = [
@@ -129,9 +130,11 @@ export function ModalProductoDetalle({ open, onClose, producto, categorias, curr
       <div className="p-1 grid lg:grid-cols-[260px_1fr] gap-4">
         {/* Sidebar producto */}
         <div className="space-y-3">
-          <div className="aspect-square rounded-xl overflow-hidden border border-border bg-surface-sunken">
-            <FotoProducto foto={producto.fotoUrl} nombre={producto.nombre} />
-          </div>
+          <FotoUploader
+            producto={producto}
+            puedeGestionar={puedeGestionar}
+            onCambio={onCambio}
+          />
 
           {!editandoProd ? (
             <div className="space-y-1 text-[12px]">
@@ -503,6 +506,112 @@ function ModalAgregarUnidades({ producto, currentUser, onClose, onAgregadas }) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+function FotoUploader({ producto, puedeGestionar, onCambio }) {
+  const inputRef = useRef(null);
+  const [subiendo, setSubiendo] = useState(false);
+  const [hover, setHover] = useState(false);
+
+  const handleFoto = async (file) => {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('La foto no puede pesar más de 5 MB');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      toast.error('Sólo se aceptan imágenes');
+      return;
+    }
+    setSubiendo(true);
+    const up = await subirFotoProducto(file);
+    if (!up.ok) {
+      setSubiendo(false);
+      toast.error('No se pudo subir la foto', { description: up.error });
+      return;
+    }
+    const res = await actualizarProducto(producto.id, { fotoUrl: up.url });
+    setSubiendo(false);
+    if (!res.ok) {
+      toast.error('No se pudo guardar la foto');
+      return;
+    }
+    toast.success('Foto actualizada');
+    if (onCambio) await onCambio();
+  };
+
+  const handleQuitar = async () => {
+    if (!confirm('¿Quitar la foto de este producto?')) return;
+    const res = await actualizarProducto(producto.id, { fotoUrl: null });
+    if (!res.ok) { toast.error('No se pudo quitar la foto'); return; }
+    toast.success('Foto quitada');
+    if (onCambio) await onCambio();
+  };
+
+  if (!puedeGestionar) {
+    return (
+      <div className="aspect-square rounded-xl overflow-hidden border border-border bg-surface-sunken">
+        <FotoProducto foto={producto.fotoUrl} nombre={producto.nombre} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div
+        className="aspect-square rounded-xl overflow-hidden border border-border bg-surface-sunken relative cursor-pointer group"
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        onClick={() => !subiendo && inputRef.current?.click()}
+      >
+        <FotoProducto foto={producto.fotoUrl} nombre={producto.nombre} />
+        {/* Overlay siempre visible si no hay foto, en hover si la hay */}
+        <div className={`absolute inset-0 bg-stone-900/60 flex items-center justify-center text-white transition-opacity ${
+          producto.fotoUrl ? (hover ? 'opacity-100' : 'opacity-0') : 'opacity-100'
+        }`}>
+          {subiendo ? (
+            <div className="flex flex-col items-center gap-2">
+              <Loader2 className="w-6 h-6 animate-spin" />
+              <span className="text-[11px]">Subiendo...</span>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-1">
+              <Camera className="w-6 h-6" />
+              <span className="text-[11px] font-semibold">
+                {producto.fotoUrl ? 'Cambiar foto' : 'Subir foto'}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => handleFoto(e.target.files?.[0])}
+      />
+      <div className="flex gap-1.5">
+        <button
+          onClick={() => inputRef.current?.click()}
+          disabled={subiendo}
+          className="btn-ghost text-[10px] flex-1 justify-center"
+        >
+          <Upload className="w-3 h-3" />
+          {producto.fotoUrl ? 'Cambiar' : 'Subir foto'}
+        </button>
+        {producto.fotoUrl && (
+          <button
+            onClick={handleQuitar}
+            className="btn-ghost text-[10px] text-fg-muted hover:text-red-600"
+            title="Quitar foto"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
