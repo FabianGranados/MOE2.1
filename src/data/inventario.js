@@ -1,0 +1,276 @@
+// =====================================================================
+// MOE · Adapter de Inventario
+// =====================================================================
+
+import { supabase } from './supabase.js';
+
+// ---------------------------------------------------------------------
+// MAPEO
+// ---------------------------------------------------------------------
+function rowToCategoria(r) {
+  if (!r) return null;
+  return {
+    id: r.id, nombre: r.nombre,
+    orden: r.orden || 0, icono: r.icono || '',
+    activo: r.activo !== false
+  };
+}
+
+function rowToProducto(r) {
+  if (!r) return null;
+  return {
+    id: r.id,
+    categoriaId: r.categoria_id,
+    categoriaNombre: r.categoria_nombre || '',
+    nombre: r.nombre,
+    codigoBase: r.codigo_base || '',
+    descripcion: r.descripcion || '',
+    fotoUrl: r.foto_url || '',
+    color: r.color || '',
+    material: r.material || '',
+    medidas: r.medidas || '',
+    notas: r.notas || '',
+    activo: r.activo !== false,
+    cantDisponible: Number(r.cant_disponible) || 0,
+    cantEnEvento: Number(r.cant_en_evento) || 0,
+    cantReservado: Number(r.cant_reservado) || 0,
+    cantReparacion: Number(r.cant_reparacion) || 0,
+    cantDanado: Number(r.cant_danado) || 0,
+    cantBaja: Number(r.cant_baja) || 0,
+    cantActivo: Number(r.cant_activo) || 0,
+    cantTotal: Number(r.cant_total) || 0
+  };
+}
+
+function rowToItem(r) {
+  if (!r) return null;
+  return {
+    id: r.id,
+    productoId: r.producto_id,
+    codigo: r.codigo,
+    estado: r.estado || 'disponible',
+    ubicacion: r.ubicacion || '',
+    notas: r.notas || '',
+    compradoEn: r.comprado_en,
+    ultimoEventoId: r.ultimo_evento_id,
+    creadoEn: r.creado_en
+  };
+}
+
+function rowToMovimiento(r) {
+  if (!r) return null;
+  return {
+    id: r.id,
+    itemId: r.item_id,
+    tipo: r.tipo,
+    estadoAnterior: r.estado_anterior,
+    estadoNuevo: r.estado_nuevo,
+    ubicacionAnterior: r.ubicacion_anterior,
+    ubicacionNueva: r.ubicacion_nueva,
+    motivo: r.motivo || '',
+    eventoId: r.evento_id,
+    usuarioId: r.usuario_id,
+    usuarioNombre: r.usuario_nombre || '',
+    creadoEn: r.creado_en
+  };
+}
+
+// ---------------------------------------------------------------------
+// CATEGORÍAS
+// ---------------------------------------------------------------------
+export async function fetchCategorias() {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('inventario_categorias').select('*')
+    .eq('activo', true).order('orden', { ascending: true });
+  if (error) { console.warn('[inventario.fetchCategorias]', error.message); return []; }
+  return (data || []).map(rowToCategoria);
+}
+
+export async function crearCategoria({ nombre, icono, orden }) {
+  if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
+  const { data, error } = await supabase
+    .from('inventario_categorias')
+    .insert({ nombre: nombre.trim(), icono, orden: orden || 0 })
+    .select().single();
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: rowToCategoria(data) };
+}
+
+// ---------------------------------------------------------------------
+// PRODUCTOS (con resumen de stock)
+// ---------------------------------------------------------------------
+export async function fetchProductosResumen() {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('inventario_productos_resumen').select('*')
+    .order('categoria_nombre', { ascending: true })
+    .order('nombre', { ascending: true });
+  if (error) { console.warn('[inventario.fetchProductosResumen]', error.message); return []; }
+  return (data || []).map(rowToProducto);
+}
+
+export async function fetchProducto(productoId) {
+  if (!supabase || !productoId) return null;
+  const { data, error } = await supabase
+    .from('inventario_productos_resumen').select('*')
+    .eq('id', productoId).maybeSingle();
+  if (error) { console.warn('[inventario.fetchProducto]', error.message); return null; }
+  return rowToProducto(data);
+}
+
+export async function crearProducto(datos, currentUser) {
+  if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
+  if (!datos.nombre?.trim()) return { ok: false, error: 'NOMBRE_REQUERIDO' };
+  if (!datos.categoriaId) return { ok: false, error: 'CATEGORIA_REQUERIDA' };
+  const row = {
+    categoria_id: datos.categoriaId,
+    nombre: datos.nombre.trim(),
+    codigo_base: datos.codigoBase?.trim().toUpperCase() || null,
+    descripcion: datos.descripcion?.trim() || null,
+    foto_url: datos.fotoUrl || null,
+    color: datos.color?.trim() || null,
+    material: datos.material?.trim() || null,
+    medidas: datos.medidas?.trim() || null,
+    notas: datos.notas?.trim() || null,
+    creado_por: currentUser?.id || null
+  };
+  const { data, error } = await supabase
+    .from('inventario_productos').insert(row).select().single();
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data };
+}
+
+export async function actualizarProducto(id, patch) {
+  if (!supabase || !id) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  const row = { actualizado_en: new Date().toISOString() };
+  if (patch.nombre !== undefined) row.nombre = patch.nombre.trim();
+  if (patch.codigoBase !== undefined) row.codigo_base = patch.codigoBase?.trim().toUpperCase() || null;
+  if (patch.descripcion !== undefined) row.descripcion = patch.descripcion?.trim() || null;
+  if (patch.fotoUrl !== undefined) row.foto_url = patch.fotoUrl || null;
+  if (patch.color !== undefined) row.color = patch.color?.trim() || null;
+  if (patch.material !== undefined) row.material = patch.material?.trim() || null;
+  if (patch.medidas !== undefined) row.medidas = patch.medidas?.trim() || null;
+  if (patch.notas !== undefined) row.notas = patch.notas?.trim() || null;
+  if (patch.categoriaId !== undefined) row.categoria_id = patch.categoriaId;
+  if (patch.activo !== undefined) row.activo = !!patch.activo;
+  const { error } = await supabase
+    .from('inventario_productos').update(row).eq('id', id);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------
+// ITEMS individuales
+// ---------------------------------------------------------------------
+export async function fetchItems(productoId) {
+  if (!supabase || !productoId) return [];
+  const { data, error } = await supabase
+    .from('inventario_items').select('*')
+    .eq('producto_id', productoId).order('codigo', { ascending: true });
+  if (error) return [];
+  return (data || []).map(rowToItem);
+}
+
+export async function crearItemsLote({ productoId, codigoBase, cantidad, estadoInicial, ubicacion, compradoEn }, currentUser) {
+  if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
+  if (!productoId || !cantidad || cantidad < 1) return { ok: false, error: 'PARAMS_INVALIDOS' };
+
+  // Tomar el último número de serial existente para este código base
+  const { data: existentes } = await supabase
+    .from('inventario_items').select('codigo')
+    .ilike('codigo', `${codigoBase}-%`).order('codigo', { ascending: false }).limit(1);
+  let proximo = 1;
+  if (existentes && existentes.length > 0) {
+    const m = existentes[0].codigo.match(/-(\d+)$/);
+    if (m) proximo = Number(m[1]) + 1;
+  }
+
+  const rows = [];
+  for (let i = 0; i < cantidad; i++) {
+    const numero = String(proximo + i).padStart(3, '0');
+    rows.push({
+      producto_id: productoId,
+      codigo: `${codigoBase}-${numero}`,
+      estado: estadoInicial || 'disponible',
+      ubicacion: ubicacion || null,
+      comprado_en: compradoEn || null,
+      creado_por: currentUser?.id || null
+    });
+  }
+  const { data, error } = await supabase
+    .from('inventario_items').insert(rows).select('id, codigo');
+  if (error) return { ok: false, error: error.message };
+
+  // Movimientos de creación
+  const movs = data.map((it) => ({
+    item_id: it.id, tipo: 'creado',
+    estado_nuevo: estadoInicial || 'disponible',
+    ubicacion_nueva: ubicacion || null,
+    usuario_id: currentUser?.id || null,
+    usuario_nombre: currentUser?.nombre || ''
+  }));
+  await supabase.from('inventario_movimientos').insert(movs);
+  return { ok: true, cantidad: data.length, codigos: data.map((d) => d.codigo) };
+}
+
+export async function actualizarItem(itemId, patch, currentUser, motivo) {
+  if (!supabase || !itemId) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  // Cargar estado previo para audit
+  const { data: previo } = await supabase
+    .from('inventario_items').select('estado, ubicacion').eq('id', itemId).maybeSingle();
+  if (!previo) return { ok: false, error: 'ITEM_NO_ENCONTRADO' };
+
+  const row = { actualizado_en: new Date().toISOString() };
+  if (patch.estado !== undefined) row.estado = patch.estado;
+  if (patch.ubicacion !== undefined) row.ubicacion = patch.ubicacion?.trim() || null;
+  if (patch.notas !== undefined) row.notas = patch.notas?.trim() || null;
+
+  const { error } = await supabase
+    .from('inventario_items').update(row).eq('id', itemId);
+  if (error) return { ok: false, error: error.message };
+
+  // Registrar movimiento si cambió estado o ubicación
+  const cambioEstado = patch.estado !== undefined && patch.estado !== previo.estado;
+  const cambioUbi = patch.ubicacion !== undefined && patch.ubicacion !== previo.ubicacion;
+  if (cambioEstado || cambioUbi) {
+    await supabase.from('inventario_movimientos').insert({
+      item_id: itemId,
+      tipo: cambioEstado ? 'cambio_estado' : 'cambio_ubicacion',
+      estado_anterior: cambioEstado ? previo.estado : null,
+      estado_nuevo: cambioEstado ? patch.estado : null,
+      ubicacion_anterior: cambioUbi ? previo.ubicacion : null,
+      ubicacion_nueva: cambioUbi ? (patch.ubicacion || null) : null,
+      motivo: motivo || null,
+      usuario_id: currentUser?.id || null,
+      usuario_nombre: currentUser?.nombre || ''
+    });
+  }
+  return { ok: true };
+}
+
+export async function fetchMovimientosItem(itemId) {
+  if (!supabase || !itemId) return [];
+  const { data, error } = await supabase
+    .from('inventario_movimientos').select('*')
+    .eq('item_id', itemId).order('creado_en', { ascending: false });
+  if (error) return [];
+  return (data || []).map(rowToMovimiento);
+}
+
+// ---------------------------------------------------------------------
+// SUBIDA DE FOTO de producto
+// ---------------------------------------------------------------------
+export async function subirFotoProducto(archivo) {
+  if (!supabase || !archivo) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  const ext = (archivo.name?.split('.').pop() || 'jpg').toLowerCase();
+  const path = `productos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error: upErr } = await supabase.storage
+    .from('comprobantes-pagos')  // reusamos el bucket privado existente
+    .upload(path, archivo, { contentType: archivo.type || 'image/jpeg' });
+  if (upErr) return { ok: false, error: upErr.message };
+  const { data: signed } = await supabase.storage
+    .from('comprobantes-pagos')
+    .createSignedUrl(path, 60 * 60 * 24 * 365 * 5);  // 5 años
+  return { ok: true, url: signed?.signedUrl || null };
+}

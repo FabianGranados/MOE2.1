@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Briefcase, Building2, CalendarDays, ChartBarBig, Crown, DollarSign, Banknote, Database, LayoutDashboard, Loader2, Package,
+  Boxes, Briefcase, Building2, CalendarDays, ChartBarBig, Crown, DollarSign, Banknote, Database, LayoutDashboard, Loader2, Package,
   PackageCheck, PieChart, Receipt, Route, ShieldCheck, ShoppingCart, Sun, Truck
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
@@ -18,6 +18,7 @@ import { GastosView } from '../finanzas/GastosView.jsx';
 import { CalendarioPagosView } from '../finanzas/CalendarioPagosView.jsx';
 import { ReportesView } from '../finanzas/ReportesView.jsx';
 import { ImportarHistoricoView } from '../finanzas/ImportarHistoricoView.jsx';
+import { InventarioView } from '../inventario/InventarioView.jsx';
 import { BodegaView } from '../bodega/BodegaView.jsx';
 import { LogisticaView } from '../logistica/LogisticaView.jsx';
 import { GerenciaView } from '../gerencia/GerenciaView.jsx';
@@ -51,6 +52,7 @@ const MENU = [
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
   { key: 'bodega',     label: 'Bodega',               short: 'Bodega',    icon: PackageCheck,    roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control'] },
+  { key: 'inventario', label: 'Inventario',           short: 'Inventario',icon: Boxes,           roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control', 'direccion_comercial', 'asesor_comercial'] },
   { key: 'logistica',  label: 'Logística',            short: 'Logística', icon: Route,           roles: ['gerencia_general', 'coord_logistica', 'jefe_bodega', 'coord_admin_control'] },
   { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
   { key: 'clientes',   label: 'Clientes',             short: 'Clientes',  icon: Building2,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'asistente_contable', 'contador_externo', 'coord_admin_control', 'coord_admin_financiero'] },
@@ -380,6 +382,11 @@ export function Shell({
               {view === 'list' && section === 'importar' && (
                 <ImportarHistoricoView
                   onReloadEvents={reloadEvents}
+                />
+              )}
+              {view === 'list' && section === 'inventario' && (
+                <InventarioView
+                  currentUser={currentUser}
                 />
               )}
               {view === 'list' && section === 'bodega' && (
