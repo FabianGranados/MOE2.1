@@ -93,8 +93,23 @@ export async function crearCategoria({ nombre, icono, orden }) {
     .from('inventario_categorias')
     .insert({ nombre: nombre.trim(), icono, orden: orden || 0 })
     .select().single();
-  if (error) return { ok: false, error: error.message };
+  if (error) {
+    if (error.message?.includes('unique')) return { ok: false, error: 'NOMBRE_DUPLICADO' };
+    return { ok: false, error: error.message };
+  }
   return { ok: true, data: rowToCategoria(data) };
+}
+
+export async function actualizarCategoria(id, patch) {
+  if (!supabase || !id) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  const row = {};
+  if (patch.nombre !== undefined) row.nombre = patch.nombre.trim();
+  if (patch.icono !== undefined) row.icono = patch.icono;
+  if (patch.orden !== undefined) row.orden = patch.orden;
+  if (patch.activo !== undefined) row.activo = !!patch.activo;
+  const { error } = await supabase.from('inventario_categorias').update(row).eq('id', id);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------
@@ -170,6 +185,30 @@ export async function fetchItems(productoId) {
     .eq('producto_id', productoId).order('codigo', { ascending: true });
   if (error) return [];
   return (data || []).map(rowToItem);
+}
+
+/**
+ * Buscar items por código de serial (global, todos los productos)
+ * Devuelve también el producto al que pertenecen.
+ */
+export async function buscarItemsGlobal(query) {
+  if (!supabase || !query?.trim()) return [];
+  const q = `%${query.trim().toUpperCase()}%`;
+  const { data, error } = await supabase
+    .from('inventario_items')
+    .select('*, inventario_productos(id, nombre, categoria_id, foto_url, codigo_base)')
+    .ilike('codigo', q).limit(50);
+  if (error) return [];
+  return (data || []).map((r) => ({
+    ...rowToItem(r),
+    producto: r.inventario_productos ? {
+      id: r.inventario_productos.id,
+      nombre: r.inventario_productos.nombre,
+      categoriaId: r.inventario_productos.categoria_id,
+      fotoUrl: r.inventario_productos.foto_url,
+      codigoBase: r.inventario_productos.codigo_base
+    } : null
+  }));
 }
 
 export async function crearItemsLote({ productoId, codigoBase, cantidad, estadoInicial, ubicacion, compradoEn }, currentUser) {
@@ -249,6 +288,48 @@ export async function actualizarItem(itemId, patch, currentUser, motivo) {
   return { ok: true };
 }
 
+/**
+ * Cambio de estado masivo (operación bulk para bodega).
+ * Devuelve cuántos se actualizaron y errores.
+ */
+export async function cambioEstadoMasivo(itemIds, nuevoEstado, motivo, currentUser) {
+  if (!supabase || !itemIds?.length) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  const resultados = { ok: 0, errores: [] };
+  // Cargar estados previos para audit
+  const { data: previos } = await supabase
+    .from('inventario_items').select('id, estado, ubicacion').in('id', itemIds);
+  const mapPrevio = {};
+  (previos || []).forEach((p) => { mapPrevio[p.id] = p; });
+
+  // Actualizar todos a la vez
+  const { error } = await supabase
+    .from('inventario_items')
+    .update({ estado: nuevoEstado, actualizado_en: new Date().toISOString() })
+    .in('id', itemIds);
+  if (error) return { ok: false, error: error.message };
+
+  // Registrar movimientos
+  const movs = itemIds.map((id) => ({
+    item_id: id,
+    tipo: 'cambio_estado',
+    estado_anterior: mapPrevio[id]?.estado || null,
+    estado_nuevo: nuevoEstado,
+    motivo: motivo || `Cambio masivo a ${nuevoEstado}`,
+    usuario_id: currentUser?.id || null,
+    usuario_nombre: currentUser?.nombre || ''
+  }));
+  await supabase.from('inventario_movimientos').insert(movs);
+
+  resultados.ok = itemIds.length;
+  return { ok: true, actualizados: itemIds.length };
+}
+
+export async function eliminarItem(itemId, motivo, currentUser) {
+  if (!supabase || !itemId) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  // En vez de eliminar físicamente, marcar como baja (para preservar historial)
+  return await actualizarItem(itemId, { estado: 'baja' }, currentUser, motivo || 'Item dado de baja');
+}
+
 export async function fetchMovimientosItem(itemId) {
   if (!supabase || !itemId) return [];
   const { data, error } = await supabase
@@ -256,6 +337,47 @@ export async function fetchMovimientosItem(itemId) {
     .eq('item_id', itemId).order('creado_en', { ascending: false });
   if (error) return [];
   return (data || []).map(rowToMovimiento);
+}
+
+// ---------------------------------------------------------------------
+// EXPORT CSV del inventario completo
+// ---------------------------------------------------------------------
+export function exportarInventarioCSV(productos) {
+  const cols = [
+    'categoria', 'producto', 'codigo_base', 'color', 'material', 'medidas',
+    'cant_disponible', 'cant_en_evento', 'cant_reservado',
+    'cant_reparacion', 'cant_danado', 'cant_baja', 'cant_total'
+  ];
+  const filas = productos.map((p) => [
+    p.categoriaNombre, p.nombre, p.codigoBase, p.color, p.material, p.medidas,
+    p.cantDisponible, p.cantEnEvento, p.cantReservado,
+    p.cantReparacion, p.cantDanado, p.cantBaja, p.cantTotal
+  ]);
+  const csv = [cols, ...filas]
+    .map((r) => r.map((v) => `"${String(v || '').replace(/"/g, '""')}"`).join(','))
+    .join('\n');
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `inventario_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function exportarItemsCSV(items, producto) {
+  const cols = ['codigo', 'estado', 'ubicacion', 'comprado_en', 'notas'];
+  const filas = items.map((i) => [i.codigo, i.estado, i.ubicacion, i.compradoEn, i.notas]);
+  const csv = [cols, ...filas]
+    .map((r) => r.map((v) => `"${String(v || '').replace(/"/g, '""')}"`).join(','))
+    .join('\n');
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `items_${(producto?.nombre || 'producto').replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 // ---------------------------------------------------------------------
