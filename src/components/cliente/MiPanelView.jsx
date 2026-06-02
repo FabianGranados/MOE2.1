@@ -80,7 +80,7 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Hola, {firstName} 👋</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Bienvenido, {firstName}</h1>
         <p className="text-xs text-fg-muted mt-0.5">Este es el resumen de tus eventos con Decolounge.</p>
       </div>
 

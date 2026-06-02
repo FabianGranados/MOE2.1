@@ -13,9 +13,9 @@ export function PortalTopbar({ currentUser, onLogout, onOpenMenu, theme, onToggl
           <Menu className="w-5 h-5 text-fg" />
         </button>
         <div className="min-w-0">
-          <div className="text-[11px] text-fg-muted">Hola,</div>
+          <div className="text-[11px] text-fg-muted">Bienvenido,</div>
           <div className="text-sm font-semibold text-fg tracking-tight truncate">
-            {firstName} <span className="inline-block">👋</span>
+            {firstName}
           </div>
         </div>
       </div>

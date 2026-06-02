@@ -204,7 +204,7 @@ function CampoCopiable({ label, Icon, valor, onCopy, mono = false }) {
 
 function armarMensajeWhatsApp(r, cliente) {
   return [
-    `Hola${cliente?.contactoPrincipalNombre ? ' ' + cliente.contactoPrincipalNombre : ''} 👋`,
+    `Hola${cliente?.contactoPrincipalNombre ? ' ' + cliente.contactoPrincipalNombre : ''},`,
     '',
     `Acabamos de habilitarte tu acceso al portal de Decolounge para ${cliente?.razonSocial || 'tu empresa'}.`,
     'Desde ahí podrás ver tus cotizaciones, confirmarlas, firmar la Orden de Servicio y registrar pagos.',

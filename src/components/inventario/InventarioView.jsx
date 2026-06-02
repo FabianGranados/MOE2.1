@@ -5,6 +5,7 @@ import {
   FolderPlus, Loader2, Package, Plus, Search, ShieldAlert, Upload, Wrench, X
 } from 'lucide-react';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
+import { CategoryIcon } from './CategoryIcon.jsx';
 import { fmtFechaCorta } from '../../utils/format.js';
 import {
   fetchCategorias, fetchProductosResumen, buscarItemsGlobal,
@@ -185,7 +186,7 @@ export function InventarioView({ currentUser }) {
                         <div className="font-mono font-bold text-[12px]">{it.codigo}</div>
                         <div className="text-[10px] text-fg-muted truncate">
                           {it.producto?.nombre || 'Producto desconocido'}
-                          {it.ubicacion && ` · 📍 ${it.ubicacion}`}
+                          {it.ubicacion && ` · ${it.ubicacion}`}
                         </div>
                       </div>
                       <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${ESTADO_COLOR[it.estado]}`}>
@@ -215,7 +216,6 @@ export function InventarioView({ currentUser }) {
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-10 gap-2">
           <CategoriaCard
             label="Todas"
-            icono="📦"
             count={stats.total}
             active={categoriaFiltro === 'todas'}
             onClick={() => setCategoriaFiltro('todas')}
@@ -228,7 +228,6 @@ export function InventarioView({ currentUser }) {
               <CategoriaCard
                 key={c.id}
                 label={c.nombre}
-                icono={c.icono}
                 count={countCat}
                 active={categoriaFiltro === c.id}
                 onClick={() => setCategoriaFiltro(c.id)}
@@ -350,17 +349,19 @@ const ESTADO_COLOR = {
   baja:       'bg-stone-100 text-stone-600 dark:bg-stone-500/10 dark:text-stone-400 border-stone-300 dark:border-stone-500/30'
 };
 
-function CategoriaCard({ label, icono, count, active, onClick }) {
+function CategoriaCard({ label, count, active, onClick }) {
   return (
     <button
       onClick={onClick}
-      className={`card p-3 text-center transition group ${
+      className={`card p-4 text-center transition group ${
         active
           ? 'border-brand bg-brand/5 shadow-sm'
           : 'hover:border-border-strong hover:bg-surface-sunken/40'
       }`}
     >
-      <div className="text-2xl leading-none mb-1.5">{icono || '📦'}</div>
+      <div className={`flex justify-center mb-2 ${active ? 'text-brand' : 'text-fg-muted group-hover:text-fg'}`}>
+        <CategoryIcon nombre={label} size={28} strokeWidth={1.6} />
+      </div>
       <div className={`text-[12px] font-semibold leading-tight mb-1 line-clamp-2 ${
         active ? 'text-brand' : ''
       }`}>
