@@ -396,3 +396,123 @@ export async function subirFotoProducto(archivo) {
     .createSignedUrl(path, 60 * 60 * 24 * 365 * 5);  // 5 años
   return { ok: true, url: signed?.signedUrl || null };
 }
+
+// ---------------------------------------------------------------------
+// IMPORTAR items con serial específico (preserva códigos originales)
+// Formato esperado: rows con { categoria, producto, codigo_serial, estado, ubicacion }
+// Una row = 1 item. Agrupa por (categoria, producto) y crea automáticamente
+// el producto si no existe, luego inserta los items con sus seriales exactos.
+// ---------------------------------------------------------------------
+export async function importarInventarioConSeriales(rows, categoriasMap, currentUser, onProgress) {
+  const resultados = { productos_creados: 0, productos_existentes: 0, items_creados: 0, errores: [] };
+
+  // Agrupar por (categoria, producto)
+  const grupos = new Map();
+  rows.forEach((r) => {
+    if (!r.codigo_serial?.trim() || !r.producto?.trim() || !r.categoria?.trim()) return;
+    const key = `${r.categoria.trim().toLowerCase()}|||${r.producto.trim()}`;
+    if (!grupos.has(key)) grupos.set(key, { categoria: r.categoria.trim(), producto: r.producto.trim(), items: [] });
+    grupos.get(key).items.push(r);
+  });
+
+  let idx = 0;
+  const total = grupos.size;
+  for (const grupo of grupos.values()) {
+    idx++;
+    if (onProgress) onProgress(idx, total, grupo.producto);
+
+    const categoriaId = categoriasMap[grupo.categoria.toLowerCase()];
+    if (!categoriaId) {
+      resultados.errores.push({ producto: grupo.producto, mensaje: `Categoría "${grupo.categoria}" no existe en MOE` });
+      continue;
+    }
+
+    // Buscar si el producto ya existe (mismo nombre + categoría)
+    const { data: existente } = await supabase
+      .from('inventario_productos')
+      .select('id')
+      .eq('nombre', grupo.producto)
+      .eq('categoria_id', categoriaId)
+      .maybeSingle();
+
+    let productoId;
+    if (existente) {
+      productoId = existente.id;
+      resultados.productos_existentes++;
+    } else {
+      // Inferir código base del primer serial (PC-001 → PC)
+      const primerSerial = grupo.items[0].codigo_serial;
+      const codigoBase = primerSerial.includes('-')
+        ? primerSerial.split('-').slice(0, -1).join('-').toUpperCase()
+        : primerSerial.replace(/\d+$/, '').toUpperCase();
+
+      const { data: nuevoProd, error: errProd } = await supabase
+        .from('inventario_productos')
+        .insert({
+          categoria_id: categoriaId,
+          nombre: grupo.producto,
+          codigo_base: codigoBase,
+          creado_por: currentUser?.id || null
+        })
+        .select('id').single();
+      if (errProd) {
+        resultados.errores.push({ producto: grupo.producto, mensaje: errProd.message });
+        continue;
+      }
+      productoId = nuevoProd.id;
+      resultados.productos_creados++;
+    }
+
+    // Insertar items con sus seriales originales
+    const itemsRows = grupo.items.map((it) => ({
+      producto_id: productoId,
+      codigo: it.codigo_serial.trim(),
+      estado: ['disponible', 'en_evento', 'reservado', 'reparacion', 'danado', 'baja'].includes(it.estado)
+        ? it.estado : 'disponible',
+      ubicacion: it.ubicacion?.trim() || null,
+      creado_por: currentUser?.id || null
+    }));
+
+    // Insertar en chunks de 100 para evitar timeouts
+    for (let i = 0; i < itemsRows.length; i += 100) {
+      const chunk = itemsRows.slice(i, i + 100);
+      const { data: insertados, error: errItems } = await supabase
+        .from('inventario_items')
+        .insert(chunk)
+        .select('id');
+      if (errItems) {
+        // Si falla porque algún código ya existe, intentamos uno por uno para reportar específicos
+        if (errItems.message?.includes('inventario_items_codigo_key')) {
+          for (const item of chunk) {
+            const { error: e } = await supabase.from('inventario_items').insert(item);
+            if (e) {
+              resultados.errores.push({
+                producto: grupo.producto,
+                mensaje: `Item ${item.codigo}: ${e.message?.includes('codigo_key') ? 'serial duplicado' : e.message}`
+              });
+            } else {
+              resultados.items_creados++;
+            }
+          }
+        } else {
+          resultados.errores.push({ producto: grupo.producto, mensaje: errItems.message });
+        }
+      } else {
+        resultados.items_creados += insertados.length;
+        // Movimientos de creación
+        await supabase.from('inventario_movimientos').insert(
+          insertados.map((d) => ({
+            item_id: d.id,
+            tipo: 'creado',
+            estado_nuevo: 'disponible',
+            motivo: 'Import inicial desde Excel',
+            usuario_id: currentUser?.id || null,
+            usuario_nombre: currentUser?.nombre || ''
+          }))
+        );
+      }
+    }
+  }
+
+  return resultados;
+}
