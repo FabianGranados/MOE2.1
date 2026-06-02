@@ -9,13 +9,15 @@
 ERP operativo de **Decolounge S.A.S** (alquiler de mobiliario y montaje de eventos en Bogotá, Colombia). Reemplaza un mosaico de archivos en Excel/Drive con un sistema integrado que cubre:
 
 1. **Comercial** — leads, cotizaciones, versiones, ventas, pérdidas, comisiones
-2. **Clientes y cartera** — maestro de clientes, crédito, cuentas por cobrar
-3. **Operativo** — Remisión de Pedido (handoff a logística), bodega, daños
-4. **Contable** — validación de pagos, conciliación, calendario de pagos a proveedores
-5. **Control** — Órdenes de Trabajo (OT), aprobaciones, segregación de funciones (anti-fraude)
-6. **Estratégico** — dashboard de gerencia, KPIs transversales
+2. **Clientes y cartera** — maestro de clientes, crédito, cuentas por cobrar, cobranza
+3. **Portal Cliente** — el cliente externo entra al sistema, ve sus cotizaciones, las acepta, firma OS y registra pagos
+4. **Operativo** — Remisión de Pedido (handoff a logística), bodega, daños
+5. **Inventario individual con serial** — gestionable 100% por bodega
+6. **Contable** — validación de pagos, conciliación, facturas, gastos
+7. **Control** — Órdenes de Trabajo (OT) y de Servicio (OS), aprobaciones, segregación de funciones (anti-fraude)
+8. **Estratégico** — dashboard de gerencia, KPIs transversales
 
-11 roles con RBAC reforzado por RLS de Postgres. Solo modo producción (Supabase) está siendo usado activamente.
+11 roles con RBAC reforzado por RLS de Postgres. Sólo modo producción (Supabase) está siendo usado activamente.
 
 ## 2. Empresa y datos clave
 
@@ -30,9 +32,16 @@ ERP operativo de **Decolounge S.A.S** (alquiler de mobiliario y montaje de event
 - **Vite + React 18** (sin TypeScript todavía)
 - **Tailwind CSS** con design tokens (CSS vars) para tema claro/oscuro
 - **Framer Motion** transiciones · **Recharts** gráficas · **Sonner** toasts · **Lucide** iconos · **jsPDF** PDFs
-- **Supabase** (Postgres + Auth + RLS + Storage) en producción
+- **Supabase** (Postgres + Auth + RLS + Storage + Edge Functions) en producción
 - **Vercel** deploy (auto-redeploy en cada push a `main`, ~30s)
 - URL producción: `https://moe-three-swart.vercel.app`
+
+### Branding (decisión vigente)
+
+- Magenta corporativo: `#E200CD` (token `brand`)
+- Medianoche: `#121A4A` (token `ink`)
+- Tipografías: **Hanken Grotesk** (UI), **Bodoni Moda** (display/marca)
+- **Sin emojis decorativos en UI**. Nada de manitos saludando 👋, no muñecos en chips/cards. Si un módulo necesita ícono, va con **lucide-react** (line-art) o SVG custom en estilo line-art (ver `CategoryIcon.jsx`).
 
 ### Cómo correrlo
 
@@ -45,264 +54,262 @@ npm run build    # genera dist/
 ### Modos de operación
 
 - **Producción** (modo único en uso): Supabase. El fallback URL/key en `src/data/supabase.js` apunta al proyecto `galjspyrjymlybrltitc`. Consola dice `[MOE] Supabase activo ✓`.
-- **Demo (localStorage)**: existe como código pero no se usa. Si `supabaseEnabled === false` cae a localStorage con usuarios hardcoded en `constants.js`.
+- **Demo (localStorage)**: existe como código pero no se usa.
 
 ---
 
 ## 4. Roles del sistema
 
-11 roles definidos. Cada uno tiene su flujo, vista de sidebar específica, y reglas RLS en Postgres. Esta tabla es la **brújula maestra** — cuando construyas algo, sabe a qué rol sirve.
+11 roles definidos. Cada uno tiene su flujo, vista de sidebar específica, y reglas RLS en Postgres. Esta tabla es la **brújula maestra**.
 
-| Rol DB | Nombre operativo | Función central | Quién puede actuar sobre qué |
+| Rol DB | Nombre operativo | Función central | Aterrizaje |
 |---|---|---|---|
-| `gerencia_general` | Gerencia | Visión global · aprueba excepciones · 1ra autoridad | Todo |
-| `direccion_comercial` | Dirección Comercial | Coordina al equipo de asesores · ve todas las cotizaciones de su área | Todo lo comercial · puede aplicar descuentos · ve comisiones |
-| `asesor_comercial` | Asesor / Comercial | Crea cotizaciones · vende · gestiona clientes · cobra | Sólo sus propias cotizaciones (RLS) · ve su comisión |
-| `coord_admin_control` (CAC) | CAC | **NO toca bancos**. Controla compras (necesidad, precio justo, servicio prestado) + control de empleados (horas extras, horarios). **Crea/aprueba/rechaza OTs (Órdenes de Trabajo)**. **Aprueba pagos en calendario**. 2da autoridad después de gerencia. | OTs · Aprobaciones de pago · Control de equipo |
-| `coord_admin_financiero` | Financiera | **Ejecutor financiero**. Quien finalmente paga en el banco. Fiscaliza a contabilidad/CAC/contador externo. Sube los pagos que la cadena aprobó. Define NITs no-comisionables (cliente=proveedor) | Pagos efectivos · gastos · flujo de caja · presupuesto |
-| `asistente_contable` | Contabilidad / Auxiliar | Sube pagos al calendario · valida que la plata entró en banco · revisa documentación de proveedores · día a día contable · **NO ve comisiones** | Validación de pagos · Clientes · Cartera |
-| `contador_externo` | Contador Externo | Verifica trabajo del auxiliar · presenta impuestos a la DIAN · necesita visión de ventas+facturas+remisiones · alcance a definir cuando se reúna con él | Comisiones · Reportes · Información contable (visión amplia) |
-| `coord_admin_control` (mismo) | — | — | (ver arriba) |
-| `jefe_bodega` | Bodega | Arma cargas · valida inventario · gestiona daños · puede solicitar compras urgentes | Remisiones (lectura) · inventario · daños |
-| `coord_logistica` | Logística | Programa rutas · supervisa montajes · coord. vehículos · supervisa logísticos de campo | Remisiones (lectura) · rutas · vehículos |
-| `logistico_campo` | Logístico Campo | Conductores/auxiliares · firman en sitio · suben fotos · reportan daños. **Pendiente de implementar** | (Pendiente) |
-| `rrhh_sst` | RRHH/SST | Contratos · vacaciones · seguridad y salud. **Pendiente de implementar** | (Pendiente) |
-| `cliente` | Cliente | Portal externo para que el cliente vea su cotización/remisión. **Pendiente** | (Pendiente) |
+| `gerencia_general` | Gerencia | Visión global · aprueba excepciones · 1ra autoridad | Dashboard gerencia |
+| `direccion_comercial` | Dirección Comercial | Coordina al equipo de asesores · ve todas las cotizaciones de su área | Leads |
+| `asesor_comercial` | Asesor / Comercial | Crea cotizaciones · vende · gestiona clientes · cobra | HOY |
+| `coord_admin_control` (CAC) | CAC | **NO toca bancos**. Controla compras (necesidad, precio justo). Crea/aprueba/rechaza OTs. Aprueba pagos en calendario. 2da autoridad | Pendiente UI propia |
+| `coord_admin_financiero` | Financiera | **Ejecutor financiero**. Quien finalmente paga en el banco. Define NITs no-comisionables | Gastos / Finanzas |
+| `asistente_contable` | Contabilidad | Sube pagos · valida pagos cliente · revisa documentos proveedores · NO ve comisiones | Validación de pagos |
+| `contador_externo` | Contador Externo | Verifica trabajo del auxiliar · presenta impuestos a la DIAN · alcance a definir | Pendiente UI |
+| `jefe_bodega` | Bodega | Gestiona inventario individual con serial, daños, compras urgentes | **Inventario** |
+| `coord_logistica` | Logística | Programa rutas · supervisa montajes · coord. vehículos | Logística |
+| `logistico_campo` | Logístico Campo | Conductores/auxiliares · firman en sitio · suben fotos. **Pendiente** | — |
+| `rrhh_sst` | RRHH/SST | Contratos · vacaciones · SST. **Pendiente** | — |
+| `cliente` | Cliente | Portal externo — ve cotizaciones, acepta, firma OS, registra pagos | **Mi Panel** |
 
 ---
 
 ## 5. Workflows de negocio (las cadenas importantes)
 
-### 5.1 Ciclo de venta (cotización → cobro → comisión)
+### 5.1 Ciclo de venta con portal cliente (camino canónico)
 
 ```
 1. Asesor crea cotización (wizard: Cliente → Logística → Productos)
-2. Asesor "Finaliza" la cotización → queda bloqueada (versión 260XXX-1)
-3. Asesor "Marca vendida" desde Leads → ModalVender (registra pago inicial con foto soporte)
-4. Cotización pasa a estado VENDIDO
-5. Asesor crea la Remisión de Pedido (wizard: Resumen → Personas → Notas) → finaliza
-6. La Remisión es visible en tiempo real para Bodega y Logística
-7. Cliente paga (total o saldo restante)
-8. Contabilidad valida cada pago contra extracto bancario → marca como "validado"
-9. Cuando pagos validados ≥ total efectivo → la cotización suma a la comisión del comercial
-10. Al cierre de mes (último día), Gerencia/Contabilidad "Cierra mes" → snapshot inmutable
+2. Asesor "Finaliza" la cotización → bloqueada (versión 260XXX-1)
+3. Comercial invita al cliente al portal (ModalInvitarPortal genera email + password)
+4. Cliente entra al portal → ve "Mi Panel" → ve la cotización
+5. Cliente "Acepta" la cotización desde el portal (firma digital simple)
+6. Se genera la Orden de Servicio (OS) — documento legal de la operación
+7. Cliente paga el inicial desde el portal (sube comprobante)
+8. Contabilidad valida el pago contra extracto
+9. Comercial crea Remisión de Pedido → bodega + logística la ven
+10. Cliente paga saldo
+11. Contabilidad valida → cuando suma ≥ total efectivo, cotización comisiona
+12. Cierre de mes (último día) → snapshot inmutable
 ```
 
-**Versionado**: si el cliente cambia algo de la cotización, se crea **nueva versión** (260001-2, -3...). La nueva arranca **DESDE CERO** o copia datos (según decisión vigente en código). Sólo la versión más alta cuenta para comisión.
+### 5.2 Ciclo de venta sin portal (camino tradicional)
 
-**Cliente quiere agregar productos NUEVOS** (no cambiar los existentes): se crea **cotización NUEVA con número distinto** (no versión).
+```
+1. Asesor crea cotización · Finaliza
+2. Asesor "Marca vendida" desde Leads → ModalVender (registra pago inicial con foto soporte)
+3. Cotización pasa a VENDIDO
+4. Asesor crea Remisión de Pedido → finaliza
+5. Cliente paga · Comercial registra pagos parciales
+6. Contabilidad valida cada pago
+7. Cuando validados ≥ total → cotización comisiona
+```
 
-### 5.2 Comisiones (regla de Decolounge — sistema progresivo)
+**Versionado**: cambio en una cotización finalizada → nueva versión (260001-2, -3...). Sólo la versión más alta cuenta para comisión. Productos NUEVOS → cotización nueva con número distinto (no versión).
 
-- **Mes contable**: el mes del **evento** (no el de venta ni el de pago). Evento del 31-mayo cuenta para mayo aunque pague el 5-junio.
-- **Plazo límite de cobro**: último día del 2do mes después del evento. Evento 31-mayo → hasta 31-julio. Si no pagó al 100% en ese plazo → **el comercial pierde la comisión** definitivamente (no arrastra).
-- **Sólo cuentan pagos validados por contabilidad** (`estado = 'validado'`).
-- **NITs no-comisionables**: clientes que también son proveedores de Decolounge → marcados por Financiera, no comisionan a nadie.
-- **No se comisionan**: transporte, montaje, desmontaje (categorías de servicios).
-- **Tramos progresivos** (vienen de tabla `rangos_comision`, configurable):
-  - V < $40.000.000 → comisión 0
+### 5.3 Comisiones (regla Decolounge — sistema progresivo)
+
+- **Mes contable**: mes del **evento** (no venta ni pago)
+- **Plazo límite de cobro**: último día del 2do mes después del evento. Si no pagó al 100% en ese plazo → comercial pierde la comisión
+- **Sólo cuentan pagos validados** (`estado = 'validado'`)
+- **NITs no-comisionables**: clientes que también son proveedores
+- **No se comisionan**: transporte, montaje, desmontaje
+- **Tramos progresivos** (tabla `rangos_comision`, configurable):
+  - V < $40.000.000 → 0
   - V ≤ $70.000.000 → V × 1.5%
   - V > $70.000.000 → $1.050.000 + (V − $70M) × 2%
-- **Descuentos especiales**: editables después de finalizar (sólo gerencia y dirección comercial), bajan tanto el "total a cobrar" como la base de comisión.
+- **Descuentos especiales**: editables sólo por gerencia y dirección comercial, con audit log; bajan base de comisión
 
-### 5.3 Flujo de OT (Orden de Trabajo) — el módulo más complejo pendiente
+### 5.4 Flujo de OT (Orden de Trabajo) — pendiente UI
 
-**Hoy se hace por correo. El sistema lo va a centralizar.**
-
-```
-1. Comercial necesita comprar algo para un evento (servicio, decoración, alquiler externo)
-2. Comercial envía solicitud a Contabilidad (cotización del proveedor + contexto del evento)
-3. Contabilidad revisa:
-   · Documentación legal del proveedor (RUT, Cámara de Comercio, certif. bancaria)
-   · ¿El proveedor también es CLIENTE? Si sí, ¿tiene facturas en mora? (sin no estar al día, rechaza)
-4. Si pasa contabilidad → envía a CAC
-5. CAC revisa:
-   · Necesidad real del servicio
-   · Precio razonable comparado con histórico
-   · Cláusulas del contrato/proforma
-6. CAC decide:
-   · RECHAZA → vuelve al comercial con motivo
-   · APRUEBA → crea la OT formalmente (PDF descargable)
-7. Comercial recibe la OT → la envía al proveedor por correo
-8. Proveedor radica su factura con el número de OT como referencia
-9. Contabilidad recibe factura, sube el pago al calendario
-10. CAC vuelve a aprobar (segunda revisión: factura coincide con OT)
-11. Financiera entra al banco y paga
-```
-
-**Reglas adicionales:**
-- Compras > **$2.000.000** requieren **además** aprobación de Gerencia
-- **Compras en almacenes** (sin proveedor formal): **NO van con OT** pero sí con cotización aprobada por CAC
-- **Bodega puede iniciar compras urgentes** (ej. pintura un lunes) — mismo flujo, sólo cambia el originador
-- **Calendario de pago a proveedores**: los **viernes**, con excepciones comunes para urgencias
-
-### 5.4 Pagos del cliente — validación con segregación
+Hoy se hace por correo. El sistema lo va a centralizar.
 
 ```
-1. Cliente paga (transferencia, efectivo, etc.)
-2. Comercial registra el pago en la cotización: monto, fecha, banco, foto comprobante
+1. Comercial necesita comprar algo para un evento (servicio/decoración/alquiler externo)
+2. Comercial envía solicitud a Contabilidad (cotización proveedor + contexto)
+3. Contabilidad revisa documentación legal del proveedor (RUT, Cám. Comercio, certif. bancaria)
+   · Si proveedor = cliente y tiene mora → rechaza
+4. Si pasa → envía a CAC
+5. CAC revisa necesidad, precio razonable, cláusulas → APRUEBA o RECHAZA
+6. Si aprueba → genera OT formal (PDF)
+7. Comercial la envía al proveedor
+8. Proveedor radica factura con número de OT
+9. Contabilidad sube pago al calendario
+10. CAC vuelve a aprobar (factura coincide con OT)
+11. Financiera paga en banco
+```
+
+- Compras > $2.000.000 requieren **además** aprobación de Gerencia
+- Almacenes (sin proveedor formal): NO van con OT pero sí con cotización aprobada por CAC
+- Bodega puede iniciar compras urgentes (ej. pintura un lunes)
+- Pagos a proveedores se ejecutan los **viernes**
+
+### 5.5 Pagos del cliente — validación con segregación
+
+```
+1. Cliente paga (transferencia, efectivo, portal)
+2. Comercial o cliente (vía portal) registra el pago con monto, fecha, banco, foto comprobante
 3. Pago queda con estado = 'pendiente'
-4. Contabilidad ve los pagos pendientes en su pantalla "Validación de pagos"
-5. Contabilidad confirma en extracto bancario que la plata entró
-6. Contabilidad → APRUEBA (estado='validado') o RECHAZA (estado='rechazado', con motivo)
-7. Sólo cuando todos los pagos suman ≥ total efectivo → cotización pagada al 100%
+4. Contabilidad ve los pendientes en "Validación de pagos"
+5. Contabilidad confirma en extracto → APRUEBA o RECHAZA (con motivo)
+6. Sólo cuando todos los pagos validados suman ≥ total efectivo → cotización pagada 100%
 ```
 
-**Importante**: ni asesor ni nadie distinto a contabilidad puede validar. El botón ni aparece para otros roles. Audit log captura quién validó y cuándo.
+Ni asesor ni cliente pueden validar. Audit log captura quién validó y cuándo.
+
+### 5.6 Inventario (bodega)
+
+- Cada unidad física tiene su **serial único** (ej. `PC-001`, `SM-003`)
+- Tabla productos (modelos) + tabla items (unidades individuales) + categorías + movimientos
+- Bodega puede:
+  - Crear/editar producto (con foto)
+  - Agregar items individuales con serial
+  - Cambiar estado de items: `disponible / asignado / en_evento / en_mantenimiento / dañado / baja`
+  - Asignar ubicación física
+  - Importar inventario masivo desde CSV (dos modos auto-detectados)
+  - Cambio de estado masivo
+  - Eliminar items
+- Inventario inicial Decolounge cargado: 1361 items en 60 productos · 8 categorías
 
 ---
 
 ## 6. Reglas de negocio específicas (Decolounge)
 
-- **NIT no-comisionable**: clientes que también son proveedores → no generan comisión. Financiera los marca en una lista. Cuando el comercial mete ese NIT en una cotización, el sistema lo detecta y excluye.
-- **Hoteles y casas de eventos**: tienen sus propios términos (días de pago específicos, etc.). Eso se gestiona desde el módulo de Cartera, no requiere lógica especial en el sistema.
-- **Descuentos sobre precios base**: el precio en la cotización es **editable** por el comercial. No hay descuentos pre-aprobados. Cada caso lo aprueba/rechaza el departamento encargado vía proceso interno.
-- **Eventos típicamente por día**: el alquiler se cobra "por evento" o "por día", sin lógica diferenciada en sistema.
-- **Bre-B**: método de pago colombiano, NO es una empresa. Aparece como banco/método en dropdowns.
+- **NIT no-comisionable**: clientes que también son proveedores → no generan comisión. Financiera los marca
+- **Hoteles y casas de eventos**: tienen sus propios términos de pago, gestionado desde Cartera
+- **Descuentos sobre precios base**: el precio en cotización es editable por el comercial. Aprobación interna manual
+- **Eventos típicamente por día/evento**, sin lógica diferenciada
+- **Bre-B**: método de pago colombiano, NO es empresa. Aparece como banco/método en dropdowns
 
 ---
 
-## 7. Estado de la migración (qué está hecho)
+## 7. Estado de la migración
 
-### ✅ Hecho
+### ✅ Migraciones aplicadas (en orden)
 
-#### Infra Supabase — migrations aplicadas
-- `001_init.sql` — schema base (roles, usuarios, cotizaciones, items, pagos, productos, audit_log, workflows)
-- `002_rls.sql` — RLS por rol con helpers `security definer`
-- `003_seeds.sql` — 11 roles + 5 productos demo
-- `004_fix_coord_comercial.sql` — rename rol + workflow_types
-- `005a_financiero.sql` — empresas, bancos, gastos, retiros (sólo schema, sin UI)
-- `005b_logistica.sql` — vehículos, rutas, remisiones, daños (sólo schema)
-- `005c_inventario.sql` — inventario individual con serial (sólo schema)
-- `006_usuarios_temporada.sql` — script para crear usuarios
-- `007_remisiones.sql` — extiende remisiones con campos operativos + addendum
-- `008_backfill_comercial_id.sql` — fix de comercial_id huérfano
-- `009_rls_remisiones_alias.sql` — tolerancia por alias en RLS de remisiones
-- `010_next_cotizacion_numero.sql` — función SECURITY DEFINER para siguiente número
-- `011_contador_atomico.sql` — contador atómico para evitar race en numeración
-- `012_fix_remisiones_update_policy.sql` — separar USING y WITH CHECK
-- `013_comisiones_sistema.sql` — sistema completo de comisiones progresivas
-- `014_pagos_estado.sql` — campo estado en pagos (pendiente/validado/rechazado)
-- `015_clientes.sql` — maestro de clientes + crédito
-- `016_clientes_documentos.sql` — adjuntos por cliente (Cámara, RUT, etc.)
-- **Storage bucket** `documentos-clientes` (privado, 10MB max)
+| # | Archivo | Contenido |
+|---|---|---|
+| 001 | `001_init.sql` | Schema base: roles, usuarios, cotizaciones, items, pagos, productos, audit_log, workflows |
+| 002 | `002_rls.sql` | RLS por rol con helpers `security definer` |
+| 003 | `003_seeds.sql` | 11 roles + 5 productos demo |
+| 004 | `004_fix_coord_comercial.sql` | Rename rol + workflow_types |
+| 005a | `005a_financiero.sql` | Empresas, bancos, gastos, retiros (schema) |
+| 005b | `005b_logistica.sql` | Vehículos, rutas, remisiones, daños (schema) |
+| 005c | `005c_inventario.sql` | Inventario v1 (deprecado por 028) |
+| 006 | `006_usuarios_temporada.sql` | Script para crear usuarios |
+| 007 | `007_remisiones.sql` | Campos operativos + addendum |
+| 008 | `008_backfill_comercial_id.sql` | Fix comercial_id huérfano |
+| 009 | `009_rls_remisiones_alias.sql` | Tolerancia por alias en RLS |
+| 010 | `010_next_cotizacion_numero.sql` | Función siguiente número |
+| 011 | `011_contador_atomico.sql` | Contador atómico anti-race |
+| 012 | `012_fix_remisiones_update_policy.sql` | Separar USING y WITH CHECK |
+| 013 | `013_comisiones_sistema.sql` | Sistema completo de comisiones |
+| 014 | `014_pagos_estado.sql` | Campo estado en pagos |
+| 015 | `015_clientes.sql` | Maestro de clientes + crédito |
+| 016 | `016_clientes_documentos.sql` | Adjuntos por cliente |
+| 017 | `017_portal_cliente.sql` | Acceso al portal por email |
+| 018 | `018_ordenes_servicio.sql` | OS al aceptar cotización |
+| 019 | `019_aceptar_cotizacion_cliente.sql` | RPC SECURITY DEFINER para aceptar desde portal |
+| 020 | `020_rls_cliente_por_email.sql` | RLS para cliente externo (sólo sus cotizaciones) |
+| 021 | `021_pagos_cliente.sql` | Cliente registra pagos desde el portal |
+| 022 | `022_cobranza_notas.sql` | Notas de cobranza por cliente |
+| 023 | `023_facturas.sql` | Vínculo cotización ↔ factura Sigo |
+| 024 | `024_gastos.sql` | Gastos operativos (financiera) |
+| 025 | `025_bodega.sql` | Schema de daños y pérdidas |
+| 026 | `026_logistica.sql` | Programación de rutas |
+| 027 | `027_import_historico.sql` | Endpoint de importación histórica |
+| **028** | **`028_inventario.sql`** | **Inventario v2: categorías + productos + items con serial + movimientos** |
 
-#### Auth y sesión
-- Login real contra `auth.users` + lectura de rol desde `public.usuarios`
-- Cache del perfil en localStorage (rápido login después del primero)
-- Timeout de 25s en login + mensaje claro si conexión es lenta
-- 5s safety timeouts en useSession / useCotizaciones / useRemisiones
+### 🗃️ Storage buckets (Supabase Storage)
 
-#### Cotizaciones
-- Adapter Supabase ↔ "evento" denormalizado (`src/data/cotizaciones.js`)
-- Hook `useCotizaciones` drop-in con auth state refresh
-- Banner rojo si autosave falla (no más "perdí mis datos")
-- Wizard único (sin tabs) con validaciones por paso
-- Versionado (260001-2, 260001-3...) copia datos del padre
-- Eliminar borrador desde lista o detalle
-- Descuento especial con audit log
+- `documentos-clientes` (privado, 10MB max) — RUT, Cám. Comercio, etc.
+- `comprobantes-pagos` (privado) — fotos de soportes de pago **+ fotos de productos** (reutilizado)
+- URLs firmadas a 1h para docs, 5 años para fotos de productos
 
-#### Remisión de Pedido (Fase B)
-- Pantalla en sidebar, RLS estricta por rol
-- Wizard: Resumen → Personas (mín 2 + 2) → Notas operativas
-- PDF descargable
-- Otrosíes (addendum) inmutables después de finalizar
-- Bodega/logística ven sólo finalizadas en tiempo real
+### ⚙️ Edge Functions
 
-#### Sistema de Comisiones
-- Tramos progresivos configurables (gerencia/dirección)
-- Dashboard del asesor: V acumulado, comisión proyectada, pendientes ordenados por urgencia (rojo ≤15d, ámbar ≤45d)
-- Dashboard de equipo: tabla por comercial, ranking, KPIs
-- NITs bloqueados (no-comisionables)
-- Cierre de mes irreversible con snapshot inmutable
-- Audit log integrado
+- `invitar-cliente-portal` — crea usuario + password en auth.users con rol `cliente`
 
-#### Validación de pagos (Contabilidad)
-- Pantalla "Validación de pagos" en sidebar
-- Filtros: Pendientes / Validados / Rechazados
-- Acciones: Aprobar / Rechazar (con motivo)
-- Audit log de cada acción
-- Foto del soporte, banco, referencia, cliente, cotización visibles
+### ✅ Módulos UI completos
 
-#### Clientes (Bloque 1 completo)
-- Maestro de clientes con búsqueda y filtros por estado de crédito
-- Crear cliente con identidad, contactos, condiciones de crédito
-- Estados: sin_crédito / en_proceso / al_día / suspendido
-- Cambiar crédito con motivo obligatorio (audit log)
-- Subida de documentos (Cámara, RUT, cédula rep. legal, certif. bancaria, otros)
-- Vigencia opcional por documento, alerta de vencido
-- URLs firmadas para ver (1h)
-
-#### Infraestructura
-- Date picker visible en dark mode
-- Indicador AM/PM amigable al lado del input time
-- Validaciones estrictas: email obligatorio + formato, teléfono obligatorio
-- "Día antes" no aparece en desmontaje, "Día después" no en montaje
-- Min={hoy()} en todos los date inputs del evento
-- Roles aterrizan en su pantalla útil (asesor → HOY, contabilidad → Pagos, etc.)
+- **Cotizaciones** (asesor) — wizard único, versionado, descuento especial con audit
+- **Remisión de Pedido** — wizard + PDF + addendum inmutable
+- **Comisiones** — dashboard asesor + equipo, rangos configurables, NITs bloqueados, cierre mes inmutable
+- **Validación de pagos** (contabilidad)
+- **Clientes** — maestro + documentos + crédito
+- **Portal Cliente** (`Mi Panel`) — ver cotizaciones, aceptar, firmar OS, registrar pagos
+- **ModalInvitarPortal** — comercial genera acceso al cliente, copia o envía por WhatsApp
+- **Inventario** (bodega) — CRUD productos + items con serial + foto + import CSV + filtros por categoría con cards line-art
+- **Gastos / Finanzas** (parcial)
+- **Logística** (parcial)
+- **Facturas Sigo** (parcial — vincular cotización ↔ número factura)
 
 ### ⏳ Pendiente (workstreams en orden sugerido)
 
-**Workstream 1: Cerrar comercial + contabilidad básica**
-- Editar dirección/montaje/desmontaje en la Remisión (cambios cliente último momento)
-- Cartera: lista de cuentas por cobrar, semáforo de mora, gestión de cobro
-- Vincular cotización ↔ factura Sigo (campo `numero_factura` en cotización)
+**WS1: Cerrar comercial + contabilidad básica**
+- Editar dirección/montaje/desmontaje en la Remisión post-finalizada (cambios último momento)
+- Cartera completa: lista CxC, semáforo de mora, gestión de cobranza
 - Vista enriquecida tipo Excel para contabilidad (factura + pagos parciales)
-- Catálogo de productos a Supabase (ya hay tabla, falta migrar UI desde localStorage)
+- Catálogo de productos a Supabase (UI desde localStorage)
 
-**Workstream 2: OTs + Calendario de pagos (CAC + Financiero)**
+**WS2: OTs + Calendario de pagos a proveedores**
 - Tabla `ordenes_trabajo` con flujo de aprobaciones
-- Pantalla CAC: OTs por aprobar, calendario de pagos a aprobar
-- Pantalla Financiera: pagos a ejecutar el viernes, gastos, presupuesto
-- Generación de PDF de OT
-- Compras urgentes desde Bodega
+- Pantalla CAC: OTs por aprobar + calendario pagos
+- Pantalla Financiera: pagos a ejecutar viernes, presupuesto
+- PDF de OT
 - Umbral $2M → aprobación Gerencia
-- Marcar NITs como no-comisionables desde Financiera
+- Marcar NITs no-comisionables desde Financiera
 
-**Workstream 3: Bodega + Logística operativa**
-- UI para inventario individual (ya hay schema 005c)
-- Armado de cargas por evento
+**WS3: Bodega + Logística operativa avanzada**
+- Armado de cargas por evento (asignar items a remisión)
 - Programación de rutas (vehículos)
 - Registro de daños vinculado a remisión
-- Devoluciones
+- Devoluciones (volver de evento → marcar items disponibles/dañados)
 
-**Workstream 4: Gerencia — dashboard transversal**
+**WS4: Gerencia — dashboard transversal**
 - KPIs: ventas mes, gastos mes, cartera total, flujo de caja
 - Comparativos vs mes anterior
 - Drill-down por comercial / cliente / evento
 
-**Workstream 5: Pase visual / branding**
+**WS5: Pase visual / branding final**
 - Logo Decolounge real (reemplazar "D" placeholder)
-- Paleta de colores oficial
-- Tipografía
-- PDFs con identidad visual
+- Aplicar magenta `#E200CD` + medianoche `#121A4A` consistentemente
+- Hanken Grotesk + Bodoni Moda en todos los PDFs
 - Favicon
 
-**Workstream 6: Contador externo + DIAN**
+**WS6: Contador externo + DIAN**
 - Reportes para declaración de impuestos
 - Plan único de cuentas
-- Necesita reunión con el contador externo antes de diseñar
+- Reunión con contador antes de diseñar
 - Exports a Sigo (CSV/Excel)
 
-**Workstream 7: Logístico de campo + RRHH (último)**
-- App mobile-friendly para conductores/auxiliares
+**WS7: Logístico de campo + RRHH**
+- App mobile para conductores
 - Firma digital en sitio
 - Foto montaje
 - Reporte de daños en campo
-- Módulo RRHH: contratos, vacaciones, SST
+- RRHH: contratos, vacaciones, SST
 
 ---
 
 ## 8. Decisiones de UX / Arquitectura
 
-- **Wizard único en cotización y remisión** (no tabs). Aprendizaje: las tabs daban libertad sin guía, los wizards forzan flujo lógico.
-- **Cotización es inmutable después de finalizada**. Cambios → nueva versión.
-- **Persistencia con audit obligatorio** en cambios sensibles (descuentos, validaciones, crédito).
-- **Sin botones delete** en operaciones contables. Las correcciones son nuevos asientos compensatorios (futuro).
-- **Cierre de mes inmutable** en comisiones. Mismo principio se aplicará en contabilidad.
-- **Segregación de funciones**: quien crea ≠ quien aprueba ≠ quien ejecuta. Para pagos: asesor registra → contabilidad valida → CAC aprueba (futuro) → financiera paga (futuro).
-- **Optimistic loading + cache localStorage** para perfil de usuario (login casi instantáneo después del primero).
-- **Banner persistente si autosave falla** — nunca dejar al usuario pensando que guardó cuando no.
+- **Wizard único** en cotización y remisión (no tabs). Aprendizaje: las tabs daban libertad sin guía
+- **Cotización inmutable** después de finalizada. Cambios → nueva versión
+- **Persistencia con audit obligatorio** en cambios sensibles
+- **Sin botones delete** en operaciones contables. Correcciones = asientos compensatorios (futuro)
+- **Cierre de mes inmutable** en comisiones
+- **Segregación de funciones**: quien crea ≠ quien aprueba ≠ quien ejecuta
+- **Optimistic loading + cache localStorage** para perfil de usuario
+- **Banner persistente si autosave falla** — nunca dejar al usuario pensando que guardó cuando no
+- **Sin emojis en UI**. Categorías y secciones usan lucide-react o SVG custom line-art. Saludos: "Bienvenido, {nombre}" (sin manitos)
+- **Filtros de categoría = cards grandes** (no chips chiquitos tipo juguete). Ver `InventarioView.jsx`
+- **Iconos por categoría**: ver `src/components/inventario/CategoryIcon.jsx`. Mapea nombre de categoría → componente lucide (`Armchair` para Poltronas, `Box` para Puff, `Sofa`, `Table2`, `GlassWater` para barras, `Sparkles` para accesorios, `Layers` para separadores, `Lamp` para lounge). Para Silletería usa SVG custom `DiningChair` (silla sin brazos, distinta de Armchair)
 
 ---
 
@@ -320,60 +327,77 @@ src/
 │   ├── audit.js                · audit log
 │   ├── cotizaciones.js         · adapter cotizaciones
 │   ├── remisiones.js           · adapter remisiones
-│   ├── comisiones.js           · adapter rangos + NITs + liquidaciones + descuentos
+│   ├── comisiones.js           · adapter rangos + NITs + liquidaciones
 │   ├── clientes.js             · adapter clientes + documentos
-│   └── pagos.js                · acciones individuales sobre pagos (resolverPago)
+│   ├── clienteAcciones.js      · invitar cliente al portal (Edge Function)
+│   ├── pagos.js                · acciones individuales sobre pagos
+│   ├── cobranza.js             · notas de cobranza
+│   ├── facturas.js             · vínculo cotización ↔ Sigo
+│   ├── gastos.js               · gastos operativos
+│   ├── bodega.js               · daños / pérdidas
+│   ├── logistica.js            · rutas / vehículos
+│   ├── ordenesServicio.js      · OS al aceptar cotización
+│   ├── importHistorico.js      · import histórico
+│   └── inventario.js           · CRUD productos + items + import CSV + búsqueda global
 ├── hooks/
-│   ├── useSession.js           · login/logout/profile cache
-│   ├── useCotizaciones.js      · drop-in [events, persist, hydrated, reload]
-│   ├── useRemisiones.js        · CRUD + refresh on auth
-│   ├── useComisionesData.js    · rangos + nits + liquidaciones + comerciales
-│   ├── useClientes.js          · clientes + docs
-│   ├── usePersistedState.js    · localStorage hook genérico (legacy)
-│   ├── useTheme.js, useHotkey.js, useDirtyGuard.jsx
+│   ├── useSession.js
+│   ├── useCotizaciones.js
+│   ├── useRemisiones.js
+│   ├── useComisionesData.js
+│   ├── useClientes.js
+│   ├── usePersistedState.js, useTheme.js, useHotkey.js, useDirtyGuard.jsx
 └── components/
-    ├── shared/                 · Fld, Kpi, Modal, Avatar, Confirm, Stepper, ...
+    ├── shared/                 · Fld, Kpi, Modal, Avatar, Confirm, Stepper
     ├── auth/Login.jsx
-    ├── shell/                  · Sidebar (con badge), Topbar, MobileNav, CommandPalette
+    ├── shell/                  · Sidebar, Topbar, MobileNav, CommandPalette, PortalTopbar
     ├── hoy/                    · vista "HOY" (asesor)
-    ├── dashboard/              · dashboard + 5 tabs (gerencia/admin)
-    ├── leads/                  · lista + modales vender/perder + eliminar borrador
-    ├── evento/                 · EventForm wizard, Cotizador, HorarioBloque, ModalPago, TabPagos
+    ├── dashboard/              · dashboard + tabs (gerencia/admin)
+    ├── leads/                  · lista + modales vender/perder
+    ├── evento/                 · EventForm wizard, Cotizador, ModalPago, TabPagos
     ├── remisiones/             · RemisionesView + Wizard + Detail + pdfRemision
     ├── pagos/                  · ValidacionPagosView (contabilidad)
-    ├── comisiones/             · ComisionesView + ModalConfigRangos + ModalNitsBloqueados + ModalCerrarMes + ModalDescuento
-    ├── clientes/               · ClientesView + ClienteDetalle + ModalCrearCliente
+    ├── comisiones/             · ComisionesView + modales
+    ├── clientes/               · ClientesView + Detalle + ModalCrear + ModalInvitarPortal
+    ├── cliente/                · MiPanelView (portal externo del cliente)
+    ├── os/                     · Órdenes de Servicio
+    ├── finanzas/               · gastos / finanzas
+    ├── gerencia/               · dashboard transversal
+    ├── bodega/                 · daños / pérdidas (pendiente)
+    ├── logistica/              · rutas / vehículos (parcial)
+    ├── inventario/             · InventarioView + ModalProductoDetalle + ModalImportar + CategoryIcon
     └── catalogo/
 
 supabase/
 ├── README.md                   · guía de setup inicial
-└── migrations/                 · 001 a 016 (orden importa)
+└── migrations/                 · 001 a 028 (orden importa)
 ```
 
 ---
 
 ## 10. Convenciones de código
 
-- **Idioma**: código en inglés (funciones/variables), UI y commits en español. Comentarios cortos cuando aclaran un POR QUÉ no obvio.
+- **Idioma**: código en inglés, UI y commits en español. Comentarios cortos cuando aclaran un POR QUÉ no obvio
 - **Commits**: Conventional Commits con scope, en español. Trailer obligatorio:
   ```
   https://claude.ai/code/session_<id>
   ```
-- **Branch default**: `main`. Trabaja directo sobre `main`.
-- **Nunca** `--no-verify`, `--force`, `reset --hard` sin permiso explícito.
-- **Nuevo módulo persistido**: sigue el patrón `cotizaciones.js` → adapter con `fetchAll` / `upsert` / `delete` + hook drop-in que respete `supabaseEnabled`.
-- **No introducir dependencias** nuevas sin discutirlo.
-- **No crear archivos `.md` nuevos** salvo si el usuario lo pide.
-- **Roles con permiso para acción X**: usar `Set` en constantes (no inline arrays) para que el chequeo sea O(1).
-- **RLS siempre**: cualquier tabla nueva activa RLS + policies por rol.
-- **Audit log obligatorio** para cambios sensibles: descuentos, validación pagos, cambios crédito, OTs (futuro), liquidaciones.
+- **Branch default**: `main`. Trabaja directo sobre `main`
+- **Nunca** `--no-verify`, `--force`, `reset --hard` sin permiso explícito
+- **Nuevo módulo persistido**: sigue el patrón `cotizaciones.js` → adapter con `fetchAll` / `upsert` / `delete` + hook drop-in
+- **No introducir dependencias** nuevas sin discutirlo
+- **No crear archivos `.md` nuevos** salvo si el usuario lo pide
+- **Roles con permiso para acción X**: usar `Set` en constantes (O(1))
+- **RLS siempre**: cualquier tabla nueva activa RLS + policies por rol
+- **Audit log obligatorio** para cambios sensibles
+- **No emojis en código fuente** (ni en UI ni en strings de mensajes WhatsApp/email)
+- **Iconos siempre lucide-react o SVG custom line-art** — nunca emojis
 
 ---
 
 ## 11. Datos sensibles
 
-- El fallback de `supabase.js` contiene la **anon key** (es pública por diseño, RLS protege). **Nunca commitear** la `service_role` key.
-- `.env.local` está en `.gitignore`.
+- El fallback de `supabase.js` contiene la **anon key** (pública por diseño, RLS protege). **Nunca commitear** la `service_role` key
+- `.env.local` está en `.gitignore`
 
 ---
 
@@ -382,20 +406,21 @@ supabase/
 | Email | Rol | Notas |
 |---|---|---|
 | admin@decolounge.com.co | gerencia_general | Fabian Granados |
+| gerencia@decolounge.com.co | gerencia_general | (alterno) |
 | cordicomercial@decolounge.com.co | direccion_comercial | Johanna Ruiz |
 | asesor1@decolounge.com.co | asesor_comercial | Ammy Castro |
 | comercial@decolounge.com.co | asesor_comercial | Laura Martinez |
-| comercial1@decolounge.com.co | asesor_comercial | Paola Castro (la que más probamos) |
+| comercial1@decolounge.com.co | asesor_comercial | **Paola Castro (la que más probamos)** |
 | comercial2@decolounge.com.co | asesor_comercial | Ammy Garzon |
 | comercial3@decolounge.com.co | asesor_comercial | Luciana Ramirez |
-| contabilidad@decolounge.com.co | asistente_contable | Contabilidad Decolounge |
-| cac@decolounge.com.co | coord_admin_control | CAC (pendiente UI) |
-| financiero@decolounge.com.co | coord_admin_financiero | Financiero (pendiente UI) |
-| contador@decolounge.com.co | contador_externo | Contador (pendiente UI) |
-| bodega@decolounge.com.co | jefe_bodega | Bodega (pendiente UI) |
-| logistica@decolounge.com.co | coord_logistica | Logística (pendiente UI) |
+| contabilidad@decolounge.com.co | asistente_contable | Contabilidad |
+| cac@decolounge.com.co | coord_admin_control | CAC (UI pendiente) |
+| financiero@decolounge.com.co | coord_admin_financiero | Financiero |
+| contador@decolounge.com.co | contador_externo | Contador (UI pendiente) |
+| bodega@decolounge.com.co | jefe_bodega | **Bodega (inventario activo)** |
+| logistica@decolounge.com.co | coord_logistica | Logística |
 
-**Contraseña común para testing**: `Decolounge2026` (cualquiera que se cree para pruebas).
+**Contraseña común para testing**: `Decolounge2026`.
 
 ---
 
@@ -409,25 +434,37 @@ supabase/
 
 ## 14. Anti-fraude: principios de diseño
 
-El sistema implementa segregación estricta de funciones:
-
 1. **Quien crea ≠ quien aprueba ≠ quien ejecuta**
-   - Pagos cliente: asesor registra → contabilidad valida → (futuro) CAC supervisa
+   - Pagos cliente: asesor/cliente registra → contabilidad valida
    - Pagos proveedor: contabilidad sube → CAC aprueba → financiera paga
-2. **Inmutabilidad acumulativa**: meses cerrados no se editan; corrige con asientos nuevos (futuro)
-3. **Trazabilidad obligatoria**: cada movimiento queda en audit_log con autor + timestamp + motivo
-4. **Verificación cruzada**: extracto bancario vs pagos registrados (futuro)
+2. **Inmutabilidad acumulativa**: meses cerrados no se editan
+3. **Trazabilidad obligatoria**: cada movimiento en audit_log con autor + timestamp + motivo
+4. **Verificación cruzada**: extracto bancario vs pagos registrados
 5. **Sin botones delete** en datos contables; eliminación = asiento de reversa firmado
 6. **Umbrales con escalado**: > $2M de compra requiere gerencia además de CAC
+7. **RLS reforzada en DB**: aunque la UI falle, Postgres no deja al cliente ver cotizaciones ajenas (filtrado por email del cliente)
 
 ---
 
-## 15. Cómo trabajamos las iteraciones con el usuario (Fabián)
+## 15. Cómo trabajamos las iteraciones con Fabián
 
-- El usuario prefiere **bloques pequeños** que pueda probar entre uno y otro
-- **Nada se toca en BD** sin que el usuario corra el SQL en SQL Editor de Supabase (no tengo acceso directo)
+- Prefiere **bloques pequeños** que pueda probar entre uno y otro
+- **Nada se toca en BD** sin que Fabián corra el SQL en SQL Editor de Supabase (no hay acceso directo desde Claude)
+  - Si una migración falla a la mitad, dar el SQL en **un solo bloque con `DROP TABLE IF EXISTS CASCADE` + recreate**, no migraciones nuevas que dependen de estado parcial
 - **Antes de codear cambios estructurales** preguntar con tabla de pros/contras
 - **Push frecuente a `main`** → Vercel redeploya en 30s
-- Para pruebas: usar usuario `comercial1@decolounge.com.co` (Paola) en Chrome incógnito
+- Para pruebas: `comercial1@decolounge.com.co` (Paola) en Chrome incógnito
 - Cuando el usuario reporta un bug, **mostrarle el error real** en pantalla (no fallar silencioso)
 - Si una conversación se aproxima al límite de tokens: cerrar limpio con commit + recomendar abrir nueva sesión enfocada en un workstream
+
+---
+
+## 16. Aprendizajes operativos (cosas que ya aprendimos a la mala)
+
+- **CSVs**: detectar separador (`,` vs `;`) automáticamente — Excel en español usa `;`
+- **Importaciones bulk**: preservar el código serial original del cliente (PC-001, SM-003) en vez de regenerar. Si el cliente lleva años usando esos códigos, regenerar rompe su mundo
+- **Categorías con tildes**: normalizar con `NFD` + strip diacríticos antes de comparar (ver `CategoryIcon.normalize`)
+- **Migraciones idempotentes**: usar `if not exists`, pero si ya hay estado parcial, dar SQL de DROP+CREATE en un solo bloque
+- **Storage buckets**: reutilizar `comprobantes-pagos` para fotos de producto (un bucket más simple que mantener)
+- **Edge Functions** para operaciones que requieren `service_role` (crear usuarios, etc.)
+- **RLS de cliente externo**: filtrar por `auth.email() = contacto_email` en cotizaciones — no por ID de usuario
