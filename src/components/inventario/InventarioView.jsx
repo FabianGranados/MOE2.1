@@ -209,46 +209,55 @@ export function InventarioView({ currentUser }) {
         <KpiBox label="Activos total" valor={stats.total}       color="brand"   Icon={Package} />
       </div>
 
-      {/* Filtros */}
+      {/* Filtro de categorías · cards grandes */}
+      <div>
+        <div className="text-[10px] uppercase tracking-wider font-bold text-fg-muted mb-2">Categorías</div>
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-10 gap-2">
+          <CategoriaCard
+            label="Todas"
+            icono="📦"
+            count={stats.total}
+            active={categoriaFiltro === 'todas'}
+            onClick={() => setCategoriaFiltro('todas')}
+          />
+          {categorias.map((c) => {
+            const countCat = productos
+              .filter((p) => p.categoriaId === c.id)
+              .reduce((sum, p) => sum + p.cantActivo, 0);
+            return (
+              <CategoriaCard
+                key={c.id}
+                label={c.nombre}
+                icono={c.icono}
+                count={countCat}
+                active={categoriaFiltro === c.id}
+                onClick={() => setCategoriaFiltro(c.id)}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Búsqueda + filtro de estado */}
       <div className="card p-3 flex items-center flex-wrap gap-2">
-        <button
-          onClick={() => setCategoriaFiltro('todas')}
-          className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition ${
-            categoriaFiltro === 'todas' ? 'bg-brand text-white border-brand' : 'bg-surface border-border hover:border-border-strong'
-          }`}
-        >
-          Todas
-        </button>
-        {categorias.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => setCategoriaFiltro(c.id)}
-            className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition ${
-              categoriaFiltro === c.id ? 'bg-brand text-white border-brand' : 'bg-surface border-border hover:border-border-strong'
-            }`}
-          >
-            {c.icono} {c.nombre}
-          </button>
-        ))}
-        <div className="w-px h-5 bg-border mx-1 hidden sm:block" />
         <select
           value={estadoFiltro}
           onChange={(e) => setEstadoFiltro(e.target.value)}
-          className="text-[11px] px-2.5 py-1.5 rounded-full border border-border bg-surface"
+          className="text-[12px] px-3 py-2 rounded-lg border border-border bg-surface font-medium"
         >
           <option value="todos">Todos los estados</option>
           <option value="con_disponible">Con disponible</option>
           <option value="sin_disponible">Sin disponible</option>
           <option value="con_danados">Con dañados</option>
         </select>
-        <div className="relative flex-1 min-w-[180px]">
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-subtle" />
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
           <input
             type="text"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Nombre, código, color..."
-            className="w-full pl-7 pr-2.5 py-1.5 rounded-full border border-border bg-surface text-[11px]"
+            placeholder="Buscar por nombre, código base, color, material..."
+            className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-surface text-[12px]"
           />
         </div>
       </div>
@@ -340,6 +349,31 @@ const ESTADO_COLOR = {
   danado:     'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300 border-red-200 dark:border-red-500/30',
   baja:       'bg-stone-100 text-stone-600 dark:bg-stone-500/10 dark:text-stone-400 border-stone-300 dark:border-stone-500/30'
 };
+
+function CategoriaCard({ label, icono, count, active, onClick }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`card p-3 text-center transition group ${
+        active
+          ? 'border-brand bg-brand/5 shadow-sm'
+          : 'hover:border-border-strong hover:bg-surface-sunken/40'
+      }`}
+    >
+      <div className="text-2xl leading-none mb-1.5">{icono || '📦'}</div>
+      <div className={`text-[12px] font-semibold leading-tight mb-1 line-clamp-2 ${
+        active ? 'text-brand' : ''
+      }`}>
+        {label}
+      </div>
+      <div className={`text-[11px] font-mono tabular-nums ${
+        active ? 'text-brand font-bold' : 'text-fg-muted'
+      }`}>
+        {count}
+      </div>
+    </button>
+  );
+}
 
 function KpiBox({ label, valor, color, Icon, alerta }) {
   const colorMap = {
