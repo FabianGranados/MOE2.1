@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   ArrowDown, ArrowUp, Calendar, Car, ChevronLeft, ChevronRight, Clock,
-  Loader2, MapPin, Navigation, Package, PackagePlus, Plus, Route, Truck, Wrench
+  Loader2, MapPin, Navigation, Package, PackagePlus, Pencil, Plus, Route, Trash2, Truck, Users, Wrench
 } from 'lucide-react';
 import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
 import {
   fetchVehiculos, fetchRutas, fetchTodasParadas, cambiarEstadoRuta, eliminarRuta,
   actualizarOrdenParadas
 } from '../../data/logistica.js';
+import { fetchCuadrillas, eliminarCuadrilla } from '../../data/cuadrillas.js';
 
 // Abre la dirección en Google Maps (navegación en el celular)
 function mapsUrl(direccion) {
@@ -16,10 +17,12 @@ function mapsUrl(direccion) {
 }
 import { ModalCrearRuta } from './ModalCrearRuta.jsx';
 import { ModalVehiculos } from './ModalVehiculos.jsx';
+import { ModalCuadrilla } from './ModalCuadrilla.jsx';
 
 const TABS = [
   { key: 'calendario', label: 'Calendario', Icon: Calendar },
   { key: 'rutas',      label: 'Rutas',      Icon: Route },
+  { key: 'cuadrillas', label: 'Cuadrillas', Icon: Users },
   { key: 'vehiculos',  label: 'Vehículos',  Icon: Car }
 ];
 
@@ -54,18 +57,24 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
   const [vehiculos, setVehiculos] = useState([]);
   const [rutas, setRutas] = useState([]);
   const [paradas, setParadas] = useState([]);
+  const [cuadrillas, setCuadrillas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [offsetSem, setOffsetSem] = useState(0);
   const [mostrandoCrearRuta, setMostrandoCrearRuta] = useState(false);
   const [vehiculoEdicion, setVehiculoEdicion] = useState(null);
   const [mostrandoVehiculo, setMostrandoVehiculo] = useState(false);
+  const [cuadrillaEdicion, setCuadrillaEdicion] = useState(null);
+  const [mostrandoCuadrilla, setMostrandoCuadrilla] = useState(false);
 
   const reload = async () => {
     setCargando(true);
-    const [veh, ru, pa] = await Promise.all([fetchVehiculos(), fetchRutas(), fetchTodasParadas()]);
+    const [veh, ru, pa, cu] = await Promise.all([
+      fetchVehiculos(), fetchRutas(), fetchTodasParadas(), fetchCuadrillas()
+    ]);
     setVehiculos(veh);
     setRutas(ru);
     setParadas(pa);
+    setCuadrillas(cu);
     setCargando(false);
   };
   useEffect(() => { reload(); }, []);
@@ -160,6 +169,14 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
     await reload();
   };
 
+  const handleEliminarCuadrilla = async (c) => {
+    if (!confirm(`¿Eliminar la cuadrilla "${c.nombre}"?`)) return;
+    const res = await eliminarCuadrilla(c.id);
+    if (!res.ok) { toast.error('No se pudo eliminar', { description: res.error }); return; }
+    toast.success('Cuadrilla eliminada');
+    await reload();
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
@@ -237,6 +254,14 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
           onEliminar={handleEliminarRuta}
           onReordenar={handleReordenarParada}
         />
+      ) : tab === 'cuadrillas' ? (
+        <ListaCuadrillas
+          cuadrillas={cuadrillas}
+          vehiculoMap={vehiculoMap}
+          onCrear={() => { setCuadrillaEdicion(null); setMostrandoCuadrilla(true); }}
+          onEditar={(c) => { setCuadrillaEdicion(c); setMostrandoCuadrilla(true); }}
+          onEliminar={handleEliminarCuadrilla}
+        />
       ) : (
         <ListaVehiculos
           vehiculos={vehiculos}
@@ -270,6 +295,89 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
             await reload();
           }}
         />
+      )}
+
+      {mostrandoCuadrilla && (
+        <ModalCuadrilla
+          open={mostrandoCuadrilla}
+          onClose={() => { setMostrandoCuadrilla(false); setCuadrillaEdicion(null); }}
+          cuadrilla={cuadrillaEdicion}
+          vehiculos={vehiculos}
+          onGuardada={async () => {
+            setMostrandoCuadrilla(false);
+            setCuadrillaEdicion(null);
+            await reload();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Lista de cuadrillas (equipos: jefe + auxiliares)
+// ---------------------------------------------------------------------
+const ROL_MIEMBRO_META = {
+  jefe: { label: 'Jefe', color: 'bg-brand/10 text-brand border-brand/30' },
+  conductor: { label: 'Conductor', color: 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300 border-blue-200 dark:border-blue-500/30' },
+  auxiliar: { label: 'Auxiliar', color: 'bg-surface-sunken text-fg-muted border-border' }
+};
+
+function ListaCuadrillas({ cuadrillas, vehiculoMap, onCrear, onEditar, onEliminar }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <button onClick={onCrear} className="btn-primary text-[11px]">
+          <Plus className="w-3.5 h-3.5" /> Nueva cuadrilla
+        </button>
+      </div>
+      {cuadrillas.length === 0 ? (
+        <div className="card p-10 text-center">
+          <Users className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
+          <div className="text-sm font-semibold mb-1">Aún no hay cuadrillas</div>
+          <div className="text-xs text-fg-muted">Crea tus equipos (jefe + auxiliares) para asignarlos a los carros al programar.</div>
+        </div>
+      ) : (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {cuadrillas.map((c) => {
+            const veh = c.vehiculoId ? vehiculoMap[c.vehiculoId] : null;
+            const jefe = c.miembros.find((m) => m.rol === 'jefe');
+            return (
+              <div key={c.id} className="card p-4">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="min-w-0">
+                    <div className="font-serif font-semibold text-base truncate">{c.nombre}</div>
+                    {veh && (
+                      <div className="flex items-center gap-1 text-[11px] text-fg-muted mt-0.5">
+                        <Car className="w-3.5 h-3.5" /> <span className="font-mono">{veh.placa}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <button onClick={() => onEditar(c)} className="btn-icon w-7 h-7" title="Editar"><Pencil className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => onEliminar(c)} className="btn-icon w-7 h-7 text-red-600 dark:text-red-400" title="Eliminar"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  {c.miembros.map((m, i) => {
+                    const meta = ROL_MIEMBRO_META[m.rol] || ROL_MIEMBRO_META.auxiliar;
+                    return (
+                      <div key={i} className="flex items-center gap-2 text-[12px]">
+                        <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${meta.color}`}>{meta.label}</span>
+                        <span className="truncate">{m.nombre}</span>
+                        {m.telefono && <span className="text-[10px] text-fg-subtle ml-auto">{m.telefono}</span>}
+                      </div>
+                    );
+                  })}
+                  {c.miembros.length === 0 && <div className="text-[11px] text-fg-subtle">Sin integrantes</div>}
+                </div>
+                {!jefe && c.miembros.length > 0 && (
+                  <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-2">⚠ Falta marcar el jefe</div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );
