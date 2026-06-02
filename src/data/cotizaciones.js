@@ -96,6 +96,9 @@ function rowToEvent(row, items = [], pagos = [], historial = []) {
     fechaCreacion: row.fecha_creacion,
     fechaConfirmacionVenta: row.fecha_confirmacion_venta,
 
+    // Origen del registro: 'app' (creado en MOE) o 'import_historico'
+    fuente: row.fuente || 'app',
+
     // Factura Sigo (registro, MOE no la emite)
     numeroFactura: row.numero_factura || null,
     fechaFactura: row.fecha_factura || null,

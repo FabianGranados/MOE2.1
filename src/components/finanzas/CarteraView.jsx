@@ -49,10 +49,10 @@ export function CarteraView({ events, currentUser, onOpenEvento, onBack }) {
     reloadNotas();
   }, []);
 
-  // Cuentas por cobrar: cotizaciones VENDIDO con saldo > 0
+  // Cuentas por cobrar: cotizaciones VENDIDO con saldo > 0 (excluye históricos)
   const cuentas = useMemo(() => {
     return (events || [])
-      .filter((e) => e.estado === 'VENDIDO')
+      .filter((e) => e.estado === 'VENDIDO' && e.fuente !== 'import_historico')
       .map((e) => {
         const total = calcTotal(e);
         const pagado = pagadoValidado(e);

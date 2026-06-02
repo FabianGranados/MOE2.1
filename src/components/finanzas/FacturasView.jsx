@@ -27,9 +27,9 @@ export function FacturasView({ events, currentUser, onOpenEvento, onReloadEvents
   const [busqueda, setBusqueda] = useState('');
   const [seleccion, setSeleccion] = useState(null);
 
-  // Cotizaciones vendidas que aplican para el módulo
+  // Cotizaciones vendidas que aplican para el módulo (excluye históricos)
   const vendidas = useMemo(
-    () => (events || []).filter((e) => e.estado === 'VENDIDO'),
+    () => (events || []).filter((e) => e.estado === 'VENDIDO' && e.fuente !== 'import_historico'),
     [events]
   );
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Briefcase, Building2, CalendarDays, ChartBarBig, Crown, DollarSign, Banknote, LayoutDashboard, Loader2, Package,
+  Briefcase, Building2, CalendarDays, ChartBarBig, Crown, DollarSign, Banknote, Database, LayoutDashboard, Loader2, Package,
   PackageCheck, PieChart, Receipt, Route, ShieldCheck, ShoppingCart, Sun, Truck
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
@@ -17,6 +17,7 @@ import { FacturasView } from '../finanzas/FacturasView.jsx';
 import { GastosView } from '../finanzas/GastosView.jsx';
 import { CalendarioPagosView } from '../finanzas/CalendarioPagosView.jsx';
 import { ReportesView } from '../finanzas/ReportesView.jsx';
+import { ImportarHistoricoView } from '../finanzas/ImportarHistoricoView.jsx';
 import { BodegaView } from '../bodega/BodegaView.jsx';
 import { LogisticaView } from '../logistica/LogisticaView.jsx';
 import { GerenciaView } from '../gerencia/GerenciaView.jsx';
@@ -46,6 +47,7 @@ const MENU = [
   { key: 'gastos',     label: 'Compras y gastos',     short: 'Gastos',    icon: ShoppingCart,    roles: ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica'] },
   { key: 'calendario', label: 'Calendario pagos',     short: 'Calendario',icon: CalendarDays,    roles: ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo'] },
   { key: 'reportes',   label: 'Reportes',             short: 'Reportes',  icon: ChartBarBig,        roles: ['gerencia_general', 'coord_admin_financiero', 'asistente_contable', 'contador_externo'] },
+  { key: 'importar',   label: 'Importar histórico',   short: 'Importar',  icon: Database,           roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
   { key: 'bodega',     label: 'Bodega',               short: 'Bodega',    icon: PackageCheck,    roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control'] },
@@ -373,6 +375,11 @@ export function Shell({
                 <ReportesView
                   events={events}
                   currentUser={currentUser}
+                />
+              )}
+              {view === 'list' && section === 'importar' && (
+                <ImportarHistoricoView
+                  onReloadEvents={reloadEvents}
                 />
               )}
               {view === 'list' && section === 'bodega' && (

@@ -109,10 +109,10 @@ export function FinanzasView({ events, currentUser, onOpenEvento, onNavigate }) 
     return out;
   }, [stats]);
 
-  // Cotizaciones vendidas que faltan facturar
+  // Cotizaciones vendidas que faltan facturar (excluye históricos)
   const pendientesFacturar = useMemo(() => {
     return (events || [])
-      .filter((e) => e.estado === 'VENDIDO')
+      .filter((e) => e.estado === 'VENDIDO' && e.fuente !== 'import_historico')
       .filter((e) => !e.numeroFactura || e.facturaAnulada)
       .map((e) => {
         const total = calcTotal(e);
@@ -123,10 +123,10 @@ export function FinanzasView({ events, currentUser, onOpenEvento, onNavigate }) 
       .slice(0, 5);
   }, [events]);
 
-  // ----- Alertas -----
+  // ----- Alertas (excluyen históricos) -----
   const alertaMora = useMemo(() => {
     return (events || [])
-      .filter((e) => e.estado === 'VENDIDO' && e.fechaEvento)
+      .filter((e) => e.estado === 'VENDIDO' && e.fechaEvento && e.fuente !== 'import_historico')
       .map((e) => {
         const saldo = Math.max(0, calcTotal(e) - pagadoValidado(e));
         const diasDesdeEvento = -diasHasta(e.fechaEvento); // si es negativo (pasó), aquí da positivo
@@ -153,7 +153,7 @@ export function FinanzasView({ events, currentUser, onOpenEvento, onNavigate }) 
 
   const eventosProximosConSaldo = useMemo(() => {
     return (events || [])
-      .filter((e) => e.estado === 'VENDIDO' && e.fechaEvento)
+      .filter((e) => e.estado === 'VENDIDO' && e.fechaEvento && e.fuente !== 'import_historico')
       .map((e) => {
         const saldo = Math.max(0, calcTotal(e) - pagadoValidado(e));
         const dias = diasHasta(e.fechaEvento);

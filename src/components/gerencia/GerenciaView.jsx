@@ -184,7 +184,7 @@ export function GerenciaView({ events, remisionesApi, currentUser, onNavigate })
   // ----- Eventos próximos -----
   const eventosProximos = useMemo(() => {
     return (events || [])
-      .filter((e) => e.estado === 'VENDIDO' && e.fechaEvento)
+      .filter((e) => e.estado === 'VENDIDO' && e.fechaEvento && e.fuente !== 'import_historico')
       .map((e) => ({ ev: e, dias: diasHasta(e.fechaEvento) }))
       .filter((x) => x.dias !== null && x.dias >= 0 && x.dias <= 14)
       .sort((a, b) => a.dias - b.dias)
@@ -196,7 +196,7 @@ export function GerenciaView({ events, remisionesApi, currentUser, onNavigate })
     const lista = [];
     // Cartera crítica (>30d)
     const carteraCritica = (events || [])
-      .filter((e) => e.estado === 'VENDIDO' && e.fechaEvento)
+      .filter((e) => e.estado === 'VENDIDO' && e.fechaEvento && e.fuente !== 'import_historico')
       .map((e) => ({ ev: e, saldo: Math.max(0, calcTotal(e) - pagadoValidado(e)), dias: -diasHasta(e.fechaEvento) }))
       .filter((x) => x.saldo > 0 && x.dias > 30);
     if (carteraCritica.length > 0) {
@@ -243,7 +243,7 @@ export function GerenciaView({ events, remisionesApi, currentUser, onNavigate })
 
     // Facturas pendientes de emisión (vendidas sin factura)
     const pendFacturar = (events || [])
-      .filter((e) => e.estado === 'VENDIDO' && (!e.numeroFactura || e.facturaAnulada));
+      .filter((e) => e.estado === 'VENDIDO' && e.fuente !== 'import_historico' && (!e.numeroFactura || e.facturaAnulada));
     if (pendFacturar.length > 0) {
       lista.push({
         tipo: 'facturas',
