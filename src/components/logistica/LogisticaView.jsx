@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Calendar, Car, ChevronLeft, ChevronRight, Clock,
-  Loader2, MapPin, Package, PackagePlus, Plus, Route, Truck, Wrench
+  ArrowDown, ArrowUp, Calendar, Car, ChevronLeft, ChevronRight, Clock,
+  Loader2, MapPin, Navigation, Package, PackagePlus, Plus, Route, Truck, Wrench
 } from 'lucide-react';
 import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
 import {
-  fetchVehiculos, fetchRutas, fetchTodasParadas, cambiarEstadoRuta, eliminarRuta
+  fetchVehiculos, fetchRutas, fetchTodasParadas, cambiarEstadoRuta, eliminarRuta,
+  actualizarOrdenParadas
 } from '../../data/logistica.js';
+
+// Abre la dirección en Google Maps (navegación en el celular)
+function mapsUrl(direccion) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(direccion)}`;
+}
 import { ModalCrearRuta } from './ModalCrearRuta.jsx';
 import { ModalVehiculos } from './ModalVehiculos.jsx';
 
@@ -131,6 +137,21 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
     await reload();
   };
 
+  // Sube o baja una parada dentro de su ruta (intercambia el orden con la vecina)
+  const handleReordenarParada = async (rutaId, parada, direccion) => {
+    const lista = (paradasPorRuta[rutaId] || []).slice().sort((a, b) => a.orden - b.orden);
+    const idx = lista.findIndex((p) => p.id === parada.id);
+    const destino = direccion === 'arriba' ? idx - 1 : idx + 1;
+    if (idx < 0 || destino < 0 || destino >= lista.length) return;
+    const vecina = lista[destino];
+    const res = await actualizarOrdenParadas([
+      { id: parada.id, orden: vecina.orden },
+      { id: vecina.id, orden: parada.orden }
+    ]);
+    if (!res.ok) { toast.error('No se pudo reordenar', { description: res.error }); return; }
+    await reload();
+  };
+
   const handleEliminarRuta = async (ruta) => {
     if (!confirm(`¿Eliminar ruta ${ruta.numero}? Las remisiones volverán a estar disponibles.`)) return;
     const res = await eliminarRuta(ruta.id);
@@ -214,6 +235,7 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
           eventosMap={eventosMap}
           onCambiarEstado={handleCambiarEstadoRuta}
           onEliminar={handleEliminarRuta}
+          onReordenar={handleReordenarParada}
         />
       ) : (
         <ListaVehiculos
@@ -321,7 +343,7 @@ function CalendarioSemana({ dias, rutasPorDia, paradasPorRuta, vehiculoMap, offs
 // ---------------------------------------------------------------------
 // Lista de rutas
 // ---------------------------------------------------------------------
-function ListaRutas({ rutas, paradasPorRuta, vehiculoMap, remisionesMap, eventosMap, onCambiarEstado, onEliminar }) {
+function ListaRutas({ rutas, paradasPorRuta, vehiculoMap, remisionesMap, eventosMap, onCambiarEstado, onEliminar, onReordenar }) {
   if (rutas.length === 0) {
     return (
       <div className="card p-10 text-center">
@@ -336,7 +358,8 @@ function ListaRutas({ rutas, paradasPorRuta, vehiculoMap, remisionesMap, eventos
       {rutas.map((r) => {
         const meta = ESTADO_RUTA_META[r.estado];
         const veh = vehiculoMap[r.vehiculoId];
-        const paradas = paradasPorRuta[r.id] || [];
+        const paradas = (paradasPorRuta[r.id] || []).slice().sort((a, b) => a.orden - b.orden);
+        const puedeReordenar = r.estado === 'planificada' && paradas.length > 1;
         return (
           <div key={r.id} className="p-3 hover:bg-surface-sunken/30 transition">
             <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
@@ -372,14 +395,49 @@ function ListaRutas({ rutas, paradasPorRuta, vehiculoMap, remisionesMap, eventos
                 const ev = rem ? eventosMap[rem.cotizacionId] : null;
                 return (
                   <div key={p.id} className="text-[11px] p-2 rounded-lg border border-border bg-surface-sunken/40">
-                    <div className="font-bold text-fg-muted mr-1 inline">#{i + 1}</div>
-                    <span className="font-semibold">{ev?.razonSocial || 'Sin cliente'}</span>
-                    {ev?.direccion && <div className="text-fg-muted">📍 {ev.direccion}</div>}
-                    <div className={`text-[10px] uppercase font-bold mt-0.5 ${
-                      p.estado === 'completada' ? 'text-emerald-600 dark:text-emerald-400'
-                      : p.estado === 'en_camino' ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-fg-subtle'
-                    }`}>{p.estado.replace('_', ' ')}</div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-fg-muted mr-1 inline">#{i + 1}</div>
+                        <span className="font-semibold">{ev?.razonSocial || 'Sin cliente'}</span>
+                        {ev?.direccion && (
+                          <a
+                            href={mapsUrl(ev.direccion)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-1 text-fg-muted hover:text-brand transition mt-0.5 w-fit"
+                            title="Abrir en Google Maps"
+                          >
+                            <Navigation className="w-3 h-3 flex-shrink-0" />
+                            <span className="truncate underline decoration-dotted">{ev.direccion}</span>
+                          </a>
+                        )}
+                        <div className={`text-[10px] uppercase font-bold mt-0.5 ${
+                          p.estado === 'completada' ? 'text-emerald-600 dark:text-emerald-400'
+                          : p.estado === 'en_camino' ? 'text-blue-600 dark:text-blue-400'
+                          : 'text-fg-subtle'
+                        }`}>{p.estado.replace('_', ' ')}</div>
+                      </div>
+                      {puedeReordenar && (
+                        <div className="flex flex-col gap-0.5 flex-shrink-0">
+                          <button
+                            onClick={() => onReordenar(r.id, p, 'arriba')}
+                            disabled={i === 0}
+                            className="btn-icon w-6 h-6 disabled:opacity-30 disabled:cursor-default"
+                            title="Subir"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => onReordenar(r.id, p, 'abajo')}
+                            disabled={i === paradas.length - 1}
+                            className="btn-icon w-6 h-6 disabled:opacity-30 disabled:cursor-default"
+                            title="Bajar"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               })}

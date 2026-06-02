@@ -193,6 +193,21 @@ export async function crearRuta(datos, currentUser) {
   return { ok: true, data: rowToRuta(ruta) };
 }
 
+// Reordenar paradas de una ruta. Recibe [{ id, orden }, ...]
+export async function actualizarOrdenParadas(cambios) {
+  if (!supabase || !Array.isArray(cambios) || cambios.length === 0) {
+    return { ok: false, error: 'PARAMS_INVALIDOS' };
+  }
+  for (const c of cambios) {
+    const { error } = await supabase
+      .from('rutas_paradas')
+      .update({ orden: c.orden, actualizado_en: new Date().toISOString() })
+      .eq('id', c.id);
+    if (error) return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
 export async function cambiarEstadoRuta(rutaId, nuevoEstado) {
   if (!supabase || !rutaId) return { ok: false, error: 'PARAMS_INVALIDOS' };
   const update = { estado: nuevoEstado };
