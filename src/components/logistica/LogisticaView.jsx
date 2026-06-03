@@ -78,8 +78,8 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
   const [personaEdicion, setPersonaEdicion] = useState(null);
   const [mostrandoPersona, setMostrandoPersona] = useState(false);
 
-  const reload = async () => {
-    setCargando(true);
+  const reload = async (silent = false) => {
+    if (!silent) setCargando(true);
     const [veh, ru, pa, cu, bo, pe] = await Promise.all([
       fetchVehiculos(), fetchRutas(), fetchTodasParadas(), fetchCuadrillas(), fetchBodegas(), fetchPersonal()
     ]);
@@ -268,7 +268,7 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
           rutas={rutas}
           paradas={paradas}
           currentUser={currentUser}
-          onReload={reload}
+          onReload={() => reload(true)}
         />
       ) : tab === 'calendario' ? (
         <CalendarioSemana
