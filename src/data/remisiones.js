@@ -43,6 +43,7 @@ function rowToRemision(row, addendums = []) {
     personasMontaje: row.personas_montaje || [],
     personasDesmontaje: row.personas_desmontaje || [],
     notasOperativas: row.notas_operativas || '',
+    entregaEnSede: !!row.entrega_en_sede,
     finalizada: !!row.finalizada,
     fechaFinalizacion: row.fecha_finalizacion,
     creadoPor: row.creado_por,
@@ -80,7 +81,7 @@ export async function fetchAll() {
     .from('remisiones')
     .select(`
       id, numero, cotizacion_id, cotizacion_version,
-      personas_montaje, personas_desmontaje, notas_operativas,
+      personas_montaje, personas_desmontaje, notas_operativas, entrega_en_sede,
       finalizada, fecha_finalizacion, creado_por, created_at,
       remision_addendum (*)
     `)
@@ -104,7 +105,7 @@ export async function fetchByCotizacion(cotizacionId, version = 1) {
     .from('remisiones')
     .select(`
       id, numero, cotizacion_id, cotizacion_version,
-      personas_montaje, personas_desmontaje, notas_operativas,
+      personas_montaje, personas_desmontaje, notas_operativas, entrega_en_sede,
       finalizada, fecha_finalizacion, creado_por, created_at,
       remision_addendum (*)
     `)
@@ -138,6 +139,7 @@ export async function upsertRemision(rem) {
     personas_montaje: rem.personasMontaje || [],
     personas_desmontaje: rem.personasDesmontaje || [],
     notas_operativas: rem.notasOperativas || null,
+    entrega_en_sede: !!rem.entregaEnSede,
     creado_por: rem.creadoPor && isUUID(rem.creadoPor) ? rem.creadoPor : null,
     finalizada: false
   };
