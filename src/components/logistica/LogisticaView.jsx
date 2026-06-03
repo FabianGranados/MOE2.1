@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   ArrowDown, ArrowUp, Calendar, Car, ChevronLeft, ChevronRight, Clock,
-  Loader2, MapPin, Navigation, Package, PackagePlus, Pencil, Plus, Route, Sparkles, Trash2, Truck, Users, Wrench
+  Loader2, MapPin, Navigation, Package, PackagePlus, Pencil, Plus, Route, Sparkles, Trash2, Truck, UserPlus, Users, Warehouse, Wrench
 } from 'lucide-react';
 import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
 import {
@@ -10,6 +10,8 @@ import {
   actualizarOrdenParadas
 } from '../../data/logistica.js';
 import { fetchCuadrillas, eliminarCuadrilla } from '../../data/cuadrillas.js';
+import { fetchBodegas, eliminarBodega } from '../../data/bodegas.js';
+import { fetchPersonal, eliminarPersona } from '../../data/personal.js';
 
 // Abre la dirección en Google Maps (navegación en el celular)
 function mapsUrl(direccion) {
@@ -17,6 +19,8 @@ function mapsUrl(direccion) {
 }
 import { ModalVehiculos } from './ModalVehiculos.jsx';
 import { ModalCuadrilla } from './ModalCuadrilla.jsx';
+import { ModalBodega } from './ModalBodega.jsx';
+import { ModalPersonal } from './ModalPersonal.jsx';
 import { ProgramacionView } from './ProgramacionView.jsx';
 
 const TABS = [
@@ -24,7 +28,9 @@ const TABS = [
   { key: 'calendario', label: 'Calendario', Icon: Calendar },
   { key: 'rutas',      label: 'Rutas',      Icon: Route },
   { key: 'cuadrillas', label: 'Cuadrillas', Icon: Users },
-  { key: 'vehiculos',  label: 'Vehículos',  Icon: Car }
+  { key: 'personal',   label: 'Personal',   Icon: UserPlus },
+  { key: 'vehiculos',  label: 'Vehículos',  Icon: Car },
+  { key: 'bodegas',    label: 'Bodegas',    Icon: Warehouse }
 ];
 
 const ESTADO_RUTA_META = {
@@ -59,22 +65,30 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
   const [rutas, setRutas] = useState([]);
   const [paradas, setParadas] = useState([]);
   const [cuadrillas, setCuadrillas] = useState([]);
+  const [bodegas, setBodegas] = useState([]);
+  const [personal, setPersonal] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [offsetSem, setOffsetSem] = useState(0);
   const [vehiculoEdicion, setVehiculoEdicion] = useState(null);
   const [mostrandoVehiculo, setMostrandoVehiculo] = useState(false);
   const [cuadrillaEdicion, setCuadrillaEdicion] = useState(null);
   const [mostrandoCuadrilla, setMostrandoCuadrilla] = useState(false);
+  const [bodegaEdicion, setBodegaEdicion] = useState(null);
+  const [mostrandoBodega, setMostrandoBodega] = useState(false);
+  const [personaEdicion, setPersonaEdicion] = useState(null);
+  const [mostrandoPersona, setMostrandoPersona] = useState(false);
 
   const reload = async () => {
     setCargando(true);
-    const [veh, ru, pa, cu] = await Promise.all([
-      fetchVehiculos(), fetchRutas(), fetchTodasParadas(), fetchCuadrillas()
+    const [veh, ru, pa, cu, bo, pe] = await Promise.all([
+      fetchVehiculos(), fetchRutas(), fetchTodasParadas(), fetchCuadrillas(), fetchBodegas(), fetchPersonal()
     ]);
     setVehiculos(veh);
     setRutas(ru);
     setParadas(pa);
     setCuadrillas(cu);
+    setBodegas(bo);
+    setPersonal(pe);
     setCargando(false);
   };
   useEffect(() => { reload(); }, []);
@@ -177,6 +191,22 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
     await reload();
   };
 
+  const handleEliminarBodega = async (b) => {
+    if (!confirm(`¿Eliminar la bodega "${b.nombre}"?`)) return;
+    const res = await eliminarBodega(b.id);
+    if (!res.ok) { toast.error('No se pudo eliminar', { description: res.error }); return; }
+    toast.success('Bodega eliminada');
+    await reload();
+  };
+
+  const handleEliminarPersona = async (p) => {
+    if (!confirm(`¿Eliminar a "${p.nombre}"?`)) return;
+    const res = await eliminarPersona(p.id);
+    if (!res.ok) { toast.error('No se pudo eliminar', { description: res.error }); return; }
+    toast.success('Persona eliminada');
+    await reload();
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
@@ -269,6 +299,20 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
           onEditar={(c) => { setCuadrillaEdicion(c); setMostrandoCuadrilla(true); }}
           onEliminar={handleEliminarCuadrilla}
         />
+      ) : tab === 'personal' ? (
+        <ListaPersonal
+          personal={personal}
+          onCrear={() => { setPersonaEdicion(null); setMostrandoPersona(true); }}
+          onEditar={(p) => { setPersonaEdicion(p); setMostrandoPersona(true); }}
+          onEliminar={handleEliminarPersona}
+        />
+      ) : tab === 'bodegas' ? (
+        <ListaBodegas
+          bodegas={bodegas}
+          onCrear={() => { setBodegaEdicion(null); setMostrandoBodega(true); }}
+          onEditar={(b) => { setBodegaEdicion(b); setMostrandoBodega(true); }}
+          onEliminar={handleEliminarBodega}
+        />
       ) : (
         <ListaVehiculos
           vehiculos={vehiculos}
@@ -300,6 +344,24 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
             setCuadrillaEdicion(null);
             await reload();
           }}
+        />
+      )}
+
+      {mostrandoBodega && (
+        <ModalBodega
+          open={mostrandoBodega}
+          onClose={() => { setMostrandoBodega(false); setBodegaEdicion(null); }}
+          bodega={bodegaEdicion}
+          onGuardada={async () => { setMostrandoBodega(false); setBodegaEdicion(null); await reload(); }}
+        />
+      )}
+
+      {mostrandoPersona && (
+        <ModalPersonal
+          open={mostrandoPersona}
+          onClose={() => { setMostrandoPersona(false); setPersonaEdicion(null); }}
+          persona={personaEdicion}
+          onGuardada={async () => { setMostrandoPersona(false); setPersonaEdicion(null); await reload(); }}
         />
       )}
     </div>
@@ -546,6 +608,83 @@ function ListaRutas({ rutas, paradasPorRuta, vehiculoMap, remisionesMap, eventos
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Lista de personal (individuos)
+// ---------------------------------------------------------------------
+function ListaPersonal({ personal, onCrear, onEditar, onEliminar }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <button onClick={onCrear} className="btn-primary text-[11px]"><Plus className="w-3.5 h-3.5" /> Nueva persona</button>
+      </div>
+      {personal.length === 0 ? (
+        <div className="card p-10 text-center">
+          <UserPlus className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
+          <div className="text-sm font-semibold mb-1">Aún no hay personal</div>
+          <div className="text-xs text-fg-muted">Agrega a las personas para asignarlas a tareas de bodega o a los carros.</div>
+        </div>
+      ) : (
+        <div className="card divide-y divide-border overflow-hidden">
+          {personal.map((p) => (
+            <div key={p.id} className="p-3 flex items-center gap-3 flex-wrap hover:bg-surface-sunken/30 transition">
+              <UserPlus className="w-5 h-5 text-fg-muted flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-semibold">{p.nombre}</span>
+                  {p.cargo && <span className="text-[11px] text-fg-muted">{p.cargo}</span>}
+                  {p.seQuedaBodega && <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 border-amber-200 dark:border-amber-500/30">En bodega</span>}
+                </div>
+                {(p.telefono || p.documento) && <div className="text-[11px] text-fg-muted">{[p.telefono, p.documento].filter(Boolean).join(' · ')}</div>}
+              </div>
+              <div className="flex items-center gap-1 flex-shrink-0">
+                <button onClick={() => onEditar(p)} className="btn-icon w-7 h-7" title="Editar"><Pencil className="w-3.5 h-3.5" /></button>
+                <button onClick={() => onEliminar(p)} className="btn-icon w-7 h-7 text-red-600 dark:text-red-400" title="Eliminar"><Trash2 className="w-3.5 h-3.5" /></button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Lista de bodegas
+// ---------------------------------------------------------------------
+function ListaBodegas({ bodegas, onCrear, onEditar, onEliminar }) {
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <button onClick={onCrear} className="btn-primary text-[11px]"><Plus className="w-3.5 h-3.5" /> Nueva bodega</button>
+      </div>
+      {bodegas.length === 0 ? (
+        <div className="card p-10 text-center">
+          <Warehouse className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
+          <div className="text-sm font-semibold mb-1">Aún no hay bodegas</div>
+          <div className="text-xs text-fg-muted">Crea tus sedes para asignar ahí las remisiones que se quedan en bodega.</div>
+        </div>
+      ) : (
+        <div className="grid sm:grid-cols-2 gap-3">
+          {bodegas.map((b) => (
+            <div key={b.id} className="card p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2"><Warehouse className="w-4 h-4 text-fg-muted" /><span className="font-serif font-semibold">{b.nombre}</span></div>
+                  {b.direccion && <div className="text-[11px] text-fg-muted mt-1">{b.direccion}</div>}
+                </div>
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  <button onClick={() => onEditar(b)} className="btn-icon w-7 h-7" title="Editar"><Pencil className="w-3.5 h-3.5" /></button>
+                  <button onClick={() => onEliminar(b)} className="btn-icon w-7 h-7 text-red-600 dark:text-red-400" title="Eliminar"><Trash2 className="w-3.5 h-3.5" /></button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
