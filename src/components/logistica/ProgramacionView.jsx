@@ -1,14 +1,25 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  ArrowDown, ArrowUp, Car, ChevronLeft, ChevronRight, Clock, Lock,
-  MessageCircle, Navigation, Plus, Sparkles, Truck, Users, X
+  ArrowDown, ArrowUp, Car, ChevronLeft, ChevronRight, Clock, Eye, FileText, Lock,
+  MapPin, MessageCircle, Navigation, Plus, Sparkles, Truck, Users, X
 } from 'lucide-react';
-import { fmtFechaLarga } from '../../utils/format.js';
+import { Modal } from '../shared/Modal.jsx';
+import { fmtFechaCorta, fmtFechaLarga } from '../../utils/format.js';
 import {
   crearRuta, actualizarRuta, agregarParada, quitarParada,
   actualizarOrdenParadas, eliminarRuta
 } from '../../data/logistica.js';
+import { generarProgramacionPDF } from './pdfProgramacion.js';
+
+const FRANJAS = { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' };
+
+// "07:00" → "AM"/"PM"
+function ampm(t) {
+  if (!t) return '';
+  const h = Number(String(t).split(':')[0]);
+  return h < 12 ? 'AM' : 'PM';
+}
 
 const SERVICIOS = new Set(['transporte', 'montaje', 'desmontaje', 'servicio', 'servicios', 'logistica']);
 
@@ -50,6 +61,7 @@ export function ProgramacionView({
 }) {
   const [fecha, setFecha] = useState(manianaIso());
   const [vehParaProgramar, setVehParaProgramar] = useState('');
+  const [detalle, setDetalle] = useState(null); // { ev, tipo }
 
   const eventosMap = useMemo(() => {
     const m = {}; (events || []).forEach((e) => { m[e.id] = e; }); return m;
@@ -172,6 +184,17 @@ export function ProgramacionView({
     await onReload();
   };
 
+  const generarPDF = async (ruta) => {
+    const veh = vehiculoMap[ruta.vehiculoId];
+    const cuad = ruta.cuadrillaId ? cuadrillaMap[ruta.cuadrillaId] : null;
+    const lista = paradasPorRuta[ruta.id] || [];
+    try {
+      await generarProgramacionPDF({ ruta, paradas: lista, cuadrilla: cuad, veh, eventosMap, remisionesMap, fecha });
+    } catch (e) {
+      toast.error('No se pudo generar el PDF', { description: e.message });
+    }
+  };
+
   const enviarWhatsApp = (ruta) => {
     const veh = vehiculoMap[ruta.vehiculoId];
     const cuad = ruta.cuadrillaId ? cuadrillaMap[ruta.cuadrillaId] : null;
@@ -216,7 +239,8 @@ export function ProgramacionView({
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {pozo.map((s) => (
-              <StopCard key={s.key} stop={s} carros={carrosDelDia} vehiculoMap={vehiculoMap} onAsignar={asignar} />
+              <StopCard key={s.key} stop={s} carros={carrosDelDia} vehiculoMap={vehiculoMap}
+                onAsignar={asignar} onVerDetalle={() => setDetalle({ ev: s.ev, tipo: s.tipo })} />
             ))}
           </div>
         )}
@@ -262,12 +286,18 @@ export function ProgramacionView({
                 onReordenar={reordenar}
                 onOrdenarSugerido={ordenarSugerido}
                 onWhatsApp={enviarWhatsApp}
+                onPDF={generarPDF}
                 onEliminar={eliminarCarro}
+                onVerDetalle={(ev, tipo) => setDetalle({ ev, tipo })}
               />
             ))}
           </div>
         )}
       </div>
+
+      {detalle && (
+        <ModalDetalleStop detalle={detalle} onClose={() => setDetalle(null)} />
+      )}
     </div>
   );
 }
@@ -275,7 +305,7 @@ export function ProgramacionView({
 // ---------------------------------------------------------------------
 // Tarjeta de stop en el pozo
 // ---------------------------------------------------------------------
-function StopCard({ stop, carros, vehiculoMap, onAsignar }) {
+function StopCard({ stop, carros, vehiculoMap, onAsignar, onVerDetalle }) {
   const { ev, tipo, info } = stop;
   const cerrada = info?.tipo === 'cerrado';
   return (
@@ -292,6 +322,7 @@ function StopCard({ stop, carros, vehiculoMap, onAsignar }) {
           </span>
         )}
         {cerrada && <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400">HORA CERRADA</span>}
+        <button onClick={onVerDetalle} className="btn-icon w-6 h-6 ml-auto" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
       </div>
       <div className="text-[12px] font-semibold truncate">{ev.razonSocial || 'Sin cliente'}</div>
       {ev.direccion && (
@@ -329,7 +360,7 @@ function StopCard({ stop, carros, vehiculoMap, onAsignar }) {
 // ---------------------------------------------------------------------
 function CarroCard({
   ruta, veh, cuadrillas, cuadrilla, paradas, remisionesMap, eventosMap,
-  onSetCampo, onQuitarParada, onReordenar, onOrdenarSugerido, onWhatsApp, onEliminar
+  onSetCampo, onQuitarParada, onReordenar, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
 }) {
   return (
     <div className="card p-4">
@@ -348,7 +379,10 @@ function CarroCard({
           <button onClick={() => onOrdenarSugerido(ruta.id)} className="btn-ghost text-[11px]" disabled={paradas.length < 2} title="Ordenar por hora (cerradas primero)">
             <Sparkles className="w-3.5 h-3.5" /> Orden sugerido
           </button>
-          <button onClick={() => onWhatsApp(ruta)} className="btn-primary text-[11px]" disabled={paradas.length === 0}>
+          <button onClick={() => onPDF(ruta)} className="btn-primary text-[11px]" disabled={paradas.length === 0}>
+            <FileText className="w-3.5 h-3.5" /> PDF
+          </button>
+          <button onClick={() => onWhatsApp(ruta)} className="btn-ghost text-[11px]" disabled={paradas.length === 0} title="Copiar texto para WhatsApp">
             <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
           </button>
           <button onClick={() => onEliminar(ruta)} className="btn-icon text-red-600 dark:text-red-400" title="Quitar carro"><X className="w-4 h-4" /></button>
@@ -377,6 +411,10 @@ function CarroCard({
             className="input py-1 text-[12px]"
             title="Hora de citación"
           />
+          {ruta.horaSalidaEstimada && (
+            <span className="text-[11px] font-bold text-brand">{ampm(ruta.horaSalidaEstimada)}</span>
+          )}
+          <span className="text-[10px] text-fg-subtle whitespace-nowrap">citación</span>
         </label>
       </div>
       {cuadrilla && (
@@ -421,13 +459,95 @@ function CarroCard({
                     </a>
                   )}
                 </div>
-                <button onClick={() => onQuitarParada(p)} className="btn-icon w-6 h-6 text-red-600 dark:text-red-400 flex-shrink-0" title="Quitar"><X className="w-3.5 h-3.5" /></button>
+                <div className="flex items-center gap-0.5 flex-shrink-0">
+                  <button onClick={() => ev && onVerDetalle(ev, p.tipo)} className="btn-icon w-6 h-6" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
+                  <button onClick={() => onQuitarParada(p)} className="btn-icon w-6 h-6 text-red-600 dark:text-red-400" title="Quitar"><X className="w-3.5 h-3.5" /></button>
+                </div>
               </div>
             );
           })}
         </div>
       )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Modal de detalle de una remisión/stop antes de asignar
+// ---------------------------------------------------------------------
+function bloqueHorario(info) {
+  if (!info?.fecha) return '—';
+  const cerrada = info.tipo === 'cerrado';
+  const horaTxt = info.hora ? `${hora12(info.hora)}${cerrada ? ' (cerrada)' : ''}` : (cerrada ? 'cerrada' : (FRANJAS[info.franja] || ''));
+  return `${fmtFechaCorta(info.fecha)} · ${horaTxt}`.trim();
+}
+
+function ModalDetalleStop({ detalle, onClose }) {
+  const { ev, tipo } = detalle;
+  const items = (ev.items || []).filter((it) => it.nombre);
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title={<span className="flex items-center gap-2"><Eye className="w-5 h-5 text-brand" /> {ev.razonSocial || 'Remisión'}</span>}
+    >
+      <div className="space-y-3 p-1 text-[12px]">
+        <div className="flex flex-wrap gap-2">
+          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${
+            tipo === 'entrega' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+            : 'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-300 border-purple-200 dark:border-purple-500/30'
+          }`}>{TIPO_LABEL[tipo]}</span>
+          {ev.tipoEvento && <span className="text-[10px] text-fg-muted uppercase">{ev.tipoEvento}</span>}
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div>
+            <div className="text-[10px] uppercase font-bold text-fg-muted">Contacto</div>
+            <div>{ev.contactoNombre || '—'}</div>
+            {ev.contactoTelefono && <div className="text-fg-muted">{ev.contactoTelefono}</div>}
+            {ev.contactoEmail && <div className="text-fg-muted">{ev.contactoEmail}</div>}
+          </div>
+          <div>
+            <div className="text-[10px] uppercase font-bold text-fg-muted">Montaje</div>
+            <div>{bloqueHorario(ev.montaje)}</div>
+            <div className="text-[10px] uppercase font-bold text-fg-muted mt-1">Desmontaje</div>
+            <div>{bloqueHorario(ev.desmontaje)}</div>
+          </div>
+        </div>
+
+        {ev.direccion && (
+          <div>
+            <div className="text-[10px] uppercase font-bold text-fg-muted">Dirección</div>
+            <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.direccion)}`}
+              target="_blank" rel="noopener noreferrer"
+              className="flex items-center gap-1 text-brand hover:underline w-fit">
+              <MapPin className="w-3.5 h-3.5" /> {ev.direccion}
+            </a>
+          </div>
+        )}
+
+        <div>
+          <div className="text-[10px] uppercase font-bold text-fg-muted mb-1">Items ({items.length})</div>
+          {items.length === 0 ? (
+            <div className="text-fg-subtle">Sin items</div>
+          ) : (
+            <div className="card divide-y divide-border max-h-56 overflow-y-auto">
+              {items.map((it) => (
+                <div key={it.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                  <span className="truncate">{it.nombre}{it.categoria ? <span className="text-[10px] text-fg-subtle ml-1">· {it.categoria}</span> : null}</span>
+                  <span className="font-bold tabular-nums flex-shrink-0">×{it.cantidad}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end pt-1">
+          <button onClick={onClose} className="btn-primary">Cerrar</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
