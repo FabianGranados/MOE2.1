@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { Camera, CheckCircle2, Loader2, Upload, X } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { money } from '../../utils/format.js';
 import { calcTotal } from '../../utils/calculos.js';
@@ -44,8 +45,7 @@ export function ModalSubirPago({ open, onClose, evento, onPagoRegistrado }) {
 
   const set = (patch) => setDatos((p) => ({ ...p, ...patch }));
 
-  const handleArchivo = (e) => {
-    const file = e.target.files?.[0];
+  const handleArchivo = (file) => {
     if (!file) { setArchivo(null); setPreview(''); return; }
     if (file.size > 10 * 1024 * 1024) {
       setErr('La foto no puede pesar más de 10 MB');
@@ -61,6 +61,7 @@ export function ModalSubirPago({ open, onClose, evento, onPagoRegistrado }) {
     reader.onload = (ev) => setPreview(ev.target?.result || '');
     reader.readAsDataURL(file);
   };
+  const { isOver, dropProps } = useFileDrop((f) => handleArchivo(f));
 
   const onTipoChange = (tipo) => {
     let monto = datos.monto;
@@ -221,17 +222,19 @@ export function ModalSubirPago({ open, onClose, evento, onPagoRegistrado }) {
         {/* Foto del comprobante */}
         <Fld label="Foto del comprobante" hint="Pantallazo, foto del recibo, etc. Máx 10 MB.">
           {!archivo ? (
-            <label className="block">
+            <label className="block" {...dropProps}>
               <input
                 type="file"
                 accept="image/*"
                 capture="environment"
-                onChange={handleArchivo}
+                onChange={(e) => handleArchivo(e.target.files?.[0])}
                 className="hidden"
               />
-              <div className="border-2 border-dashed border-border hover:border-brand/50 rounded-xl p-6 text-center cursor-pointer transition">
+              <div className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition ${
+                isOver ? 'border-brand bg-brand/5 ring-2 ring-brand/30' : 'border-border hover:border-brand/50'
+              }`}>
                 <Camera className="w-8 h-8 mx-auto text-fg-subtle mb-2" />
-                <div className="text-[12px] font-semibold text-fg">Toca para subir o tomar foto</div>
+                <div className="text-[12px] font-semibold text-fg">{isOver ? 'Suelta la imagen aquí' : 'Toca, arrastra o toma foto'}</div>
                 <div className="text-[10px] text-fg-subtle mt-1">JPG, PNG o WebP</div>
               </div>
             </label>

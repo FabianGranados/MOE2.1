@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { XCircle } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { CATEGORIAS } from '../../constants.js';
 
 const initial = { codigo: '', nombre: '', categoria: 'Mobiliario', precio: 0, stock: 0, foto: '' };
@@ -20,14 +21,15 @@ export function FormProducto({ open, editando, onCancel, onSave }) {
     }
   }, [open, editando]);
 
-  const handleFile = (e) => {
-    const f = e.target.files?.[0];
+  const handleFile = (f) => {
     if (!f) return;
     if (f.size > 1024 * 1024) return setErr('Foto muy grande (máx 1MB)');
+    setErr('');
     const r = new FileReader();
     r.onload = (ev) => setData((d) => ({ ...d, foto: ev.target.result }));
     r.readAsDataURL(f);
   };
+  const { isOver, dropProps } = useFileDrop((f) => handleFile(f));
 
   const submit = () => {
     if (!data.nombre?.trim()) return setErr('Nombre obligatorio');
@@ -65,13 +67,16 @@ export function FormProducto({ open, editando, onCancel, onSave }) {
           </div>
         ) : (
           <button
+            {...dropProps}
             onClick={() => fileRef.current?.click()}
-            className="w-full py-3 border-2 border-dashed border-border rounded-xl text-xs text-fg-muted hover:bg-surface-sunken transition"
+            className={`w-full py-3 border-2 border-dashed rounded-xl text-xs transition ${
+              isOver ? 'border-brand bg-brand/5 text-brand ring-2 ring-brand/30' : 'border-border text-fg-muted hover:bg-surface-sunken'
+            }`}
           >
-            📷 Subir foto (opcional)
+            📷 {isOver ? 'Suelta la imagen aquí' : 'Subir o arrastrar foto (opcional)'}
           </button>
         )}
-        <input ref={fileRef} type="file" accept="image/*" onChange={handleFile} className="hidden" />
+        <input ref={fileRef} type="file" accept="image/*" onChange={(e) => handleFile(e.target.files?.[0])} className="hidden" />
 
         <Fld label="Código">
           <input value={data.codigo} onChange={(e) => setData({ ...data, codigo: e.target.value.toUpperCase() })} className="input font-mono" />

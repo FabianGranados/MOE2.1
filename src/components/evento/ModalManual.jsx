@@ -3,6 +3,7 @@ import { CheckCircle2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { CATEGORIAS } from '../../constants.js';
 
 const initial = { codigo: 'MANUAL', nombre: '', categoria: 'Otros', precio: 0, foto: '' };
@@ -22,14 +23,14 @@ export function ModalManual({ open, onCancel, onSave }) {
     }
   }, [open]);
 
-  const handleFile = (e) => {
-    const f = e.target.files?.[0];
+  const handleFile = (f) => {
     if (!f) return;
     if (f.size > 1024 * 1024) return setErr('Foto muy grande (máx 1MB)');
     const r = new FileReader();
     r.onload = (ev) => setData((d) => ({ ...d, foto: ev.target.result }));
     r.readAsDataURL(f);
   };
+  const { isOver, dropProps } = useFileDrop((f) => handleFile(f));
 
   const validar = () => {
     if (!data.nombre?.trim()) { setErr('Nombre obligatorio'); return false; }
@@ -94,13 +95,16 @@ export function ModalManual({ open, onCancel, onSave }) {
           </div>
         ) : (
           <button
+            {...dropProps}
             onClick={() => fileRef.current?.click()}
-            className="w-full py-3 border-2 border-dashed border-border rounded-xl text-xs text-fg-muted hover:bg-surface-sunken transition"
+            className={`w-full py-3 border-2 border-dashed rounded-xl text-xs transition ${
+              isOver ? 'border-brand bg-brand/5 text-brand ring-2 ring-brand/30' : 'border-border text-fg-muted hover:bg-surface-sunken'
+            }`}
           >
-            📷 Subir foto (opcional)
+            📷 {isOver ? 'Suelta la imagen aquí' : 'Subir o arrastrar foto (opcional)'}
           </button>
         )}
-        <input ref={fileRef} type="file" accept="image/*" onChange={handleFile} className="hidden" />
+        <input ref={fileRef} type="file" accept="image/*" onChange={(e) => handleFile(e.target.files?.[0])} className="hidden" />
 
         <Fld label="Nombre" required>
           <input

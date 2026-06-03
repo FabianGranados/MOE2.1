@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Info, XCircle } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { AVISO_PAGO_OTRO_BANCO, BANCOS, METODOS_PAGO } from '../../constants.js';
 import { hoy, money } from '../../utils/format.js';
@@ -21,8 +22,7 @@ export function ModalPago({ open, onCancel, onSave, saldo }) {
   const [err, setErr] = useState('');
   const fileRef = useRef(null);
 
-  const handleFile = (e) => {
-    const f = e.target.files?.[0];
+  const handleFile = (f) => {
     if (!f) return;
     if (f.size > 2 * 1024 * 1024) return setErr('Foto muy grande (máx 2MB)');
     const r = new FileReader();
@@ -32,6 +32,7 @@ export function ModalPago({ open, onCancel, onSave, saldo }) {
     };
     r.readAsDataURL(f);
   };
+  const { isOver, dropProps } = useFileDrop((f) => handleFile(f));
 
   const submit = () => {
     if (!data.monto || data.monto <= 0) return setErr('Monto obligatorio');
@@ -67,13 +68,18 @@ export function ModalPago({ open, onCancel, onSave, saldo }) {
             </div>
           ) : (
             <button
+              {...dropProps}
               onClick={() => fileRef.current?.click()}
-              className="w-full py-6 border-2 border-dashed border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/5 rounded-xl text-xs text-amber-800 dark:text-amber-300 font-medium transition hover:bg-amber-100/60"
+              className={`w-full py-6 border-2 border-dashed rounded-xl text-xs font-medium transition ${
+                isOver
+                  ? 'border-brand bg-brand/5 text-brand ring-2 ring-brand/30'
+                  : 'border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/5 text-amber-800 dark:text-amber-300 hover:bg-amber-100/60'
+              }`}
             >
-              📷 Subir foto
+              📷 {isOver ? 'Suelta la imagen aquí' : 'Subir o arrastrar foto'}
             </button>
           )}
-          <input ref={fileRef} type="file" accept="image/*" onChange={handleFile} className="hidden" />
+          <input ref={fileRef} type="file" accept="image/*" onChange={(e) => handleFile(e.target.files?.[0])} className="hidden" />
         </Fld>
 
         <div className="grid grid-cols-2 gap-3">

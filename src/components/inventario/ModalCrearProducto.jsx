@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { Camera, Loader2, Package, Plus, X } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { crearProducto, subirFotoProducto } from '../../data/inventario.js';
 
 export function ModalCrearProducto({ open, onClose, categorias, currentUser, onCreado }) {
@@ -22,6 +23,7 @@ export function ModalCrearProducto({ open, onClose, categorias, currentUser, onC
   const [err, setErr] = useState('');
 
   const set = (patch) => setDatos((p) => ({ ...p, ...patch }));
+  const { isOver, dropProps } = useFileDrop((f) => handleFoto(f));
 
   const handleFoto = (file) => {
     if (!file) return;
@@ -114,11 +116,13 @@ export function ModalCrearProducto({ open, onClose, categorias, currentUser, onC
 
         <Fld label="Foto del producto" hint="JPG, PNG o WebP, máx 5 MB">
           {!archivo ? (
-            <label className="block">
+            <label className="block" {...dropProps}>
               <input type="file" accept="image/*" onChange={(e) => handleFoto(e.target.files?.[0])} className="hidden" />
-              <div className="border-2 border-dashed border-border hover:border-brand/50 rounded-xl p-6 text-center cursor-pointer transition">
+              <div className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition ${
+                isOver ? 'border-brand bg-brand/5 ring-2 ring-brand/30' : 'border-border hover:border-brand/50'
+              }`}>
                 <Camera className="w-8 h-8 mx-auto text-fg-subtle mb-2" />
-                <div className="text-[12px] font-semibold">Subir foto</div>
+                <div className="text-[12px] font-semibold">{isOver ? 'Suelta la imagen aquí' : 'Subir o arrastrar foto'}</div>
                 <div className="text-[10px] text-fg-subtle mt-0.5">Se usará en cotizaciones</div>
               </div>
             </label>

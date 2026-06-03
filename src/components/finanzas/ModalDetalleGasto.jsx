@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { Confirm } from '../shared/Confirm.jsx';
 import { money, fmtFechaCorta, fmtFechaLarga } from '../../utils/format.js';
 import { BANCOS } from '../../constants.js';
@@ -39,6 +40,11 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [confirmAnular, setConfirmAnular] = useState(false);
+  const tomarComprobante = (f) => {
+    if (f && f.size > 10 * 1024 * 1024) { setErr('Máx 10 MB'); return; }
+    setComprobante(f || null);
+  };
+  const { isOver, dropProps } = useFileDrop((f) => tomarComprobante(f), { accept: '' });
 
   const reload = async () => {
     if (!solicitud?.id) return;
@@ -270,21 +276,19 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
                 </Fld>
                 <Fld label="Comprobante del pago" hint="Foto/PDF del soporte del banco (obligatorio)">
                   {!comprobante ? (
-                    <label className="block">
+                    <label className="block" {...dropProps}>
                       <input
                         type="file"
                         accept="image/*,application/pdf"
                         capture="environment"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f && f.size > 10 * 1024 * 1024) { setErr('Máx 10 MB'); return; }
-                          setComprobante(f || null);
-                        }}
+                        onChange={(e) => tomarComprobante(e.target.files?.[0])}
                         className="hidden"
                       />
-                      <div className="border-2 border-dashed border-border hover:border-brand/50 rounded-xl p-4 text-center cursor-pointer transition">
+                      <div className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition ${
+                        isOver ? 'border-brand bg-brand/5 ring-2 ring-brand/30' : 'border-border hover:border-brand/50'
+                      }`}>
                         <FileText className="w-6 h-6 mx-auto text-fg-subtle mb-1" />
-                        <div className="text-[11px] font-semibold">Subir comprobante</div>
+                        <div className="text-[11px] font-semibold">{isOver ? 'Suelta el archivo aquí' : 'Subir o arrastrar comprobante'}</div>
                         <div className="text-[10px] text-fg-subtle">PDF, JPG, PNG · máx 10MB</div>
                       </div>
                     </label>

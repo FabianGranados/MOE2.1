@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { CheckCircle2, FileText, Loader2, Plus, Upload, X, Zap } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { crearSolicitud, subirCotizacionProveedor } from '../../data/gastos.js';
 
@@ -54,13 +55,13 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
     [events]
   );
 
-  const handleArchivo = (e) => {
-    const file = e.target.files?.[0];
+  const handleArchivo = (file) => {
     if (!file) return setArchivo(null);
     if (file.size > 10 * 1024 * 1024) { setErr('El archivo no puede pesar más de 10 MB'); return; }
     setErr('');
     setArchivo(file);
   };
+  const { isOver, dropProps } = useFileDrop((f) => handleArchivo(f), { accept: '' });
 
   const handleSubmit = async () => {
     setErr('');
@@ -245,11 +246,13 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
 
         <Fld label="Cotización del proveedor" hint="PDF / foto del precio que dio el proveedor (recomendado)">
           {!archivo ? (
-            <label className="block">
-              <input type="file" accept="image/*,application/pdf" onChange={handleArchivo} className="hidden" />
-              <div className="border-2 border-dashed border-border hover:border-brand/50 rounded-xl p-4 text-center cursor-pointer transition">
+            <label className="block" {...dropProps}>
+              <input type="file" accept="image/*,application/pdf" onChange={(e) => handleArchivo(e.target.files?.[0])} className="hidden" />
+              <div className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition ${
+                isOver ? 'border-brand bg-brand/5 ring-2 ring-brand/30' : 'border-border hover:border-brand/50'
+              }`}>
                 <Upload className="w-6 h-6 mx-auto text-fg-subtle mb-1" />
-                <div className="text-[11px] font-semibold">Subir archivo</div>
+                <div className="text-[11px] font-semibold">{isOver ? 'Suelta el archivo aquí' : 'Subir o arrastrar archivo'}</div>
                 <div className="text-[10px] text-fg-subtle">PDF, JPG, PNG · máx 10MB</div>
               </div>
             </label>

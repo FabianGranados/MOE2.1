@@ -4,6 +4,7 @@ import {
   History, Mail, Phone, Plus, ShieldCheck, Trash2, Upload, User, UserPlus, XCircle
 } from 'lucide-react';
 import { Fld } from '../shared/Fld.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { Modal } from '../shared/Modal.jsx';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
@@ -340,6 +341,8 @@ function ModalSubirDocumento({ tipo, onCancel, onUpload }) {
   const [notas, setNotas] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // Documentos aceptan PDF además de imágenes → sin filtro de tipo
+  const { isOver, dropProps } = useFileDrop((f) => { setFile(f); setErr(''); }, { accept: '' });
 
   const submit = async () => {
     setErr('');
@@ -358,12 +361,22 @@ function ModalSubirDocumento({ tipo, onCancel, onUpload }) {
     <Modal open onClose={onCancel} title={`Subir ${tipo?.label || 'documento'}`} subtitle={tipo?.ayuda}>
       <div className="space-y-4">
         <Fld label="Archivo" required hint="PDF, JPG o PNG · máx 10 MB">
-          <input
-            type="file"
-            accept=".pdf,.jpg,.jpeg,.png"
-            onChange={(e) => setFile(e.target.files?.[0] || null)}
-            className="input"
-          />
+          <div
+            {...dropProps}
+            className={`rounded-xl border-2 border-dashed p-2 transition ${
+              isOver ? 'border-brand bg-brand/5 ring-2 ring-brand/30' : 'border-border'
+            }`}
+          >
+            <input
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              className="input"
+            />
+            <div className="text-[10px] text-fg-subtle text-center mt-1.5">
+              {isOver ? 'Suelta el archivo aquí' : 'o arrastra el archivo aquí'}
+            </div>
+          </div>
           {file && (
             <div className="mt-2 text-[11px] text-fg-muted">
               📄 {file.name} · {(file.size / 1024).toFixed(0)} KB

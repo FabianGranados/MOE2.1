@@ -7,6 +7,7 @@ import {
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
 import {
   fetchItems, crearItemsLote, actualizarItem, actualizarProducto,
   cambioEstadoMasivo, eliminarItem, fetchMovimientosItem, exportarItemsCSV,
@@ -513,6 +514,7 @@ function FotoUploader({ producto, puedeGestionar, onCambio }) {
   const inputRef = useRef(null);
   const [subiendo, setSubiendo] = useState(false);
   const [hover, setHover] = useState(false);
+  const { isOver, dropProps } = useFileDrop((f) => !subiendo && handleFoto(f));
 
   const handleFoto = async (file) => {
     if (!file) return;
@@ -560,15 +562,18 @@ function FotoUploader({ producto, puedeGestionar, onCambio }) {
   return (
     <div className="space-y-2">
       <div
-        className="aspect-square rounded-xl overflow-hidden border border-border bg-surface-sunken relative cursor-pointer group"
+        {...dropProps}
+        className={`aspect-square rounded-xl overflow-hidden border bg-surface-sunken relative cursor-pointer group transition ${
+          isOver ? 'border-brand border-2 ring-2 ring-brand/40' : 'border-border'
+        }`}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         onClick={() => !subiendo && inputRef.current?.click()}
       >
         <FotoProducto foto={producto.fotoUrl} nombre={producto.nombre} />
-        {/* Overlay siempre visible si no hay foto, en hover si la hay */}
+        {/* Overlay siempre visible si no hay foto, al arrastrar, o en hover si la hay */}
         <div className={`absolute inset-0 bg-stone-900/60 flex items-center justify-center text-white transition-opacity ${
-          producto.fotoUrl ? (hover ? 'opacity-100' : 'opacity-0') : 'opacity-100'
+          isOver || !producto.fotoUrl || hover ? 'opacity-100' : 'opacity-0'
         }`}>
           {subiendo ? (
             <div className="flex flex-col items-center gap-2">
@@ -579,7 +584,7 @@ function FotoUploader({ producto, puedeGestionar, onCambio }) {
             <div className="flex flex-col items-center gap-1">
               <Camera className="w-6 h-6" />
               <span className="text-[11px] font-semibold">
-                {producto.fotoUrl ? 'Cambiar foto' : 'Subir foto'}
+                {isOver ? 'Suelta la imagen' : producto.fotoUrl ? 'Cambiar foto' : 'Subir o arrastrar foto'}
               </span>
             </div>
           )}

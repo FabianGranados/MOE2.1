@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { AlertTriangle, Camera, CheckCircle2, Loader2, Plus, ShieldAlert, Trash2, Truck, X } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { money } from '../../utils/format.js';
 import {
@@ -216,6 +217,7 @@ export function ModalRecibirDevolucion({ open, onClose, remision, evento, curren
 }
 
 function DanoForm({ dano, productosSugeridos, onUpdate, onRemove, onFoto }) {
+  const { isOver, dropProps } = useFileDrop((f) => onFoto(f));
   return (
     <div className="card p-3 border-amber-200 dark:border-amber-500/30 bg-amber-50/30 dark:bg-amber-500/5 relative">
       <button
@@ -267,7 +269,7 @@ function DanoForm({ dano, productosSugeridos, onUpdate, onRemove, onFoto }) {
         </Fld>
         <Fld label="Foto del daño (recomendado)">
           {!dano.archivo ? (
-            <label className="block">
+            <label className="block" {...dropProps}>
               <input
                 type="file"
                 accept="image/*"
@@ -275,9 +277,11 @@ function DanoForm({ dano, productosSugeridos, onUpdate, onRemove, onFoto }) {
                 onChange={(e) => onFoto(e.target.files?.[0] || null)}
                 className="hidden"
               />
-              <div className="border-2 border-dashed border-border hover:border-brand/50 rounded-xl p-3 text-center cursor-pointer transition">
+              <div className={`border-2 border-dashed rounded-xl p-3 text-center cursor-pointer transition ${
+                isOver ? 'border-brand bg-brand/5 ring-2 ring-brand/30' : 'border-border hover:border-brand/50'
+              }`}>
                 <Camera className="w-5 h-5 mx-auto text-fg-subtle mb-1" />
-                <div className="text-[11px] font-semibold">Tomar foto</div>
+                <div className="text-[11px] font-semibold">{isOver ? 'Suelta la imagen' : 'Tomar o arrastrar foto'}</div>
               </div>
             </label>
           ) : (
