@@ -47,7 +47,13 @@ export function PortalSidebar({
               >
                 <Icon className={`w-4 h-4 ${active ? 'text-white' : 'text-stone-500 group-hover:text-stone-300'}`} />
                 <span className="flex-1 text-left">{m.label}</span>
-                {active && <span className="w-1 h-4 rounded-full bg-[#E200CD]" />}
+                {m.badge ? (
+                  <span className="bg-[#E200CD] text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center">
+                    {m.badge}
+                  </span>
+                ) : active ? (
+                  <span className="w-1 h-4 rounded-full bg-[#E200CD]" />
+                ) : null}
               </button>
             );
           })}

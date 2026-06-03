@@ -1,0 +1,183 @@
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { CheckCircle2, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Trash2 } from 'lucide-react';
+import { EmptyState } from '../shared/EmptyState.jsx';
+import { Fld } from '../shared/Fld.jsx';
+import { FotoProducto } from '../shared/FotoProducto.jsx';
+import { money, hoy, fmtFechaCorta } from '../../utils/format.js';
+import { crearPedido, fetchMisPedidos } from '../../data/pedidos.js';
+
+const ESTADO_META = {
+  enviado:     { label: 'Enviado · en espera de tu comercial', cls: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' },
+  en_revision: { label: 'En revisión',                          cls: 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30' },
+  convertido:  { label: 'Cotización lista',                      cls: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30' },
+  rechazado:   { label: 'No disponible',                         cls: 'bg-red-100 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30' }
+};
+
+export function CotizadorClienteView({ currentUser, carrito, updateQty, removeFromCart, clearCart, onSeguirComprando }) {
+  const [form, setForm] = useState({ fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '' });
+  const [enviando, setEnviando] = useState(false);
+  const [pedidos, setPedidos] = useState([]);
+  const [cargandoPedidos, setCargandoPedidos] = useState(true);
+
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const subtotal = carrito.reduce((s, c) => s + (Number(c.producto.precio) || 0) * c.cantidad, 0);
+
+  const cargarPedidos = async () => {
+    setCargandoPedidos(true);
+    try { setPedidos(await fetchMisPedidos()); }
+    finally { setCargandoPedidos(false); }
+  };
+
+  useEffect(() => { cargarPedidos(); }, []);
+
+  const enviar = async () => {
+    if (!carrito.length) return;
+    if (!form.fechaEvento) { toast.error('Indica la fecha tentativa del evento'); return; }
+    setEnviando(true);
+    const res = await crearPedido(
+      {
+        clienteEmail: currentUser.email,
+        clienteNombre: currentUser.nombre || currentUser.email,
+        ...form
+      },
+      carrito
+    );
+    setEnviando(false);
+    if (!res.ok) {
+      toast.error('No se pudo enviar el pedido', { description: res.error });
+      return;
+    }
+    toast.success('¡Pedido enviado! Tu comercial lo revisará pronto.');
+    clearCart();
+    setForm({ fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '' });
+    cargarPedidos();
+  };
+
+  return (
+    <div className="pb-24 space-y-8">
+      <div>
+        <h1 className="text-xl font-bold text-fg">Mi pedido</h1>
+        <p className="text-sm text-fg-muted mt-0.5">
+          Revisa tu selección y envíala. Tu comercial confirma disponibilidad y el valor de transporte/montaje.
+        </p>
+      </div>
+
+      {carrito.length === 0 ? (
+        <EmptyState
+          icon={ShoppingCart}
+          title="Tu pedido está vacío"
+          description="Agrega productos desde el catálogo."
+          action={<button onClick={onSeguirComprando} className="btn-primary"><Package className="w-3.5 h-3.5" /> Ir al catálogo</button>}
+        />
+      ) : (
+        <div className="grid lg:grid-cols-3 gap-5 items-start">
+          {/* Items */}
+          <div className="lg:col-span-2 space-y-2">
+            {carrito.map(({ producto: p, cantidad }) => (
+              <div key={p.id} className="card p-3 flex gap-3 items-center">
+                <div className="w-16 h-16 rounded-lg overflow-hidden bg-surface-sunken flex-shrink-0">
+                  <FotoProducto foto={p.foto} nombre={p.nombre} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-semibold text-fg flex items-center gap-1.5">
+                    <span className="truncate">{p.nombre}</span>
+                    {p.esPaquete && <Package className="w-3 h-3 text-brand flex-shrink-0" />}
+                  </div>
+                  <div className="text-[10px] text-fg-muted">{p.coleccionNombre}</div>
+                  <div className="text-[11px] font-mono text-fg-muted mt-0.5">{money(p.precio)} c/u</div>
+                </div>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button onClick={() => updateQty(p.id, cantidad - 1)} className="p-1.5 rounded-lg border border-border hover:bg-surface-sunken text-fg-muted">
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <span className="w-7 text-center text-sm font-mono font-semibold">{cantidad}</span>
+                  <button onClick={() => updateQty(p.id, cantidad + 1)} className="p-1.5 rounded-lg border border-border hover:bg-surface-sunken text-fg-muted">
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
+                <button onClick={() => removeFromCart(p.id)} className="p-1.5 text-fg-subtle hover:text-red-600 flex-shrink-0">
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Resumen + envío */}
+          <div className="card p-4 space-y-3 lg:sticky lg:top-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs uppercase tracking-wider font-bold text-fg-muted">Estimado</span>
+              <span className="text-lg font-bold font-mono text-fg">{money(subtotal)}</span>
+            </div>
+            <div className="text-[11px] text-fg-muted bg-surface-sunken rounded-lg p-2.5 flex gap-2">
+              <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-brand" />
+              <span>Valor referencial de productos. <strong>Transporte, montaje y disponibilidad</strong> los confirma tu comercial.</span>
+            </div>
+
+            <div className="pt-1 space-y-2.5 border-t border-border">
+              <Fld label="Fecha tentativa del evento" required>
+                <input type="date" min={hoy()} value={form.fechaEvento} onChange={(e) => set({ fechaEvento: e.target.value })} className="input" />
+              </Fld>
+              <div className="grid grid-cols-2 gap-2">
+                <Fld label="Tipo de evento">
+                  <input value={form.tipoEvento} onChange={(e) => set({ tipoEvento: e.target.value })} placeholder="Boda, corporativo..." className="input" />
+                </Fld>
+                <Fld label="Ciudad">
+                  <input value={form.ciudad} onChange={(e) => set({ ciudad: e.target.value })} placeholder="Bogotá" className="input" />
+                </Fld>
+              </div>
+              <Fld label="Dirección / lugar">
+                <input value={form.direccion} onChange={(e) => set({ direccion: e.target.value })} placeholder="Dónde sería el montaje" className="input" />
+              </Fld>
+              <Fld label="Nota para tu comercial (opcional)">
+                <textarea value={form.notas} onChange={(e) => set({ notas: e.target.value })} rows={2} className="input resize-none" placeholder="Cualquier detalle que debamos saber" />
+              </Fld>
+            </div>
+
+            <button onClick={enviar} disabled={enviando} className="btn-primary w-full justify-center">
+              {enviando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              {enviando ? 'Enviando...' : 'Enviar a mi comercial'}
+            </button>
+            <button onClick={onSeguirComprando} className="btn-ghost w-full justify-center text-[11px]">Seguir agregando productos</button>
+          </div>
+        </div>
+      )}
+
+      {/* Mis pedidos enviados */}
+      <div>
+        <h2 className="text-sm font-bold text-fg mb-3">Mis pedidos enviados</h2>
+        {cargandoPedidos ? (
+          <div className="text-xs text-fg-muted flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Cargando...</div>
+        ) : pedidos.length === 0 ? (
+          <p className="text-xs text-fg-muted">Todavía no has enviado pedidos.</p>
+        ) : (
+          <div className="space-y-2">
+            {pedidos.map((ped) => {
+              const meta = ESTADO_META[ped.estado] || ESTADO_META.enviado;
+              return (
+                <div key={ped.id} className="card p-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-fg-muted" />
+                      <span className="font-semibold text-fg">{ped.items.length} producto{ped.items.length !== 1 ? 's' : ''}</span>
+                      <span className="text-fg-muted">· evento {ped.fechaEvento ? fmtFechaCorta(ped.fechaEvento) : 'sin fecha'}</span>
+                    </div>
+                    <span className={`chip ${meta.cls}`}>{meta.label}</span>
+                  </div>
+                  <div className="text-[11px] text-fg-muted mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                    {ped.items.map((it) => (
+                      <span key={it.id}>{it.cantidad}× {it.nombre}</span>
+                    ))}
+                  </div>
+                  {ped.estado === 'rechazado' && ped.motivoRechazo && (
+                    <div className="text-[11px] text-red-700 dark:text-red-300 mt-1.5">Motivo: {ped.motivoRechazo}</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

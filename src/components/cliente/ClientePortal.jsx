@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { LayoutDashboard, User } from 'lucide-react';
+import { LayoutDashboard, ShoppingBag, ShoppingCart, User } from 'lucide-react';
 import { PortalSidebar } from './PortalSidebar.jsx';
 import { PortalTopbar } from './PortalTopbar.jsx';
 import { MiPanelView } from './MiPanelView.jsx';
@@ -8,21 +8,44 @@ import { EventoDetalleCliente } from './EventoDetalleCliente.jsx';
 import { MiCuentaView } from './MiCuentaView.jsx';
 import { FirmaOSPortalView } from './FirmaOSPortalView.jsx';
 import { ModalSubirPago } from './ModalSubirPago.jsx';
+import { CatalogoClienteView } from './CatalogoClienteView.jsx';
+import { CotizadorClienteView } from './CotizadorClienteView.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
+import { useCatalogo } from '../../hooks/useCatalogo.js';
 import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
-
-const MENU = [
-  { key: 'panel',  label: 'Mi panel',  icon: LayoutDashboard },
-  { key: 'cuenta', label: 'Mi cuenta', icon: User }
-];
 
 export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const { theme, toggle: toggleTheme } = useTheme();
+  const catalogoApi = useCatalogo();
   const [section, setSection] = useState('panel');
   const [activeId, setActiveId] = useState(null);
   const [firmandoOSId, setFirmandoOSId] = useState(null);
   const [subirPagoId, setSubirPagoId] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [carrito, setCarrito] = useState([]);
+
+  // --- Carrito ---
+  const addToCart = (producto) => {
+    setCarrito((prev) =>
+      prev.some((c) => c.producto.id === producto.id)
+        ? prev
+        : [...prev, { producto, cantidad: 1 }]
+    );
+  };
+  const updateQty = (productoId, cantidad) => {
+    if (cantidad < 1) return setCarrito((prev) => prev.filter((c) => c.producto.id !== productoId));
+    setCarrito((prev) => prev.map((c) => (c.producto.id === productoId ? { ...c, cantidad } : c)));
+  };
+  const removeFromCart = (productoId) => setCarrito((prev) => prev.filter((c) => c.producto.id !== productoId));
+  const clearCart = () => setCarrito([]);
+  const totalCarrito = carrito.reduce((s, c) => s + c.cantidad, 0);
+
+  const MENU = useMemo(() => [
+    { key: 'panel',     label: 'Mi panel',  icon: LayoutDashboard },
+    { key: 'catalogo',  label: 'Catálogo',  icon: ShoppingBag },
+    { key: 'pedido',    label: 'Mi pedido', icon: ShoppingCart, badge: totalCarrito || undefined },
+    { key: 'cuenta',    label: 'Mi cuenta', icon: User }
+  ], [totalCarrito]);
 
   const navigateTo = (k) => {
     setSection(k);
@@ -123,6 +146,24 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
                   onFirmarOS={onFirmarOS}
                   onSubirPago={onSubirPago}
                   onReloadEvents={reloadEvents}
+                />
+              )}
+              {section === 'catalogo' && (
+                <CatalogoClienteView
+                  catalogoApi={catalogoApi}
+                  carrito={carrito}
+                  addToCart={addToCart}
+                  onGoToCart={() => navigateTo('pedido')}
+                />
+              )}
+              {section === 'pedido' && (
+                <CotizadorClienteView
+                  currentUser={currentUser}
+                  carrito={carrito}
+                  updateQty={updateQty}
+                  removeFromCart={removeFromCart}
+                  clearCart={clearCart}
+                  onSeguirComprando={() => navigateTo('catalogo')}
                 />
               )}
               {section === 'cuenta' && (
