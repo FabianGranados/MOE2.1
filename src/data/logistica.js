@@ -35,6 +35,7 @@ function rowToRuta(r) {
     vehiculoId: r.vehiculo_id,
     cuadrillaId: r.cuadrilla_id || null,
     personalIds: r.personal_ids || [],
+    bodegaId: r.bodega_id || null,
     conductorId: r.conductor_id,
     conductorNombre: r.conductor_nombre || '',
     estado: r.estado || 'planificada',
@@ -166,6 +167,7 @@ export async function crearRuta(datos, currentUser) {
   const row = {
     fecha: datos.fecha,
     vehiculo_id: datos.vehiculoId || null,
+    bodega_id: datos.bodegaId || null,
     cuadrilla_id: datos.cuadrillaId || null,
     conductor_id: datos.conductorId || null,
     conductor_nombre: datos.conductorNombre?.trim() || null,

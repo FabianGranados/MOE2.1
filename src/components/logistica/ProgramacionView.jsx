@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Car, ChevronLeft, ChevronRight, Clock, Eye, FileText, GripVertical, Lock,
-  MapPin, MessageCircle, Navigation, Sparkles, Truck, UserPlus, Users, X
+  MapPin, MessageCircle, Navigation, Sparkles, Truck, UserPlus, Users, Warehouse, X
 } from 'lucide-react';
 import {
   DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors
@@ -65,7 +65,7 @@ function cmpStop(a, b) {
 }
 
 export function ProgramacionView({
-  events, remisiones, vehiculos, cuadrillas, personal, rutas, paradas, currentUser, onReload
+  events, remisiones, vehiculos, cuadrillas, personal, bodegas, rutas, paradas, currentUser, onReload
 }) {
   const [fecha, setFecha] = useState(manianaIso());
   const [detalle, setDetalle] = useState(null); // { ev, tipo }
@@ -85,10 +85,17 @@ export function ProgramacionView({
   const personalMap = useMemo(() => {
     const m = {}; (personal || []).forEach((p) => { m[p.id] = p; }); return m;
   }, [personal]);
+  const bodegaMap = useMemo(() => {
+    const m = {}; (bodegas || []).forEach((b) => { m[b.id] = b; }); return m;
+  }, [bodegas]);
 
   const vehiculosActivos = useMemo(
     () => (vehiculos || []).filter((v) => v.activo !== false),
     [vehiculos]
+  );
+  const bodegasActivas = useMemo(
+    () => (bodegas || []).filter((b) => b.activa !== false),
+    [bodegas]
   );
 
   // Todos los stops (montaje + desmontaje) cuya fecha cae en el día elegido
@@ -102,6 +109,14 @@ export function ProgramacionView({
     });
     return out.sort(cmpStop);
   }, [remisiones, eventosMap, fecha]);
+
+  // Carros / retenciones programados para el día
+  const rutasDelDia = useMemo(
+    () => (rutas || []).filter((r) => r.fecha === fecha),
+    [rutas, fecha]
+  );
+  const carrosVehiculo = useMemo(() => rutasDelDia.filter((r) => r.vehiculoId), [rutasDelDia]);
+  const retencionesBodega = useMemo(() => rutasDelDia.filter((r) => r.bodegaId && !r.vehiculoId), [rutasDelDia]);
 
   // Mapa stop → asignación actual { parada, ruta }
   const asignacionPorStop = useMemo(() => {
@@ -121,11 +136,6 @@ export function ProgramacionView({
     [asignacionPorStop]
   );
 
-  // Carros programados para el día (aparecen solos al asignar)
-  const carrosDelDia = useMemo(
-    () => (rutas || []).filter((r) => r.fecha === fecha),
-    [rutas, fecha]
-  );
   const paradasPorRuta = useMemo(() => {
     const m = {};
     (paradas || []).forEach((p) => { (m[p.rutaId] ||= []).push(p); });
@@ -135,13 +145,13 @@ export function ProgramacionView({
 
   // -------- acciones --------
 
-  // Asigna (o mueve / quita) el stop a un carro. Crea la ruta del carro si no existe.
-  const asignarCarro = async (stop, vehiculoId) => {
+  // Asigna (o mueve / quita) el stop a un destino: "veh:<id>" o "bod:<id>".
+  const asignarDestino = async (stop, raw) => {
     const actual = asignacionPorStop[stop.key];
     const paradaActual = actual?.parada || null;
 
-    // Quitar del carro
-    if (!vehiculoId) {
+    // Quitar del destino
+    if (!raw) {
       if (paradaActual) {
         const res = await quitarParada(paradaActual.id);
         if (!res.ok) { toast.error('No se pudo quitar', { description: res.error }); return; }
@@ -150,18 +160,24 @@ export function ProgramacionView({
       return;
     }
 
-    // ¿Ya está en ese mismo carro?
-    let ruta = carrosDelDia.find((r) => r.vehiculoId === vehiculoId) || null;
+    const [kind, id] = raw.split(':');
+    const esBodega = kind === 'bod';
+
+    // ¿Ya está en ese mismo destino?
+    let ruta = esBodega
+      ? rutasDelDia.find((r) => r.bodegaId === id && !r.vehiculoId)
+      : rutasDelDia.find((r) => r.vehiculoId === id);
     if (paradaActual && ruta && paradaActual.rutaId === ruta.id) return;
 
-    // Crear la ruta del carro si no existe para el día
+    // Crear la ruta del destino si no existe para el día
     if (!ruta) {
-      const res = await crearRuta({ fecha, vehiculoId }, currentUser);
-      if (!res.ok) { toast.error('No se pudo crear el carro', { description: res.error }); return; }
+      const datos = esBodega ? { fecha, bodegaId: id } : { fecha, vehiculoId: id };
+      const res = await crearRuta(datos, currentUser);
+      if (!res.ok) { toast.error('No se pudo crear el destino', { description: res.error }); return; }
       ruta = res.data;
     }
 
-    // Si estaba en otro carro, lo movemos (quitar de allá)
+    // Si estaba en otro destino, lo movemos
     if (paradaActual) {
       const res = await quitarParada(paradaActual.id);
       if (!res.ok) { toast.error('No se pudo mover', { description: res.error }); return; }
@@ -170,7 +186,7 @@ export function ProgramacionView({
     const orden = (paradas || []).filter((p) => p.rutaId === ruta.id).length + 1;
     const res2 = await agregarParada(ruta.id, stop.rem.id, stop.tipo, orden);
     if (!res2.ok) { toast.error('No se pudo asignar', { description: res2.error }); return; }
-    toast.success(`Asignado a ${vehiculoMap[vehiculoId]?.placa || 'carro'}`);
+    toast.success(esBodega ? `En bodega: ${bodegaMap[id]?.nombre || ''}` : `Asignado a ${vehiculoMap[id]?.placa || 'carro'}`);
     await onReload();
   };
 
@@ -202,9 +218,9 @@ export function ProgramacionView({
     await onReload();
   };
 
-  const eliminarCarro = async (ruta) => {
-    const veh = vehiculoMap[ruta.vehiculoId];
-    if (!confirm(`¿Quitar el carro ${veh?.placa || ''} de la programación? Sus montajes vuelven a quedar sin asignar.`)) return;
+  const eliminarRutaDelDia = async (ruta) => {
+    const nombre = ruta.vehiculoId ? vehiculoMap[ruta.vehiculoId]?.placa : `bodega ${bodegaMap[ruta.bodegaId]?.nombre || ''}`;
+    if (!confirm(`¿Quitar ${nombre || 'esto'} de la programación? Sus remisiones vuelven a quedar sin asignar.`)) return;
     const res = await eliminarRuta(ruta.id);
     if (!res.ok) { toast.error('No se pudo quitar', { description: res.error }); return; }
     await onReload();
@@ -220,6 +236,10 @@ export function ProgramacionView({
     (ruta?.personalIds || []).map((id) => personalMap[id]?.nombre).filter(Boolean);
 
   const generarPDF = async (ruta) => {
+    if (!ruta.horaSalidaEstimada) {
+      toast.error('Falta la hora de citación', { description: 'Ponla antes de exportar la programación.' });
+      return;
+    }
     const veh = vehiculoMap[ruta.vehiculoId];
     const cuad = ruta.cuadrillaId ? cuadrillaMap[ruta.cuadrillaId] : null;
     const lista = paradasPorRuta[ruta.id] || [];
@@ -234,6 +254,10 @@ export function ProgramacionView({
   };
 
   const enviarWhatsApp = (ruta) => {
+    if (!ruta.horaSalidaEstimada) {
+      toast.error('Falta la hora de citación', { description: 'Ponla antes de enviar la programación.' });
+      return;
+    }
     const veh = vehiculoMap[ruta.vehiculoId];
     const cuad = ruta.cuadrillaId ? cuadrillaMap[ruta.cuadrillaId] : null;
     const lista = paradasPorRuta[ruta.id] || [];
@@ -255,7 +279,7 @@ export function ProgramacionView({
           <div>
             <div className="text-sm font-semibold capitalize">{fmtFechaLarga(fecha)}</div>
             <div className="text-[11px] text-fg-muted">
-              {stopsDelDia.length} {stopsDelDia.length === 1 ? 'remisión' : 'remisiones'} · {asignadasCount} asignadas · {carrosDelDia.length} carros
+              {stopsDelDia.length} {stopsDelDia.length === 1 ? 'remisión' : 'remisiones'} · {asignadasCount} asignadas · {carrosVehiculo.length} carros
             </div>
           </div>
           <button onClick={() => moverDia(1)} className="btn-icon"><ChevronRight className="w-4 h-4" /></button>
@@ -284,10 +308,12 @@ export function ProgramacionView({
                 stop={s}
                 asignacion={asignacionPorStop[s.key]}
                 vehiculos={vehiculosActivos}
+                bodegas={bodegasActivas}
                 cuadrillas={cuadrillas || []}
                 personal={personal || []}
                 personalMap={personalMap}
-                onAsignarCarro={asignarCarro}
+                bodegaMap={bodegaMap}
+                onAsignarDestino={asignarDestino}
                 onSetCuadrilla={(ruta, id) => setRutaCampo(ruta?.id, { cuadrillaId: id })}
                 onSetPersonal={(ruta, ids) => setRutaCampo(ruta?.id, { personalIds: ids })}
                 onVerDetalle={() => setDetalle({ ev: s.ev, tipo: s.tipo })}
@@ -300,10 +326,10 @@ export function ProgramacionView({
       {/* Carros del día (vista consolidada + PDF) */}
       <div className="space-y-3">
         <div className="text-[11px] uppercase tracking-wider font-bold text-fg-muted">
-          Carros del día ({carrosDelDia.length})
+          Carros del día ({carrosVehiculo.length})
         </div>
 
-        {carrosDelDia.length === 0 ? (
+        {carrosVehiculo.length === 0 ? (
           <div className="card p-10 text-center">
             <Truck className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
             <div className="text-sm font-semibold mb-1">Aún no hay carros con programación</div>
@@ -311,7 +337,7 @@ export function ProgramacionView({
           </div>
         ) : (
           <div className="space-y-3">
-            {carrosDelDia.map((ruta) => (
+            {carrosVehiculo.map((ruta) => (
               <CarroCard
                 key={ruta.id}
                 ruta={ruta}
@@ -327,13 +353,35 @@ export function ProgramacionView({
                 onOrdenarSugerido={ordenarSugerido}
                 onWhatsApp={enviarWhatsApp}
                 onPDF={generarPDF}
-                onEliminar={eliminarCarro}
+                onEliminar={eliminarRutaDelDia}
                 onVerDetalle={(ev, tipo) => setDetalle({ ev, tipo })}
               />
             ))}
           </div>
         )}
       </div>
+
+      {/* Se queda en bodega */}
+      {retencionesBodega.length > 0 && (
+        <div className="space-y-3">
+          <div className="text-[11px] uppercase tracking-wider font-bold text-fg-muted">
+            Se queda en bodega ({retencionesBodega.length})
+          </div>
+          {retencionesBodega.map((ruta) => (
+            <BodegaCard
+              key={ruta.id}
+              ruta={ruta}
+              bodega={bodegaMap[ruta.bodegaId]}
+              paradas={paradasPorRuta[ruta.id] || []}
+              remisionesMap={remisionesMap}
+              eventosMap={eventosMap}
+              onQuitarParada={quitar}
+              onEliminar={eliminarRutaDelDia}
+              onVerDetalle={(ev, tipo) => setDetalle({ ev, tipo })}
+            />
+          ))}
+        </div>
+      )}
 
       {detalle && (
         <ModalDetalleStop detalle={detalle} onClose={() => setDetalle(null)} />
@@ -343,19 +391,21 @@ export function ProgramacionView({
 }
 
 // ---------------------------------------------------------------------
-// Tarjeta de remisión con sus 3 selectores (carro / cuadrilla / personal)
+// Tarjeta de remisión con sus selectores (destino / cuadrilla / personal)
 // ---------------------------------------------------------------------
 function StopCard({
-  stop, asignacion, vehiculos, cuadrillas, personal, personalMap,
-  onAsignarCarro, onSetCuadrilla, onSetPersonal, onVerDetalle
+  stop, asignacion, vehiculos, bodegas, cuadrillas, personal, personalMap, bodegaMap,
+  onAsignarDestino, onSetCuadrilla, onSetPersonal, onVerDetalle
 }) {
   const { ev, tipo, info } = stop;
   const cerrada = info?.tipo === 'cerrado';
   const ruta = asignacion?.ruta || null;
+  const enBodega = !!ruta?.bodegaId && !ruta?.vehiculoId;
   const asignado = !!ruta;
+  const destinoValue = ruta?.vehiculoId ? `veh:${ruta.vehiculoId}` : ruta?.bodegaId ? `bod:${ruta.bodegaId}` : '';
 
   return (
-    <div className={`card p-2.5 ${asignado ? 'ring-1 ring-emerald-400/40' : cerrada ? 'ring-1 ring-amber-400/40' : ''}`}>
+    <div className={`card p-2.5 ${asignado ? `ring-1 ${enBodega ? 'ring-amber-400/50' : 'ring-emerald-400/40'}` : cerrada ? 'ring-1 ring-amber-400/40' : ''}`}>
       <div className="flex items-center gap-1.5 flex-wrap mb-1">
         <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
           tipo === 'entrega' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
@@ -384,42 +434,59 @@ function StopCard({
 
       {/* Selectores */}
       <div className="mt-2 pt-2 border-t border-border space-y-1.5">
-        {/* Carro */}
+        {/* Destino: vehículo o bodega */}
         <div className="flex items-center gap-1.5">
-          <Truck className="w-3.5 h-3.5 text-fg-muted flex-shrink-0" />
+          {enBodega ? <Warehouse className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" /> : <Truck className="w-3.5 h-3.5 text-fg-muted flex-shrink-0" />}
           <select
-            value={ruta?.vehiculoId || ''}
-            onChange={(e) => onAsignarCarro(stop, e.target.value)}
-            className={`input py-1 text-[11px] w-full ${asignado ? 'border-emerald-300 dark:border-emerald-500/40' : ''}`}
+            value={destinoValue}
+            onChange={(e) => onAsignarDestino(stop, e.target.value)}
+            className={`input py-1 text-[11px] w-full ${
+              enBodega ? 'border-amber-300 dark:border-amber-500/40' : asignado ? 'border-emerald-300 dark:border-emerald-500/40' : ''
+            }`}
           >
-            <option value="">— Sin carro —</option>
-            {vehiculos.map((v) => <option key={v.id} value={v.id}>{v.placa}{v.marca ? ` · ${v.marca}` : ''}</option>)}
+            <option value="">— Sin asignar —</option>
+            <optgroup label="Vehículos">
+              {vehiculos.map((v) => <option key={v.id} value={`veh:${v.id}`}>{v.placa}{v.marca ? ` · ${v.marca}` : ''}</option>)}
+            </optgroup>
+            {bodegas.length > 0 && (
+              <optgroup label="Se queda en bodega">
+                {bodegas.map((b) => <option key={b.id} value={`bod:${b.id}`}>📦 {b.nombre}</option>)}
+              </optgroup>
+            )}
           </select>
         </div>
 
-        {/* Cuadrilla */}
-        <div className="flex items-center gap-1.5">
-          <Users className="w-3.5 h-3.5 text-fg-muted flex-shrink-0" />
-          <select
-            value={ruta?.cuadrillaId || ''}
-            disabled={!asignado}
-            onChange={(e) => onSetCuadrilla(ruta, e.target.value || null)}
-            className="input py-1 text-[11px] w-full disabled:opacity-50"
-            title={asignado ? 'Cuadrilla del carro' : 'Elige un carro primero'}
-          >
-            <option value="">{asignado ? '— Sin cuadrilla —' : 'Elige carro primero'}</option>
-            {cuadrillas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-          </select>
-        </div>
+        {enBodega ? (
+          <div className="text-[10px] text-amber-700 dark:text-amber-400 flex items-center gap-1 pl-5">
+            <Warehouse className="w-3 h-3" /> Se queda en {bodegaMap[ruta.bodegaId]?.nombre || 'bodega'} · no requiere cuadrilla
+          </div>
+        ) : (
+          <>
+            {/* Cuadrilla */}
+            <div className="flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-fg-muted flex-shrink-0" />
+              <select
+                value={ruta?.cuadrillaId || ''}
+                disabled={!asignado}
+                onChange={(e) => onSetCuadrilla(ruta, e.target.value || null)}
+                className="input py-1 text-[11px] w-full disabled:opacity-50"
+                title={asignado ? 'Cuadrilla del carro' : 'Elige un carro primero'}
+              >
+                <option value="">{asignado ? '— Sin cuadrilla —' : 'Elige carro primero'}</option>
+                {cuadrillas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              </select>
+            </div>
 
-        {/* Personal suelto */}
-        <PersonalPicker
-          personal={personal}
-          personalMap={personalMap}
-          selectedIds={ruta?.personalIds || []}
-          disabled={!asignado}
-          onChange={(ids) => onSetPersonal(ruta, ids)}
-        />
+            {/* Personal suelto */}
+            <PersonalPicker
+              personal={personal}
+              personalMap={personalMap}
+              selectedIds={ruta?.personalIds || []}
+              disabled={!asignado}
+              onChange={(ids) => onSetPersonal(ruta, ids)}
+            />
+          </>
+        )}
       </div>
     </div>
   );
@@ -488,6 +555,7 @@ function CarroCard({
 
   const miembros = (cuadrilla?.miembros || []).map((m) => m.nombre).filter(Boolean);
   const equipo = [...miembros, ...(personalNombres || [])];
+  const sinHora = !ruta.horaSalidaEstimada;
 
   return (
     <div className="card p-4">
@@ -506,10 +574,10 @@ function CarroCard({
           <button onClick={() => onOrdenarSugerido(ruta.id)} className="btn-ghost text-[11px]" disabled={paradas.length < 2} title="Ordenar por hora (cerradas primero)">
             <Sparkles className="w-3.5 h-3.5" /> Orden sugerido
           </button>
-          <button onClick={() => onPDF(ruta)} className="btn-primary text-[11px]" disabled={paradas.length === 0}>
+          <button onClick={() => onPDF(ruta)} className="btn-primary text-[11px]" disabled={paradas.length === 0 || sinHora} title={sinHora ? 'Pon la hora de citación primero' : 'Descargar PDF'}>
             <FileText className="w-3.5 h-3.5" /> PDF
           </button>
-          <button onClick={() => onWhatsApp(ruta)} className="btn-ghost text-[11px]" disabled={paradas.length === 0} title="Copiar texto para WhatsApp">
+          <button onClick={() => onWhatsApp(ruta)} className="btn-ghost text-[11px]" disabled={paradas.length === 0 || sinHora} title={sinHora ? 'Pon la hora de citación primero' : 'Copiar texto para WhatsApp'}>
             <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
           </button>
           <button onClick={() => onEliminar(ruta)} className="btn-icon text-red-600 dark:text-red-400" title="Quitar carro"><X className="w-4 h-4" /></button>
@@ -527,8 +595,8 @@ function CarroCard({
           ) : null}
           {equipo.length > 0 && <span className="text-fg-muted truncate">{equipo.join(', ')}</span>}
         </div>
-        <label className="flex items-center gap-2 text-[12px]">
-          <Clock className="w-4 h-4 text-fg-muted flex-shrink-0" />
+        <label className={`flex items-center gap-2 text-[12px] rounded-lg px-1 ${sinHora ? 'ring-2 ring-red-400/50' : ''}`}>
+          <Clock className={`w-4 h-4 flex-shrink-0 ${sinHora ? 'text-red-500' : 'text-fg-muted'}`} />
           <input
             type="time"
             value={(ruta.horaSalidaEstimada || '').slice(0, 5)}
@@ -536,8 +604,10 @@ function CarroCard({
             className="input py-1 text-[12px] w-auto"
             title="Hora de citación"
           />
-          {ruta.horaSalidaEstimada && (
+          {ruta.horaSalidaEstimada ? (
             <span className="text-[11px] font-bold text-brand">{ampm(ruta.horaSalidaEstimada)}</span>
+          ) : (
+            <span className="text-[10px] font-bold text-red-500 whitespace-nowrap">obligatoria</span>
           )}
           <span className="text-[10px] text-fg-subtle whitespace-nowrap">citación</span>
         </label>
@@ -566,6 +636,63 @@ function CarroCard({
             </div>
           </SortableContext>
         </DndContext>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Tarjeta de "se queda en bodega" (lista simple, sin ruta/citación)
+// ---------------------------------------------------------------------
+function BodegaCard({ ruta, bodega, paradas, remisionesMap, eventosMap, onQuitarParada, onEliminar, onVerDetalle }) {
+  return (
+    <div className="card p-4 ring-1 ring-amber-400/30">
+      <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center justify-center bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg px-3 py-1.5">
+            <Warehouse className="w-5 h-5 text-amber-600 dark:text-amber-400 mr-2" />
+            <span className="font-serif font-bold text-lg">{bodega?.nombre || 'Bodega'}</span>
+          </div>
+          <div className="text-[11px] text-fg-muted">
+            <div>{paradas.length} {paradas.length === 1 ? 'remisión' : 'remisiones'} en bodega</div>
+            {bodega?.direccion && <div className="truncate">{bodega.direccion}</div>}
+          </div>
+        </div>
+        <button onClick={() => onEliminar(ruta)} className="btn-icon text-red-600 dark:text-red-400" title="Quitar"><X className="w-4 h-4" /></button>
+      </div>
+
+      {paradas.length === 0 ? (
+        <div className="text-[11px] text-fg-subtle italic py-3 text-center border border-dashed border-border rounded-lg">
+          Asigna remisiones a esta bodega desde las tarjetas de arriba.
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          {paradas.map((p) => {
+            const rem = remisionesMap[p.remisionId];
+            const ev = rem ? eventosMap[rem.cotizacionId] : null;
+            const info = ev ? (p.tipo === 'recogida' ? ev.desmontaje : ev.montaje) : null;
+            const cerrada = info?.tipo === 'cerrado';
+            return (
+              <div key={p.id} className="flex items-start gap-2 p-2 rounded-lg border border-border bg-surface-sunken/40">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className={`text-[9px] font-bold uppercase px-1 py-0.5 rounded border ${
+                      p.tipo === 'entrega' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+                      : 'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-300 border-purple-200 dark:border-purple-500/30'
+                    }`}>{TIPO_LABEL[p.tipo]}</span>
+                    {info?.hora && <span className="text-[11px] font-bold flex items-center gap-0.5">{cerrada && <Lock className="w-2.5 h-2.5 text-amber-500" />}{hora12(info.hora)}</span>}
+                    <span className="text-[12px] font-semibold truncate">{ev?.razonSocial || 'Sin cliente'}</span>
+                  </div>
+                  {descItems(ev || {}) && <div className="text-[10px] text-fg-subtle mt-0.5 line-clamp-1">{descItems(ev)}</div>}
+                </div>
+                <div className="flex items-center gap-0.5 flex-shrink-0">
+                  <button onClick={() => ev && onVerDetalle(ev, p.tipo)} className="btn-icon w-6 h-6" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
+                  <button onClick={() => onQuitarParada(p)} className="btn-icon w-6 h-6 text-red-600 dark:text-red-400" title="Quitar"><X className="w-3.5 h-3.5" /></button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );
