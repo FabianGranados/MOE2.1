@@ -55,6 +55,23 @@ export const TIPOS_CLIENTE = ['Hotel', 'Agencia de Eventos', 'Planeador', 'Clien
 export const TEXTO_LEGAL_REMISION =
   'Documento no válido como factura. El precio aquí expresado NO incluye IVA ni retenciones. En caso de requerir cuenta de cobro, los impuestos se cobrarán aparte.';
 
+// Políticas y condiciones que se imprimen al pie de toda COTIZACIÓN, para
+// que el cliente las tenga claras antes de confirmar.
+export const POLITICAS_COTIZACION = [
+  {
+    titulo: 'Horario de montaje y desmontaje',
+    texto: 'Estos valores corresponden al montaje y desmontaje de lunes a sábado, en el horario de 10:00 a.m. a 4:00 p.m. Cualquier montaje o desmontaje fuera de este horario, o en horario cerrado, generará horas extras. Le solicitamos confirmar el valor adicional con su asesora comercial.'
+  },
+  {
+    titulo: 'Cancelación',
+    texto: 'Una vez realizada la reserva, en caso de cancelación se aplicará una penalidad del 30% sobre el valor total del alquiler. Por favor, confirme su pedido antes de realizar el abono, ya que este no será reembolsable.'
+  },
+  {
+    titulo: 'Forma de pago y vigencia',
+    texto: 'Se requiere el 100% del pago antes de la entrega. El servicio está sujeto a confirmación de disponibilidad. La cotización es válida por 15 días a partir de la fecha de emisión.'
+  }
+];
+
 export const FRANJAS = { manana: 'Mañana (9am - 12pm)', tarde: 'Tarde (1pm - 4pm)' };
 
 export const MOTIVOS_PERDIDA = [

@@ -7,7 +7,7 @@
 
 import { aplicaIva, calcIva, calcItemTotal, calcProductos, calcTotal, calcTransporte } from '../../utils/calculos.js';
 import { fmtFecha, fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
-import { FRANJAS, TEXTO_LEGAL_REMISION, TIPOS_DOCUMENTO_ID } from '../../constants.js';
+import { FRANJAS, POLITICAS_COTIZACION, TEXTO_LEGAL_REMISION, TIPOS_DOCUMENTO_ID } from '../../constants.js';
 
 const resumenHorario = (h) => {
   if (!h) return '—';
@@ -27,8 +27,11 @@ export async function descargarCotizacionPDF(ev) {
     const { jsPDF } = await cargarJsPDF();
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
     const margin = 15;
     let y = 20;
+    // Salta de página si no caben `need` mm antes del pie.
+    const ensureSpace = (need) => { if (y + need > pageH - 16) { doc.addPage(); y = 20; } };
 
     doc.setFillColor(225, 29, 72);
     doc.rect(0, 0, pageW, 8, 'F');
@@ -291,7 +294,35 @@ export async function descargarCotizacionPDF(ev) {
       y += 24;
     }
 
-    const pageH = doc.internal.pageSize.getHeight();
+    // POLÍTICAS Y CONDICIONES (sólo en cotización; la remisión tiene su propio texto legal)
+    if (!esRemision(ev)) {
+      ensureSpace(14);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(28, 25, 23);
+      doc.text('POLÍTICAS Y CONDICIONES', margin, y);
+      y += 4;
+      doc.setDrawColor(225, 29, 72);
+      doc.setLineWidth(0.4);
+      doc.line(margin, y, pageW - margin, y);
+      y += 5;
+
+      POLITICAS_COTIZACION.forEach((p) => {
+        const cuerpo = doc.splitTextToSize(p.texto, pageW - margin * 2);
+        ensureSpace(5 + cuerpo.length * 3.6 + 4);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(146, 64, 14);
+        doc.text(p.titulo, margin, y);
+        y += 4;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(41, 37, 36);
+        doc.text(cuerpo, margin, y);
+        y += cuerpo.length * 3.6 + 4;
+      });
+    }
+
     doc.setFontSize(7);
     doc.setTextColor(120, 113, 108);
     doc.text('Decolounge · Bogotá, Colombia · Cotización válida por 15 días · Precios por día de alquiler', pageW / 2, pageH - 8, { align: 'center' });
