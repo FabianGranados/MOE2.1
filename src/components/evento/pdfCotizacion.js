@@ -309,7 +309,7 @@ export async function descargarCotizacionPDF(ev) {
         ensureSpace(5 + cuerpo.length * 3.6 + 4);
         doc.setFontSize(8);
         doc.setFont('helvetica', 'bold');
-        doc.setTextColor(146, 64, 14);
+        doc.setTextColor(226, 0, 205);
         doc.text(p.titulo, margin, y);
         y += 4;
         doc.setFont('helvetica', 'normal');
@@ -324,7 +324,7 @@ export async function descargarCotizacionPDF(ev) {
     doc.setTextColor(120, 113, 108);
     doc.text('Decolounge · Bogotá, Colombia · Cotización válida por 15 días · Precios por día de alquiler', pageW / 2, pageH - 8, { align: 'center' });
     doc.setFont('helvetica', 'bold');
-    doc.text('Gracias por confiar en nosotros ✨', pageW / 2, pageH - 4, { align: 'center' });
+    doc.text('Gracias por confiar en nosotros', pageW / 2, pageH - 4, { align: 'center' });
 
     const fileName = `Cotizacion_${ev.numeroEvento}-${ev.version}_${(ev.razonSocial || 'cliente').replace(/[^a-zA-Z0-9]/g, '_').slice(0, 30)}.pdf`;
     doc.save(fileName);

@@ -172,7 +172,7 @@ export async function descargarOrdenTrabajoPDF(solicitud, aprobaciones = []) {
       if (solicitud.urgente) {
         doc.setTextColor(220, 38, 38);
         doc.setFont('helvetica', 'bold');
-        doc.text('⚡ URGENTE', margin + colW, y);
+        doc.text('URGENTE', margin + colW, y);
       }
       y += 8;
     }
@@ -215,9 +215,9 @@ export async function descargarOrdenTrabajoPDF(solicitud, aprobaciones = []) {
       aprobsRelevantes.forEach((a) => {
         const fecha = a.creadoEn ? new Date(a.creadoEn).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '—';
         doc.setFontSize(9);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(5, 150, 105);
-        doc.text('✓', margin + 4, y);
+        // Punto verde de "aprobado" (los checkmarks emoji no los soporta jsPDF)
+        doc.setFillColor(5, 150, 105);
+        doc.circle(margin + 4, y - 1.2, 1.1, 'F');
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(12, 11, 22);
         doc.text(TIPOS_LABEL[a.tipo] || a.tipo, margin + 9, y);
