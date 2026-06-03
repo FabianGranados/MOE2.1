@@ -1,9 +1,16 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  ArrowDown, ArrowUp, Car, ChevronLeft, ChevronRight, Clock, Eye, FileText, Lock,
+  Car, ChevronLeft, ChevronRight, Clock, Eye, FileText, GripVertical, Lock,
   MapPin, MessageCircle, Navigation, Plus, Sparkles, Truck, Users, X
 } from 'lucide-react';
+import {
+  DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors
+} from '@dnd-kit/core';
+import {
+  SortableContext, arrayMove, useSortable, verticalListSortingStrategy, sortableKeyboardCoordinates
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { Modal } from '../shared/Modal.jsx';
 import { fmtFechaCorta, fmtFechaLarga } from '../../utils/format.js';
 import {
@@ -141,20 +148,6 @@ export function ProgramacionView({
     await onReload();
   };
 
-  const reordenar = async (rutaId, parada, dir) => {
-    const lista = (paradasPorRuta[rutaId] || []);
-    const idx = lista.findIndex((p) => p.id === parada.id);
-    const destino = dir === 'arriba' ? idx - 1 : idx + 1;
-    if (idx < 0 || destino < 0 || destino >= lista.length) return;
-    const vecina = lista[destino];
-    const res = await actualizarOrdenParadas([
-      { id: parada.id, orden: vecina.orden },
-      { id: vecina.id, orden: parada.orden }
-    ]);
-    if (!res.ok) { toast.error('No se pudo reordenar', { description: res.error }); return; }
-    await onReload();
-  };
-
   const ordenarSugerido = async (rutaId) => {
     const lista = (paradasPorRuta[rutaId] || []).map((p) => {
       const rem = remisionesMap[p.remisionId];
@@ -181,6 +174,12 @@ export function ProgramacionView({
     if (!confirm(`¿Quitar el carro ${veh?.placa || ''} de la programación? Sus montajes vuelven al pozo.`)) return;
     const res = await eliminarRuta(ruta.id);
     if (!res.ok) { toast.error('No se pudo quitar', { description: res.error }); return; }
+    await onReload();
+  };
+
+  const persistirOrden = async (cambios) => {
+    const res = await actualizarOrdenParadas(cambios);
+    if (!res.ok) { toast.error('No se pudo reordenar', { description: res.error }); return; }
     await onReload();
   };
 
@@ -283,7 +282,7 @@ export function ProgramacionView({
                 eventosMap={eventosMap}
                 onSetCampo={setRutaCampo}
                 onQuitarParada={quitar}
-                onReordenar={reordenar}
+                onPersistirOrden={persistirOrden}
                 onOrdenarSugerido={ordenarSugerido}
                 onWhatsApp={enviarWhatsApp}
                 onPDF={generarPDF}
@@ -360,8 +359,24 @@ function StopCard({ stop, carros, vehiculoMap, onAsignar, onVerDetalle }) {
 // ---------------------------------------------------------------------
 function CarroCard({
   ruta, veh, cuadrillas, cuadrilla, paradas, remisionesMap, eventosMap,
-  onSetCampo, onQuitarParada, onReordenar, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
+  onSetCampo, onQuitarParada, onPersistirOrden, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
 }) {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  const handleDragEnd = (e) => {
+    const { active, over } = e;
+    if (!over || active.id === over.id) return;
+    const oldIdx = paradas.findIndex((p) => p.id === active.id);
+    const newIdx = paradas.findIndex((p) => p.id === over.id);
+    if (oldIdx < 0 || newIdx < 0) return;
+    const nuevo = arrayMove(paradas, oldIdx, newIdx);
+    onPersistirOrden(nuevo.map((p, i) => ({ id: p.id, orden: i + 1 })));
+  };
+
   return (
     <div className="card p-4">
       <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
@@ -423,51 +438,69 @@ function CarroCard({
         </div>
       )}
 
-      {/* Paradas */}
+      {/* Paradas (arrastrables) */}
       {paradas.length === 0 ? (
         <div className="text-[11px] text-fg-subtle italic py-3 text-center border border-dashed border-border rounded-lg">
           Asigna montajes desde el pozo de arriba.
         </div>
       ) : (
-        <div className="space-y-1.5">
-          {paradas.map((p, i) => {
-            const rem = remisionesMap[p.remisionId];
-            const ev = rem ? eventosMap[rem.cotizacionId] : null;
-            const info = ev ? (p.tipo === 'recogida' ? ev.desmontaje : ev.montaje) : null;
-            const cerrada = info?.tipo === 'cerrado';
-            return (
-              <div key={p.id} className="flex items-start gap-2 p-2 rounded-lg border border-border bg-surface-sunken/40">
-                <div className="flex flex-col items-center gap-0.5 pt-0.5">
-                  <button onClick={() => onReordenar(ruta.id, p, 'arriba')} disabled={i === 0} className="btn-icon w-5 h-5 disabled:opacity-30"><ArrowUp className="w-3 h-3" /></button>
-                  <span className="text-[10px] font-bold text-fg-muted">{i + 1}</span>
-                  <button onClick={() => onReordenar(ruta.id, p, 'abajo')} disabled={i === paradas.length - 1} className="btn-icon w-5 h-5 disabled:opacity-30"><ArrowDown className="w-3 h-3" /></button>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className={`text-[9px] font-bold uppercase px-1 py-0.5 rounded border ${
-                      p.tipo === 'entrega' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
-                      : 'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-300 border-purple-200 dark:border-purple-500/30'
-                    }`}>{TIPO_LABEL[p.tipo]}</span>
-                    {info?.hora && <span className="text-[11px] font-bold flex items-center gap-0.5">{cerrada && <Lock className="w-2.5 h-2.5 text-amber-500" />}{hora12(info.hora)}</span>}
-                    <span className="text-[12px] font-semibold truncate">{ev?.razonSocial || 'Sin cliente'}</span>
-                  </div>
-                  {ev?.direccion && (
-                    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.direccion)}`}
-                      target="_blank" rel="noopener noreferrer"
-                      className="flex items-center gap-1 text-[10px] text-fg-muted hover:text-brand mt-0.5 w-fit">
-                      <Navigation className="w-3 h-3 flex-shrink-0" /><span className="truncate underline decoration-dotted">{ev.direccion}</span>
-                    </a>
-                  )}
-                </div>
-                <div className="flex items-center gap-0.5 flex-shrink-0">
-                  <button onClick={() => ev && onVerDetalle(ev, p.tipo)} className="btn-icon w-6 h-6" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
-                  <button onClick={() => onQuitarParada(p)} className="btn-icon w-6 h-6 text-red-600 dark:text-red-400" title="Quitar"><X className="w-3.5 h-3.5" /></button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={paradas.map((p) => p.id)} strategy={verticalListSortingStrategy}>
+            <div className="space-y-1.5">
+              {paradas.map((p, i) => {
+                const rem = remisionesMap[p.remisionId];
+                const ev = rem ? eventosMap[rem.cotizacionId] : null;
+                const info = ev ? (p.tipo === 'recogida' ? ev.desmontaje : ev.montaje) : null;
+                return (
+                  <ParadaSortable
+                    key={p.id} parada={p} indice={i} ev={ev} info={info}
+                    onVerDetalle={onVerDetalle} onQuitar={onQuitarParada}
+                  />
+                );
+              })}
+            </div>
+          </SortableContext>
+        </DndContext>
       )}
+    </div>
+  );
+}
+
+// Fila de parada arrastrable (drag handle a la izquierda)
+function ParadaSortable({ parada: p, indice: i, ev, info, onVerDetalle, onQuitar }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: p.id });
+  const cerrada = info?.tipo === 'cerrado';
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 };
+  return (
+    <div ref={setNodeRef} style={style}
+      className={`flex items-start gap-2 p-2 rounded-lg border bg-surface-sunken/40 ${isDragging ? 'border-brand shadow-lg' : 'border-border'}`}>
+      <div className="flex items-center gap-1 pt-0.5">
+        <button {...attributes} {...listeners} className="btn-icon w-6 h-6 cursor-grab active:cursor-grabbing touch-none" title="Arrastrar para reordenar">
+          <GripVertical className="w-4 h-4 text-fg-subtle" />
+        </button>
+        <span className="text-[11px] font-bold text-fg-muted w-4 text-center">{i + 1}</span>
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className={`text-[9px] font-bold uppercase px-1 py-0.5 rounded border ${
+            p.tipo === 'entrega' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+            : 'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-300 border-purple-200 dark:border-purple-500/30'
+          }`}>{TIPO_LABEL[p.tipo]}</span>
+          {info?.hora && <span className="text-[11px] font-bold flex items-center gap-0.5">{cerrada && <Lock className="w-2.5 h-2.5 text-amber-500" />}{hora12(info.hora)}</span>}
+          <span className="text-[12px] font-semibold truncate">{ev?.razonSocial || 'Sin cliente'}</span>
+        </div>
+        {ev?.direccion && (
+          <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.direccion)}`}
+            target="_blank" rel="noopener noreferrer"
+            className="flex items-center gap-1 text-[10px] text-fg-muted hover:text-brand mt-0.5 w-fit">
+            <Navigation className="w-3 h-3 flex-shrink-0" /><span className="truncate underline decoration-dotted">{ev.direccion}</span>
+          </a>
+        )}
+      </div>
+      <div className="flex items-center gap-0.5 flex-shrink-0">
+        <button onClick={() => ev && onVerDetalle(ev, p.tipo)} className="btn-icon w-6 h-6" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
+        <button onClick={() => onQuitar(p)} className="btn-icon w-6 h-6 text-red-600 dark:text-red-400" title="Quitar"><X className="w-3.5 h-3.5" /></button>
+      </div>
     </div>
   );
 }
