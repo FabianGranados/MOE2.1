@@ -122,3 +122,22 @@ export async function fetchMisPedidos() {
 
   return peds.map((p) => rowToPedido(p, porPedido.get(p.id) || []));
 }
+
+// Para el área comercial: ve todos los pedidos (RLS lo permite a staff).
+// Misma consulta — el filtrado lo hace la policy según el rol.
+export const fetchPedidos = fetchMisPedidos;
+
+// ---------------------------------------------------------------------
+// Actualizar estado / asignación del pedido (área comercial)
+// ---------------------------------------------------------------------
+export async function actualizarPedido(id, patch) {
+  if (!supabase) return { ok: false, error: 'SIN_SUPABASE' };
+  const row = { actualizado_en: new Date().toISOString() };
+  if (patch.estado !== undefined) row.estado = patch.estado;
+  if (patch.comercialId !== undefined) row.comercial_id = patch.comercialId;
+  if (patch.cotizacionId !== undefined) row.cotizacion_id = patch.cotizacionId;
+  if (patch.motivoRechazo !== undefined) row.motivo_rechazo = patch.motivoRechazo;
+  const { error } = await supabase.from('catalogo_pedidos').update(row).eq('id', id);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}

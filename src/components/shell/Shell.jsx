@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Boxes, Briefcase, Building2, CalendarDays, ChartBarBig, Crown, DollarSign, Banknote, Database, LayoutDashboard, Loader2, Package,
+  Boxes, Briefcase, Building2, CalendarDays, ChartBarBig, Crown, DollarSign, Banknote, Database, Inbox, LayoutDashboard, Loader2, Package,
   PackageCheck, PieChart, Receipt, Route, ShieldCheck, ShoppingCart, Sun, Truck
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
@@ -25,12 +25,14 @@ import { GerenciaView } from '../gerencia/GerenciaView.jsx';
 import { LeadsView } from '../leads/LeadsView.jsx';
 import { ComisionesView } from '../comisiones/ComisionesView.jsx';
 import { CatalogoView } from '../catalogo/CatalogoView.jsx';
+import { BandejaPedidosView } from '../pedidos/BandejaPedidosView.jsx';
 import { RemisionesView } from '../remisiones/RemisionesView.jsx';
 import { ValidacionPagosView } from '../pagos/ValidacionPagosView.jsx';
 import { ClientesView } from '../clientes/ClientesView.jsx';
 import { EventForm } from '../evento/EventForm.jsx';
 import { audit } from '../../data/audit.js';
 import { useHotkey } from '../../hooks/useHotkey.js';
+import { usePedidos } from '../../hooks/usePedidos.js';
 import { useTheme } from '../../hooks/useTheme.js';
 import { useDirtyGuard } from '../../hooks/useDirtyGuard.jsx';
 import { newEvent, nextNumero, diffDatos } from '../../utils/eventos.js';
@@ -50,6 +52,7 @@ const MENU = [
   { key: 'reportes',   label: 'Reportes',             short: 'Reportes',  icon: ChartBarBig,        roles: ['gerencia_general', 'coord_admin_financiero', 'asistente_contable', 'contador_externo'] },
   { key: 'importar',   label: 'Importar histórico',   short: 'Importar',  icon: Database,           roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
+  { key: 'pedidos',    label: 'Solicitudes de clientes', short: 'Solicitudes', icon: Inbox,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial'], badge: 'pedidos_pendientes' },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
   { key: 'bodega',     label: 'Bodega',               short: 'Bodega',    icon: PackageCheck,    roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control'] },
   { key: 'inventario', label: 'Inventario',           short: 'Inventario',icon: Boxes,           roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control', 'direccion_comercial', 'asesor_comercial'] },
@@ -81,6 +84,10 @@ export function Shell({
   // Forma legacy (array plano) para Cotizador/EventForm; la API completa
   // (colecciones + CRUD) va sólo a la pantalla de Catálogo.
   const catalogo = catalogoApi?.catalogo || [];
+
+  // Bandeja de pedidos del cliente (sólo área comercial)
+  const esComercial = ['gerencia_general', 'direccion_comercial', 'asesor_comercial'].includes(currentUser.rol);
+  const pedidosApi = usePedidos(esComercial);
   const { theme, toggle: toggleTheme } = useTheme();
   const { confirmLeave } = useDirtyGuard();
   const [section, setSection] = useState(
@@ -94,6 +101,8 @@ export function Shell({
   // contra la base de datos (no contra la lista local) para evitar colisiones
   // entre asesores. Hasta que llegue, el formulario no se renderiza.
   const [newEventDraft, setNewEventDraft] = useState(null);
+  // Pedido del cliente que se está convirtiendo (para marcarlo al guardar)
+  const [convertingPedidoId, setConvertingPedidoId] = useState(null);
 
   const navigateTo = (k) => {
     if (!confirmLeave()) return;
@@ -103,6 +112,7 @@ export function Shell({
   };
   const openNew = async () => {
     if (!confirmLeave()) return;
+    setConvertingPedidoId(null);
     setSection('leads');
     setView('new');
     let n = null;
@@ -117,6 +127,50 @@ export function Shell({
     setView('list');
     setActiveId(null);
     setNewEventDraft(null);
+    setConvertingPedidoId(null);
+  };
+
+  // Convierte un pedido del cliente en una cotización nueva pre-cargada.
+  // El comercial valida disponibilidad, agrega transporte/montaje y finaliza.
+  const convertirPedido = async (pedido) => {
+    if (!confirmLeave()) return;
+    setSection('leads');
+    setView('new');
+    let n = null;
+    if (supabaseEnabled) { try { n = await nextNumeroFromDb(); } catch { /* fallback abajo */ } }
+    if (!n) n = nextNumero(events);
+
+    const seed = newEvent(n, currentUser);
+    seed.fechaEvento = pedido.fechaEvento || '';
+    seed.contactoEmail = pedido.clienteEmail || '';
+    seed.contactoNombre = pedido.clienteNombre || '';
+    seed.direccion = pedido.direccion || '';
+    seed.ciudad = pedido.ciudad || '';
+    seed.comentarios = [
+      pedido.tipoEvento ? `Tipo: ${pedido.tipoEvento}` : '',
+      pedido.notas || '',
+      '(Generado desde un pedido del cliente)'
+    ].filter(Boolean).join(' · ');
+    seed.items = (pedido.items || []).map((it) => {
+      const prod = catalogo.find((p) => p.id === it.catalogoProductoId);
+      return {
+        id: `it_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        codigo: prod?.codigo || it.codigo || '',
+        nombre: it.nombre,
+        categoria: it.coleccion || prod?.categoria || '',
+        foto: it.fotoUrl || prod?.foto || '',
+        cantidad: it.cantidad || 1,
+        dias: it.dias || 1,
+        precioBase: it.precioUnitario || prod?.precio || 0,
+        precioManual: null
+      };
+    });
+    setNewEventDraft(seed);
+    setConvertingPedidoId(pedido.id);
+
+    // Lo marcamos "en revisión" y lo asignamos a quien lo toma; pasará a
+    // "convertido" cuando la cotización se guarde (ver saveEvent).
+    await pedidosApi.actualizar(pedido.id, { estado: 'en_revision', comercialId: currentUser.id });
   };
 
   useHotkey('mod+k', () => setCmdOpen(true), []);
@@ -134,16 +188,20 @@ export function Shell({
     return n;
   }, [events]);
 
+  const pedidosPendientesCount = useMemo(
+    () => (pedidosApi.pedidos || []).filter((p) => p.estado === 'enviado' || p.estado === 'en_revision').length,
+    [pedidosApi.pedidos]
+  );
+
   const menu = useMemo(
     () => MENU
       .filter((m) => m.roles.includes(currentUser.rol))
       .map((m) => {
-        if (m.badge === 'pagos_pendientes') {
-          return { ...m, badge: pagosPendientesCount };
-        }
+        if (m.badge === 'pagos_pendientes') return { ...m, badge: pagosPendientesCount };
+        if (m.badge === 'pedidos_pendientes') return { ...m, badge: pedidosPendientesCount };
         return m;
       }),
-    [currentUser.rol, pagosPendientesCount]
+    [currentUser.rol, pagosPendientesCount, pedidosPendientesCount]
   );
 
   const eventosVisibles = useMemo(() => {
@@ -162,9 +220,18 @@ export function Shell({
       const cambios = diffDatos(events[idx], ev, currentUser);
       if (cambios.length > 0) evFinal = { ...ev, historial: [...(ev.historial || []), ...cambios] };
     }
-    const next = idx >= 0 ? events.map((x) => (x.id === ev.id ? evFinal : x)) : [evFinal, ...events];
+    const esNueva = idx < 0;
+    const next = esNueva ? [evFinal, ...events] : events.map((x) => (x.id === ev.id ? evFinal : x));
     const result = await persistEvents(next);
     setActiveId(evFinal.id);
+
+    // Si esta cotización nació de un pedido del cliente, al guardarse por
+    // primera vez marcamos ese pedido como convertido.
+    if (esNueva && convertingPedidoId && result?.ok !== false) {
+      pedidosApi.actualizar(convertingPedidoId, { estado: 'convertido' });
+      setConvertingPedidoId(null);
+    }
+
     // No cambiamos a 'detail' aquí porque el autoguardado se queda en wizard.
     // Devolvemos el resultado para que EventForm muestre éxito o error.
     return result;
@@ -448,6 +515,9 @@ export function Shell({
               )}
               {view === 'list' && section === 'catalogo' && (
                 <CatalogoView catalogoApi={catalogoApi} currentUser={currentUser} />
+              )}
+              {view === 'list' && section === 'pedidos' && (
+                <BandejaPedidosView pedidosApi={pedidosApi} onConvertir={convertirPedido} />
               )}
               {view === 'list' && section === 'remisiones' && remisionesApi && (
                 <RemisionesView
