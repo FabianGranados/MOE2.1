@@ -6,6 +6,7 @@
 // =====================================================================
 
 import { supabase } from './supabase.js';
+import { multiplicadorDias } from '../utils/calculos.js';
 
 function rowToPedido(r, items = []) {
   if (!r) return null;
@@ -38,8 +39,14 @@ function rowToItem(r) {
     incluye: r.incluye || '',
     fotoUrl: r.foto_url || '',
     precioUnitario: Number(r.precio_unitario) || 0,
-    cantidad: Number(r.cantidad) || 1
+    cantidad: Number(r.cantidad) || 1,
+    dias: Number(r.dias) || 1
   };
+}
+
+// Estimado de una línea: unidades × precio base × multiplicador por días
+export function estimarLinea({ producto, cantidad, dias }) {
+  return (Number(producto.precio) || 0) * (Number(cantidad) || 0) * multiplicadorDias(dias);
 }
 
 // ---------------------------------------------------------------------
@@ -51,10 +58,7 @@ export async function crearPedido(datos, carrito) {
   if (!supabase) return { ok: false, error: 'SIN_SUPABASE' };
   if (!carrito?.length) return { ok: false, error: 'El carrito está vacío' };
 
-  const totalEstimado = carrito.reduce(
-    (s, { producto, cantidad }) => s + (Number(producto.precio) || 0) * (Number(cantidad) || 0),
-    0
-  );
+  const totalEstimado = carrito.reduce((s, linea) => s + estimarLinea(linea), 0);
 
   const { data: pedido, error: e1 } = await supabase
     .from('catalogo_pedidos')
@@ -73,7 +77,7 @@ export async function crearPedido(datos, carrito) {
 
   if (e1) return { ok: false, error: e1.message };
 
-  const itemsRows = carrito.map(({ producto, cantidad }) => ({
+  const itemsRows = carrito.map(({ producto, cantidad, dias }) => ({
     pedido_id: pedido.id,
     catalogo_producto_id: producto.id || null,
     nombre: producto.nombre,
@@ -82,7 +86,8 @@ export async function crearPedido(datos, carrito) {
     incluye: producto.incluye || null,
     foto_url: producto.fotoUrl || producto.foto || null,
     precio_unitario: Number(producto.precio) || 0,
-    cantidad: Number(cantidad) || 1
+    cantidad: Number(cantidad) || 1,
+    dias: Number(dias) || 1
   }));
 
   const { error: e2 } = await supabase.from('catalogo_pedido_items').insert(itemsRows);

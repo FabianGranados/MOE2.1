@@ -5,7 +5,24 @@ import { EmptyState } from '../shared/EmptyState.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { money, hoy, fmtFechaCorta } from '../../utils/format.js';
-import { crearPedido, fetchMisPedidos } from '../../data/pedidos.js';
+import { crearPedido, fetchMisPedidos, estimarLinea } from '../../data/pedidos.js';
+
+function Stepper({ label, value, onDec, onInc }) {
+  return (
+    <div>
+      <div className="text-[9px] text-fg-muted uppercase font-bold mb-1">{label}</div>
+      <div className="flex items-center gap-1.5">
+        <button onClick={onDec} className="p-1.5 rounded-lg border border-border hover:bg-surface-sunken text-fg-muted">
+          <Minus className="w-3 h-3" />
+        </button>
+        <span className="w-7 text-center text-sm font-mono font-semibold">{value}</span>
+        <button onClick={onInc} className="p-1.5 rounded-lg border border-border hover:bg-surface-sunken text-fg-muted">
+          <Plus className="w-3 h-3" />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const ESTADO_META = {
   enviado:     { label: 'Enviado · en espera de tu comercial', cls: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' },
@@ -14,14 +31,14 @@ const ESTADO_META = {
   rechazado:   { label: 'No disponible',                         cls: 'bg-red-100 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30' }
 };
 
-export function CotizadorClienteView({ currentUser, carrito, updateQty, removeFromCart, clearCart, onSeguirComprando }) {
+export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDias, removeFromCart, clearCart, onSeguirComprando }) {
   const [form, setForm] = useState({ fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '' });
   const [enviando, setEnviando] = useState(false);
   const [pedidos, setPedidos] = useState([]);
   const [cargandoPedidos, setCargandoPedidos] = useState(true);
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const subtotal = carrito.reduce((s, c) => s + (Number(c.producto.precio) || 0) * c.cantidad, 0);
+  const subtotal = carrito.reduce((s, linea) => s + estimarLinea(linea), 0);
 
   const cargarPedidos = async () => {
     setCargandoPedidos(true);
@@ -74,33 +91,39 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, removeFr
         <div className="grid lg:grid-cols-3 gap-5 items-start">
           {/* Items */}
           <div className="lg:col-span-2 space-y-2">
-            {carrito.map(({ producto: p, cantidad }) => (
-              <div key={p.id} className="card p-3 flex gap-3 items-center">
-                <div className="w-16 h-16 rounded-lg overflow-hidden bg-surface-sunken flex-shrink-0">
-                  <FotoProducto foto={p.foto} nombre={p.nombre} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs font-semibold text-fg flex items-center gap-1.5">
-                    <span className="truncate">{p.nombre}</span>
-                    {p.esPaquete && <Package className="w-3 h-3 text-brand flex-shrink-0" />}
+            {carrito.map((linea) => {
+              const { producto: p, cantidad, dias } = linea;
+              return (
+                <div key={p.id} className="card p-3">
+                  <div className="flex gap-3 items-start">
+                    <div className="w-16 h-16 rounded-lg overflow-hidden bg-surface-sunken flex-shrink-0">
+                      <FotoProducto foto={p.foto} nombre={p.nombre} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-semibold text-fg flex items-center gap-1.5">
+                        <span className="truncate">{p.nombre}</span>
+                        {p.esPaquete && <Package className="w-3 h-3 text-brand flex-shrink-0" />}
+                      </div>
+                      <div className="text-[10px] text-fg-muted">{p.coleccionNombre}</div>
+                      <div className="text-[11px] font-mono text-fg-muted mt-0.5">{money(p.precio)} base/día</div>
+                    </div>
+                    <button onClick={() => removeFromCart(p.id)} className="p-1.5 text-fg-subtle hover:text-red-600 flex-shrink-0">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <div className="text-[10px] text-fg-muted">{p.coleccionNombre}</div>
-                  <div className="text-[11px] font-mono text-fg-muted mt-0.5">{money(p.precio)} c/u</div>
+                  <div className="flex items-end justify-between gap-3 mt-3 pt-3 border-t border-border flex-wrap">
+                    <div className="flex gap-4">
+                      <Stepper label="Unidades" value={cantidad} onDec={() => updateQty(p.id, cantidad - 1)} onInc={() => updateQty(p.id, cantidad + 1)} />
+                      <Stepper label="Días" value={dias} onDec={() => updateDias(p.id, dias - 1)} onInc={() => updateDias(p.id, dias + 1)} />
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[9px] text-fg-muted uppercase font-bold">Subtotal</div>
+                      <div className="text-sm font-bold font-mono text-fg">{money(estimarLinea(linea))}</div>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <button onClick={() => updateQty(p.id, cantidad - 1)} className="p-1.5 rounded-lg border border-border hover:bg-surface-sunken text-fg-muted">
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <span className="w-7 text-center text-sm font-mono font-semibold">{cantidad}</span>
-                  <button onClick={() => updateQty(p.id, cantidad + 1)} className="p-1.5 rounded-lg border border-border hover:bg-surface-sunken text-fg-muted">
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
-                <button onClick={() => removeFromCart(p.id)} className="p-1.5 text-fg-subtle hover:text-red-600 flex-shrink-0">
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Resumen + envío */}
@@ -166,7 +189,7 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, removeFr
                   </div>
                   <div className="text-[11px] text-fg-muted mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
                     {ped.items.map((it) => (
-                      <span key={it.id}>{it.cantidad}× {it.nombre}</span>
+                      <span key={it.id}>{it.cantidad}× {it.nombre}{it.dias > 1 ? ` · ${it.dias} días` : ''}</span>
                     ))}
                   </div>
                   {ped.estado === 'rechazado' && ped.motivoRechazo && (

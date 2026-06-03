@@ -29,12 +29,16 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
     setCarrito((prev) =>
       prev.some((c) => c.producto.id === producto.id)
         ? prev
-        : [...prev, { producto, cantidad: 1 }]
+        : [...prev, { producto, cantidad: 1, dias: 1 }]
     );
   };
   const updateQty = (productoId, cantidad) => {
     if (cantidad < 1) return setCarrito((prev) => prev.filter((c) => c.producto.id !== productoId));
     setCarrito((prev) => prev.map((c) => (c.producto.id === productoId ? { ...c, cantidad } : c)));
+  };
+  const updateDias = (productoId, dias) => {
+    const d = Math.min(30, Math.max(1, Number(dias) || 1));
+    setCarrito((prev) => prev.map((c) => (c.producto.id === productoId ? { ...c, dias: d } : c)));
   };
   const removeFromCart = (productoId) => setCarrito((prev) => prev.filter((c) => c.producto.id !== productoId));
   const clearCart = () => setCarrito([]);
@@ -161,6 +165,7 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
                   currentUser={currentUser}
                   carrito={carrito}
                   updateQty={updateQty}
+                  updateDias={updateDias}
                   removeFromCart={removeFromCart}
                   clearCart={clearCart}
                   onSeguirComprando={() => navigateTo('catalogo')}
