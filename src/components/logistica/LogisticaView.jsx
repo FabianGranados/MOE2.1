@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   ArrowDown, ArrowUp, Calendar, Car, ChevronLeft, ChevronRight, Clock,
-  Loader2, MapPin, Navigation, Package, PackagePlus, Pencil, Plus, Route, Trash2, Truck, Users, Wrench
+  Loader2, MapPin, Navigation, Package, PackagePlus, Pencil, Plus, Route, Sparkles, Trash2, Truck, Users, Wrench
 } from 'lucide-react';
 import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
 import {
@@ -18,8 +18,10 @@ function mapsUrl(direccion) {
 import { ModalCrearRuta } from './ModalCrearRuta.jsx';
 import { ModalVehiculos } from './ModalVehiculos.jsx';
 import { ModalCuadrilla } from './ModalCuadrilla.jsx';
+import { ProgramacionView } from './ProgramacionView.jsx';
 
 const TABS = [
+  { key: 'programacion', label: 'Programación', Icon: Sparkles },
   { key: 'calendario', label: 'Calendario', Icon: Calendar },
   { key: 'rutas',      label: 'Rutas',      Icon: Route },
   { key: 'cuadrillas', label: 'Cuadrillas', Icon: Users },
@@ -53,7 +55,7 @@ const toIso = (d) => d.toISOString().slice(0, 10);
 const esHoy = (d) => { const h = new Date(); h.setHours(0, 0, 0, 0); return d.getTime() === h.getTime(); };
 
 export function LogisticaView({ events, remisionesApi, currentUser }) {
-  const [tab, setTab] = useState('calendario');
+  const [tab, setTab] = useState('programacion');
   const [vehiculos, setVehiculos] = useState([]);
   const [rutas, setRutas] = useState([]);
   const [paradas, setParadas] = useState([]);
@@ -232,6 +234,17 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
         <div className="card p-12 text-center">
           <Loader2 className="w-6 h-6 mx-auto animate-spin text-fg-muted mb-2" />
         </div>
+      ) : tab === 'programacion' ? (
+        <ProgramacionView
+          events={events}
+          remisiones={remisionesApi?.remisiones || []}
+          vehiculos={vehiculos}
+          cuadrillas={cuadrillas}
+          rutas={rutas}
+          paradas={paradas}
+          currentUser={currentUser}
+          onReload={reload}
+        />
       ) : tab === 'calendario' ? (
         <CalendarioSemana
           dias={dias}

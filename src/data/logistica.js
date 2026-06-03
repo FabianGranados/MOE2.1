@@ -33,6 +33,7 @@ function rowToRuta(r) {
     numero: r.numero,
     fecha: r.fecha,
     vehiculoId: r.vehiculo_id,
+    cuadrillaId: r.cuadrilla_id || null,
     conductorId: r.conductor_id,
     conductorNombre: r.conductor_nombre || '',
     estado: r.estado || 'planificada',
@@ -164,6 +165,7 @@ export async function crearRuta(datos, currentUser) {
   const row = {
     fecha: datos.fecha,
     vehiculo_id: datos.vehiculoId || null,
+    cuadrilla_id: datos.cuadrillaId || null,
     conductor_id: datos.conductorId || null,
     conductor_nombre: datos.conductorNombre?.trim() || null,
     hora_salida_estimada: datos.horaSalidaEstimada || null,
@@ -205,6 +207,41 @@ export async function actualizarOrdenParadas(cambios) {
       .eq('id', c.id);
     if (error) return { ok: false, error: error.message };
   }
+  return { ok: true };
+}
+
+// Actualizar datos de la ruta (vehículo, cuadrilla, hora de citación, notas)
+export async function actualizarRuta(rutaId, patch) {
+  if (!supabase || !rutaId) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  const row = {};
+  if (patch.vehiculoId !== undefined) row.vehiculo_id = patch.vehiculoId || null;
+  if (patch.cuadrillaId !== undefined) row.cuadrilla_id = patch.cuadrillaId || null;
+  if (patch.conductorNombre !== undefined) row.conductor_nombre = patch.conductorNombre?.trim() || null;
+  if (patch.horaSalidaEstimada !== undefined) row.hora_salida_estimada = patch.horaSalidaEstimada || null;
+  if (patch.notas !== undefined) row.notas = patch.notas?.trim() || null;
+  if (Object.keys(row).length === 0) return { ok: true };
+  const { error } = await supabase.from('rutas').update(row).eq('id', rutaId);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+// Agregar una parada (montaje=entrega / desmontaje=recogida) a una ruta
+export async function agregarParada(rutaId, remisionId, tipo, orden) {
+  if (!supabase || !rutaId || !remisionId) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  const { data, error } = await supabase
+    .from('rutas_paradas')
+    .insert({ ruta_id: rutaId, remision_id: remisionId, tipo: tipo || 'entrega', orden: orden || 1 })
+    .select()
+    .single();
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: rowToParada(data) };
+}
+
+// Quitar una parada de la ruta (vuelve al pozo)
+export async function quitarParada(paradaId) {
+  if (!supabase || !paradaId) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  const { error } = await supabase.from('rutas_paradas').delete().eq('id', paradaId);
+  if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
 
