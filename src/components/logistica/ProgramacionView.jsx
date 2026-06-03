@@ -337,17 +337,22 @@ function StopCard({ stop, carros, vehiculoMap, onAsignar, onVerDetalle }) {
         {carros.length === 0 ? (
           <div className="text-[10px] text-fg-subtle italic">Programa un carro para asignar</div>
         ) : (
-          <select
-            value=""
-            onChange={(e) => e.target.value && onAsignar(stop, e.target.value)}
-            className="input py-1 text-[11px] w-full"
-          >
-            <option value="">Asignar a carro…</option>
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="text-[10px] text-fg-muted mr-0.5">Asignar a:</span>
             {carros.map((r) => {
               const v = vehiculoMap[r.vehiculoId];
-              return <option key={r.id} value={r.id}>{v?.placa || 'Carro'}</option>;
+              return (
+                <button
+                  key={r.id}
+                  onClick={() => onAsignar(stop, r.id)}
+                  className="text-[11px] font-mono font-bold px-2 py-1 rounded-md border border-border bg-surface-sunken hover:border-brand hover:text-brand active:scale-[0.97] transition flex items-center gap-1"
+                  title={`Asignar a ${v?.placa || 'carro'}`}
+                >
+                  <Truck className="w-3 h-3" /> {v?.placa || 'Carro'}
+                </button>
+              );
             })}
-          </select>
+          </div>
         )}
       </div>
     </div>
