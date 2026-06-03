@@ -34,6 +34,7 @@ function rowToRuta(r) {
     fecha: r.fecha,
     vehiculoId: r.vehiculo_id,
     cuadrillaId: r.cuadrilla_id || null,
+    personalIds: r.personal_ids || [],
     conductorId: r.conductor_id,
     conductorNombre: r.conductor_nombre || '',
     estado: r.estado || 'planificada',
@@ -216,6 +217,7 @@ export async function actualizarRuta(rutaId, patch) {
   const row = {};
   if (patch.vehiculoId !== undefined) row.vehiculo_id = patch.vehiculoId || null;
   if (patch.cuadrillaId !== undefined) row.cuadrilla_id = patch.cuadrillaId || null;
+  if (patch.personalIds !== undefined) row.personal_ids = Array.isArray(patch.personalIds) ? patch.personalIds : [];
   if (patch.conductorNombre !== undefined) row.conductor_nombre = patch.conductorNombre?.trim() || null;
   if (patch.horaSalidaEstimada !== undefined) row.hora_salida_estimada = patch.horaSalidaEstimada || null;
   if (patch.notas !== undefined) row.notas = patch.notas?.trim() || null;
