@@ -174,7 +174,9 @@ export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, extraPe
     if (ev.direccion) {
       doc.setTextColor(...OSCURO);
       doc.setFont('helvetica', 'bold');
-      doc.text(doc.splitTextToSize(`📍 ${ev.direccion}`, pageW - margin * 2 - 7), margin + 7, y);
+      // Sin emoji: Helvetica (fuente estándar de jsPDF) no tiene glifos de emoji
+      // y los renderiza como bytes basura (ej. "Ø=ÜÍ"). Usamos un rótulo de texto.
+      doc.text(doc.splitTextToSize(`Dirección: ${ev.direccion}`, pageW - margin * 2 - 7), margin + 7, y);
       doc.setFont('helvetica', 'normal');
       y += 5;
     }
