@@ -517,7 +517,7 @@ export function Shell({
                 <CatalogoView catalogoApi={catalogoApi} currentUser={currentUser} />
               )}
               {view === 'list' && section === 'pedidos' && (
-                <BandejaPedidosView pedidosApi={pedidosApi} onConvertir={convertirPedido} />
+                <BandejaPedidosView pedidosApi={pedidosApi} onConvertir={convertirPedido} currentUser={currentUser} />
               )}
               {view === 'list' && section === 'remisiones' && remisionesApi && (
                 <RemisionesView

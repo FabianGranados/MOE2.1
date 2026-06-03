@@ -32,6 +32,7 @@ function rowToCliente(r) {
     fechaCreacionCredito: r.fecha_creacion_credito || null,
     fechaVencimientoCredito: r.fecha_vencimiento_credito || null,
     comentarios: r.comentarios || '',
+    asesorId: r.asesor_id || null,
     creadoPor: r.creado_por,
     creadoEn: r.creado_en,
     actualizadoPor: r.actualizado_por,
@@ -205,6 +206,44 @@ export async function actualizarCliente(id, cambios, currentUser, motivoCambio =
   }
 
   return { ok: true, data: rowToCliente(data) };
+}
+
+// ---------------------------------------------------------------------
+// asignarCabecera · define/cambia el comercial a cargo del cliente.
+// Sólo gerencia/dirección (lo refuerza un trigger en BD). Queda en el
+// historial del cliente para trazabilidad.
+//   payload: { asesorId, asesorNombre, anteriorNombre }
+// ---------------------------------------------------------------------
+export async function asignarCabecera(clienteId, payload, currentUser) {
+  if (!supabase) return { ok: false, error: 'Supabase off' };
+  if (!clienteId) return { ok: false, error: 'Falta el cliente' };
+
+  const { error } = await supabase
+    .from('clientes')
+    .update({
+      asesor_id: payload.asesorId || null,
+      actualizado_por: currentUser?.id || null,
+      actualizado_en: new Date().toISOString()
+    })
+    .eq('id', clienteId);
+
+  if (error) {
+    console.error('[clientes.asignarCabecera]', error);
+    return { ok: false, error: error.message };
+  }
+
+  // Historial visible en la ficha del cliente
+  await supabase.from('clientes_credito_historial').insert({
+    cliente_id: clienteId,
+    campo: 'cabecera',
+    valor_anterior: payload.anteriorNombre || '(sin asignar)',
+    valor_nuevo: payload.asesorNombre || '(sin asignar)',
+    motivo: 'Asignación de comercial a cargo',
+    cambiado_por: currentUser?.id || null,
+    cambiado_por_nombre: currentUser?.nombre || null
+  });
+
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------

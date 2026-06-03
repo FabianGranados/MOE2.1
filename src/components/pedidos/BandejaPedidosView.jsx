@@ -26,7 +26,7 @@ const ESTADO_META = {
 const lineaEstimada = (it) =>
   (Number(it.precioUnitario) || 0) * (Number(it.cantidad) || 0) * multiplicadorDias(it.dias);
 
-export function BandejaPedidosView({ pedidosApi, onConvertir }) {
+export function BandejaPedidosView({ pedidosApi, onConvertir, currentUser }) {
   const { pedidos, hydrated, actualizar } = pedidosApi;
   const [tab, setTab] = useState('pendientes');
   const [rechazando, setRechazando] = useState(null);
@@ -74,6 +74,7 @@ export function BandejaPedidosView({ pedidosApi, onConvertir }) {
               key={ped.id}
               pedido={ped}
               idx={idx}
+              currentUser={currentUser}
               onConvertir={() => onConvertir(ped)}
               onRechazar={() => setRechazando(ped)}
             />
@@ -95,10 +96,13 @@ export function BandejaPedidosView({ pedidosApi, onConvertir }) {
   );
 }
 
-function PedidoCard({ pedido: ped, idx, onConvertir, onRechazar }) {
+function PedidoCard({ pedido: ped, idx, currentUser, onConvertir, onRechazar }) {
   const meta = ESTADO_META[ped.estado] || ESTADO_META.enviado;
   const total = ped.items.reduce((s, it) => s + lineaEstimada(it), 0);
   const cerrado = ped.estado === 'convertido' || ped.estado === 'rechazado';
+  // Ruteo: ¿es mío, de otro, o del pozo común (sin asignar)?
+  const esMio = ped.comercialId && ped.comercialId === currentUser?.id;
+  const enPozo = !ped.comercialId;
 
   return (
     <motion.div
@@ -121,7 +125,11 @@ function PedidoCard({ pedido: ped, idx, onConvertir, onRechazar }) {
             )}
           </div>
         </div>
-        <span className={`chip ${meta.cls}`}>{meta.label}</span>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {esMio && <span className="chip bg-brand/10 text-brand border-brand/30">Tuyo</span>}
+          {enPozo && <span className="chip bg-stone-200 text-stone-700 border-stone-300 dark:bg-stone-700 dark:text-stone-300">Pozo común</span>}
+          <span className={`chip ${meta.cls}`}>{meta.label}</span>
+        </div>
       </div>
 
       <div className="mt-3 rounded-xl border border-border overflow-hidden">

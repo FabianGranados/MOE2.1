@@ -70,6 +70,9 @@ export async function crearPedido(datos, carrito) {
       ciudad: datos.ciudad?.trim() || null,
       direccion: datos.direccion?.trim() || null,
       notas: datos.notas?.trim() || null,
+      // Comercial elegido por el cliente (sólo aplica si no tiene cabecera;
+      // si la tiene, un trigger lo fuerza a su comercial a cargo).
+      comercial_id: datos.comercialId || null,
       total_estimado: totalEstimado
     })
     .select()
@@ -123,9 +126,32 @@ export async function fetchMisPedidos() {
   return peds.map((p) => rowToPedido(p, porPedido.get(p.id) || []));
 }
 
-// Para el área comercial: ve todos los pedidos (RLS lo permite a staff).
-// Misma consulta — el filtrado lo hace la policy según el rol.
+// Para el área comercial: la RLS ya segmenta (asesor ve los suyos + el
+// pozo común; Dirección/Gerencia ven todo). Misma consulta.
 export const fetchPedidos = fetchMisPedidos;
+
+// ---------------------------------------------------------------------
+// Cabecera del cliente logueado · { id, nombre } o null
+// (para mostrar "Te atiende: X" en el portal)
+// ---------------------------------------------------------------------
+export async function fetchMiCabecera() {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('mi_cabecera');
+  if (error) { console.warn('[pedidos.fetchMiCabecera]', error.message); return null; }
+  const row = Array.isArray(data) ? data[0] : data;
+  return row ? { id: row.id, nombre: row.nombre } : null;
+}
+
+// ---------------------------------------------------------------------
+// Comerciales disponibles para el selector (cliente sin cabecera) y para
+// asignar cabecera desde la ficha del cliente · [{ id, nombre }]
+// ---------------------------------------------------------------------
+export async function fetchComercialesDisponibles() {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc('comerciales_disponibles');
+  if (error) { console.warn('[pedidos.fetchComercialesDisponibles]', error.message); return []; }
+  return (data || []).map((r) => ({ id: r.id, nombre: r.nombre }));
+}
 
 // ---------------------------------------------------------------------
 // Actualizar estado / asignación del pedido (área comercial)

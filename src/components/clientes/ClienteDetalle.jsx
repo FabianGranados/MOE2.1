@@ -1,20 +1,28 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft, Building2, Calendar, CheckCircle2, ExternalLink, FileText,
-  History, Mail, Phone, Plus, ShieldCheck, Trash2, Upload, User, UserPlus, XCircle
+  History, Mail, Phone, Plus, ShieldCheck, Trash2, Upload, User, UserCheck, UserPlus, XCircle
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Fld } from '../shared/Fld.jsx';
 import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { Modal } from '../shared/Modal.jsx';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
 import { TIPOS_DOCUMENTO } from '../../data/clientes.js';
+import { fetchComercialesDisponibles } from '../../data/pedidos.js';
 import { ModalInvitarPortal } from './ModalInvitarPortal.jsx';
 
 const ROLES_PUEDE_INVITAR_PORTAL = new Set([
   'gerencia_general',
   'direccion_comercial',
   'asesor_comercial'
+]);
+
+// Sólo Dirección Comercial y Gerencia asignan el comercial a cargo (cabecera).
+const ROLES_PUEDE_CABECERA = new Set([
+  'gerencia_general',
+  'direccion_comercial'
 ]);
 
 const ESTADOS_CREDITO = [
@@ -41,6 +49,10 @@ export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchH
   const [showCambiarCredito, setShowCambiarCredito] = useState(false);
   const [tipoSubir, setTipoSubir] = useState(null);
   const [showInvitarPortal, setShowInvitarPortal] = useState(false);
+  // Cabecera (comercial a cargo)
+  const [cabeceraId, setCabeceraId] = useState(cliente?.asesorId || null);
+  const [comerciales, setComerciales] = useState([]);
+  const [showCambiarCabecera, setShowCambiarCabecera] = useState(false);
 
   const refreshDocs = async () => {
     if (clientesApi?.fetchDocumentos && cliente?.id) {
@@ -49,17 +61,25 @@ export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchH
     }
   };
 
-  useEffect(() => {
+  const refreshHistorial = () => {
     if (fetchHistorialCredito && cliente?.id) {
       fetchHistorialCredito(cliente.id).then(setHistorial).catch(() => {});
     }
+  };
+
+  useEffect(() => {
+    refreshHistorial();
     refreshDocs();
+    fetchComercialesDisponibles().then(setComerciales).catch(() => {});
+    setCabeceraId(cliente?.asesorId || null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cliente?.id, fetchHistorialCredito]);
 
   const puedeCambiarCredito = ROLES_PUEDE_CAMBIAR_CREDITO.has(currentUser?.rol);
   const puedeSubirDocs = ['gerencia_general', 'direccion_comercial', 'asistente_contable', 'contador_externo', 'coord_admin_control', 'coord_admin_financiero'].includes(currentUser?.rol);
   const puedeInvitarPortal = ROLES_PUEDE_INVITAR_PORTAL.has(currentUser?.rol);
+  const puedeCabecera = ROLES_PUEDE_CABECERA.has(currentUser?.rol);
+  const nombreCabecera = comerciales.find((c) => c.id === cabeceraId)?.nombre || (cabeceraId ? '—' : null);
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -108,6 +128,30 @@ export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchH
           {puedeCambiarCredito && (
             <button onClick={() => setShowCambiarCredito(true)} className="btn-dark">
               <ShieldCheck className="w-3.5 h-3.5" /> Cambiar crédito
+            </button>
+          )}
+        </div>
+      </Card>
+
+      {/* Comercial a cargo (cabecera) */}
+      <Card className="mb-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <div className="text-[10px] uppercase tracking-wider font-bold text-fg-muted mb-1">Comercial a cargo</div>
+            {nombreCabecera ? (
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <UserCheck className="w-4 h-4 text-emerald-600" /> {nombreCabecera}
+              </div>
+            ) : (
+              <div className="text-sm text-fg-muted italic">Sin asignar · sus pedidos caen al pozo común</div>
+            )}
+            <div className="text-[11px] text-fg-muted mt-1">
+              Define a quién se rutean automáticamente los pedidos de este cliente.
+            </div>
+          </div>
+          {puedeCabecera && (
+            <button onClick={() => setShowCambiarCabecera(true)} className="btn-dark">
+              <UserCheck className="w-3.5 h-3.5" /> {cabeceraId ? 'Cambiar' : 'Asignar'}
             </button>
           )}
         </div>
@@ -245,7 +289,68 @@ export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchH
           cliente={cliente}
         />
       )}
+
+      {showCambiarCabecera && (
+        <ModalCambiarCabecera
+          cabeceraId={cabeceraId}
+          comerciales={comerciales}
+          onCancel={() => setShowCambiarCabecera(false)}
+          onSave={async (nuevoId) => {
+            const res = await clientesApi.asignarCabecera(
+              cliente.id,
+              {
+                asesorId: nuevoId || null,
+                asesorNombre: comerciales.find((c) => c.id === nuevoId)?.nombre || '(sin asignar)',
+                anteriorNombre: nombreCabecera || '(sin asignar)'
+              },
+              currentUser
+            );
+            if (res.ok) {
+              setCabeceraId(nuevoId || null);
+              setShowCambiarCabecera(false);
+              refreshHistorial();
+              toast.success('Comercial a cargo actualizado');
+            } else {
+              toast.error('No se pudo asignar', { description: res.error });
+            }
+            return res;
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+// =====================================================================
+// Modal para asignar/cambiar el comercial a cargo (cabecera)
+// =====================================================================
+function ModalCambiarCabecera({ cabeceraId, comerciales, onCancel, onSave }) {
+  const [sel, setSel] = useState(cabeceraId || '');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    await onSave(sel || null);
+    setBusy(false);
+  };
+
+  return (
+    <Modal open onClose={onCancel} size="sm" title="Comercial a cargo" subtitle="Sus pedidos se rutearán a esta persona. Queda en el historial.">
+      <div className="space-y-4">
+        <Fld label="Asignar a">
+          <select value={sel} onChange={(e) => setSel(e.target.value)} className="input">
+            <option value="">Sin asignar (pozo común)</option>
+            {comerciales.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+          </select>
+        </Fld>
+        <div className="flex justify-end gap-2 pt-2 border-t border-border">
+          <button onClick={onCancel} className="btn-ghost" disabled={busy}>Cancelar</button>
+          <button onClick={submit} className="btn-primary" disabled={busy}>
+            {busy ? 'Guardando...' : 'Guardar'}
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

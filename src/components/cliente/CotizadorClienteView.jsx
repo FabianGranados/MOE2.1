@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Trash2 } from 'lucide-react';
+import { CheckCircle2, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Trash2, UserCheck } from 'lucide-react';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { money, hoy, fmtFechaCorta } from '../../utils/format.js';
-import { crearPedido, fetchMisPedidos, estimarLinea } from '../../data/pedidos.js';
+import { crearPedido, fetchMisPedidos, fetchMiCabecera, fetchComercialesDisponibles, estimarLinea } from '../../data/pedidos.js';
 
 function Stepper({ label, value, onDec, onInc }) {
   return (
@@ -36,6 +36,11 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
   const [enviando, setEnviando] = useState(false);
   const [pedidos, setPedidos] = useState([]);
   const [cargandoPedidos, setCargandoPedidos] = useState(true);
+  // Ruteo: si el cliente tiene un comercial a cargo (cabecera) va automático;
+  // si no, elige a quién enviar de la lista (o lo deja al "pozo común").
+  const [cabecera, setCabecera] = useState(null);
+  const [comerciales, setComerciales] = useState([]);
+  const [comercialElegido, setComercialElegido] = useState('');
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const subtotal = carrito.reduce((s, linea) => s + estimarLinea(linea), 0);
@@ -48,6 +53,21 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
 
   useEffect(() => { cargarPedidos(); }, []);
 
+  // Cargar cabecera; si no hay, traer la lista de comerciales para elegir.
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const cab = await fetchMiCabecera();
+      if (!vivo) return;
+      setCabecera(cab);
+      if (!cab) {
+        const lista = await fetchComercialesDisponibles();
+        if (vivo) setComerciales(lista);
+      }
+    })();
+    return () => { vivo = false; };
+  }, []);
+
   const enviar = async () => {
     if (!carrito.length) return;
     if (!form.fechaEvento) { toast.error('Indica la fecha tentativa del evento'); return; }
@@ -56,6 +76,8 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
       {
         clienteEmail: currentUser.email,
         clienteNombre: currentUser.nombre || currentUser.email,
+        // Si tiene cabecera, el servidor la fuerza; si no, va su elección.
+        comercialId: cabecera ? undefined : (comercialElegido || null),
         ...form
       },
       carrito
@@ -136,6 +158,23 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
               <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-brand" />
               <span>Valor referencial de productos. <strong>Transporte, montaje y disponibilidad</strong> los confirma tu comercial.</span>
             </div>
+
+            {/* Ruteo del pedido */}
+            {cabecera ? (
+              <div className="text-[11px] bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-lg p-2.5 flex gap-2 items-center">
+                <UserCheck className="w-4 h-4 flex-shrink-0 text-emerald-600" />
+                <span className="text-emerald-800 dark:text-emerald-300">Te atiende <strong>{cabecera.nombre}</strong>. Tu pedido le llegará directo.</span>
+              </div>
+            ) : (
+              <Fld label="¿Quién te atiende?" hint="Si no lo sabes, déjalo así y un asesor lo tomará.">
+                <select value={comercialElegido} onChange={(e) => setComercialElegido(e.target.value)} className="input">
+                  <option value="">Aún no tengo asesor asignado</option>
+                  {comerciales.map((c) => (
+                    <option key={c.id} value={c.id}>{c.nombre}</option>
+                  ))}
+                </select>
+              </Fld>
+            )}
 
             <div className="pt-1 space-y-2.5 border-t border-border">
               <Fld label="Fecha tentativa del evento" required>

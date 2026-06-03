@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase, supabaseEnabled } from '../data/supabase.js';
 import {
-  fetchAll, fetchByNumeroDoc, crearCliente, actualizarCliente,
+  fetchAll, fetchByNumeroDoc, crearCliente, actualizarCliente, asignarCabecera,
   fetchHistorialCredito,
   fetchDocumentos, subirDocumento, urlFirmadaDocumento, borrarDocumento
 } from '../data/clientes.js';
@@ -46,9 +46,15 @@ export function useClientes() {
     return res;
   }, [refresh]);
 
+  const asignarComercial = useCallback(async (id, payload, currentUser) => {
+    const res = await asignarCabecera(id, payload, currentUser);
+    if (res.ok) await refresh();
+    return res;
+  }, [refresh]);
+
   return {
     clientes, hydrated, refresh,
-    crear, actualizar,
+    crear, actualizar, asignarCabecera: asignarComercial,
     buscarPorNit: fetchByNumeroDoc,
     fetchHistorialCredito,
     // Documentos
