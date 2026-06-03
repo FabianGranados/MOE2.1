@@ -264,6 +264,7 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
           remisiones={remisionesApi?.remisiones || []}
           vehiculos={vehiculos}
           cuadrillas={cuadrillas}
+          personal={personal}
           rutas={rutas}
           paradas={paradas}
           currentUser={currentUser}

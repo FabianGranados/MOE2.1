@@ -32,7 +32,7 @@ function itemsMobiliario(ev) {
   return (ev.items || []).filter((it) => it.nombre && !SERVICIOS.has((it.categoria || '').toLowerCase()));
 }
 
-export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, veh, eventosMap, remisionesMap, fecha }) {
+export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, extraPersonal = [], veh, eventosMap, remisionesMap, fecha }) {
   const { jsPDF } = await cargarJsPDF();
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
@@ -78,7 +78,8 @@ export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, veh, ev
 
   // ---- Caja vehículo + cuadrilla ----
   const nombres = (cuadrilla?.miembros || []).map((m) => m.nombre).filter(Boolean).join(', ');
-  const cuadTxt = cuadrilla ? `${cuadrilla.nombre}: ${nombres}` : 'Sin cuadrilla asignada';
+  let cuadTxt = cuadrilla ? `${cuadrilla.nombre}: ${nombres}` : 'Sin cuadrilla asignada';
+  if (extraPersonal && extraPersonal.length) cuadTxt += `\nPersonal: ${extraPersonal.join(', ')}`;
   const cuadLines = doc.splitTextToSize(cuadTxt, pageW - margin * 2 - 75);
   const cajaH = Math.max(22, 12 + cuadLines.length * 4);
 

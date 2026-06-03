@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Car, ChevronLeft, ChevronRight, Clock, Eye, FileText, GripVertical, Lock,
-  MapPin, MessageCircle, Navigation, Plus, Sparkles, Truck, Users, X
+  MapPin, MessageCircle, Navigation, Sparkles, Truck, UserPlus, Users, X
 } from 'lucide-react';
 import {
   DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors
@@ -20,6 +20,7 @@ import {
 import { generarProgramacionPDF } from './pdfProgramacion.js';
 
 const FRANJAS = { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' };
+const ESTADOS_PARADA_ACTIVOS = ['pendiente', 'en_camino', 'completada'];
 
 // "07:00" → "AM"/"PM"
 function ampm(t) {
@@ -64,10 +65,9 @@ function cmpStop(a, b) {
 }
 
 export function ProgramacionView({
-  events, remisiones, vehiculos, cuadrillas, rutas, paradas, currentUser, onReload
+  events, remisiones, vehiculos, cuadrillas, personal, rutas, paradas, currentUser, onReload
 }) {
   const [fecha, setFecha] = useState(manianaIso());
-  const [vehParaProgramar, setVehParaProgramar] = useState('');
   const [detalle, setDetalle] = useState(null); // { ev, tipo }
 
   const eventosMap = useMemo(() => {
@@ -82,6 +82,14 @@ export function ProgramacionView({
   const cuadrillaMap = useMemo(() => {
     const m = {}; (cuadrillas || []).forEach((c) => { m[c.id] = c; }); return m;
   }, [cuadrillas]);
+  const personalMap = useMemo(() => {
+    const m = {}; (personal || []).forEach((p) => { m[p.id] = p; }); return m;
+  }, [personal]);
+
+  const vehiculosActivos = useMemo(
+    () => (vehiculos || []).filter((v) => v.activo !== false),
+    [vehiculos]
+  );
 
   // Todos los stops (montaje + desmontaje) cuya fecha cae en el día elegido
   const stopsDelDia = useMemo(() => {
@@ -92,24 +100,28 @@ export function ProgramacionView({
       if (ev.montaje?.fecha === fecha) out.push({ key: `${rem.id}-entrega`, rem, ev, tipo: 'entrega', info: ev.montaje });
       if (ev.desmontaje?.fecha === fecha) out.push({ key: `${rem.id}-recogida`, rem, ev, tipo: 'recogida', info: ev.desmontaje });
     });
-    return out;
+    return out.sort(cmpStop);
   }, [remisiones, eventosMap, fecha]);
 
-  // Claves ya asignadas a alguna ruta (parada activa)
-  const asignadasKey = useMemo(() => {
-    const s = new Set();
-    (paradas || []).forEach((p) => {
-      if (['pendiente', 'en_camino', 'completada'].includes(p.estado)) s.add(`${p.remisionId}-${p.tipo}`);
+  // Mapa stop → asignación actual { parada, ruta }
+  const asignacionPorStop = useMemo(() => {
+    const m = {};
+    stopsDelDia.forEach((s) => {
+      const parada = (paradas || []).find(
+        (p) => p.remisionId === s.rem.id && p.tipo === s.tipo && ESTADOS_PARADA_ACTIVOS.includes(p.estado)
+      );
+      const ruta = parada ? (rutas || []).find((r) => r.id === parada.rutaId) || null : null;
+      m[s.key] = parada ? { parada, ruta } : null;
     });
-    return s;
-  }, [paradas]);
+    return m;
+  }, [stopsDelDia, paradas, rutas]);
 
-  const pozo = useMemo(
-    () => stopsDelDia.filter((s) => !asignadasKey.has(`${s.rem.id}-${s.tipo}`)).sort(cmpStop),
-    [stopsDelDia, asignadasKey]
+  const asignadasCount = useMemo(
+    () => Object.values(asignacionPorStop).filter(Boolean).length,
+    [asignacionPorStop]
   );
 
-  // Carros programados para el día
+  // Carros programados para el día (aparecen solos al asignar)
   const carrosDelDia = useMemo(
     () => (rutas || []).filter((r) => r.fecha === fecha),
     [rutas, fecha]
@@ -121,24 +133,51 @@ export function ProgramacionView({
     return m;
   }, [paradas]);
 
-  const vehiculosLibres = useMemo(() => {
-    const ocupados = new Set(carrosDelDia.map((r) => r.vehiculoId));
-    return (vehiculos || []).filter((v) => v.activo && !ocupados.has(v.id));
-  }, [vehiculos, carrosDelDia]);
-
   // -------- acciones --------
-  const programarCarro = async () => {
-    if (!vehParaProgramar) { toast.error('Elige un vehículo'); return; }
-    const res = await crearRuta({ fecha, vehiculoId: vehParaProgramar }, currentUser);
-    if (!res.ok) { toast.error('No se pudo programar', { description: res.error }); return; }
-    setVehParaProgramar('');
+
+  // Asigna (o mueve / quita) el stop a un carro. Crea la ruta del carro si no existe.
+  const asignarCarro = async (stop, vehiculoId) => {
+    const actual = asignacionPorStop[stop.key];
+    const paradaActual = actual?.parada || null;
+
+    // Quitar del carro
+    if (!vehiculoId) {
+      if (paradaActual) {
+        const res = await quitarParada(paradaActual.id);
+        if (!res.ok) { toast.error('No se pudo quitar', { description: res.error }); return; }
+        await onReload();
+      }
+      return;
+    }
+
+    // ¿Ya está en ese mismo carro?
+    let ruta = carrosDelDia.find((r) => r.vehiculoId === vehiculoId) || null;
+    if (paradaActual && ruta && paradaActual.rutaId === ruta.id) return;
+
+    // Crear la ruta del carro si no existe para el día
+    if (!ruta) {
+      const res = await crearRuta({ fecha, vehiculoId }, currentUser);
+      if (!res.ok) { toast.error('No se pudo crear el carro', { description: res.error }); return; }
+      ruta = res.data;
+    }
+
+    // Si estaba en otro carro, lo movemos (quitar de allá)
+    if (paradaActual) {
+      const res = await quitarParada(paradaActual.id);
+      if (!res.ok) { toast.error('No se pudo mover', { description: res.error }); return; }
+    }
+
+    const orden = (paradas || []).filter((p) => p.rutaId === ruta.id).length + 1;
+    const res2 = await agregarParada(ruta.id, stop.rem.id, stop.tipo, orden);
+    if (!res2.ok) { toast.error('No se pudo asignar', { description: res2.error }); return; }
+    toast.success(`Asignado a ${vehiculoMap[vehiculoId]?.placa || 'carro'}`);
     await onReload();
   };
 
-  const asignar = async (stop, rutaId) => {
-    const orden = (paradasPorRuta[rutaId]?.length || 0) + 1;
-    const res = await agregarParada(rutaId, stop.rem.id, stop.tipo, orden);
-    if (!res.ok) { toast.error('No se pudo asignar', { description: res.error }); return; }
+  const setRutaCampo = async (rutaId, patch) => {
+    if (!rutaId) return;
+    const res = await actualizarRuta(rutaId, patch);
+    if (!res.ok) { toast.error('No se pudo guardar', { description: res.error }); return; }
     await onReload();
   };
 
@@ -163,15 +202,9 @@ export function ProgramacionView({
     await onReload();
   };
 
-  const setRutaCampo = async (rutaId, patch) => {
-    const res = await actualizarRuta(rutaId, patch);
-    if (!res.ok) { toast.error('No se pudo guardar', { description: res.error }); return; }
-    await onReload();
-  };
-
   const eliminarCarro = async (ruta) => {
     const veh = vehiculoMap[ruta.vehiculoId];
-    if (!confirm(`¿Quitar el carro ${veh?.placa || ''} de la programación? Sus montajes vuelven al pozo.`)) return;
+    if (!confirm(`¿Quitar el carro ${veh?.placa || ''} de la programación? Sus montajes vuelven a quedar sin asignar.`)) return;
     const res = await eliminarRuta(ruta.id);
     if (!res.ok) { toast.error('No se pudo quitar', { description: res.error }); return; }
     await onReload();
@@ -183,12 +216,18 @@ export function ProgramacionView({
     await onReload();
   };
 
+  const nombresPersonal = (ruta) =>
+    (ruta?.personalIds || []).map((id) => personalMap[id]?.nombre).filter(Boolean);
+
   const generarPDF = async (ruta) => {
     const veh = vehiculoMap[ruta.vehiculoId];
     const cuad = ruta.cuadrillaId ? cuadrillaMap[ruta.cuadrillaId] : null;
     const lista = paradasPorRuta[ruta.id] || [];
     try {
-      await generarProgramacionPDF({ ruta, paradas: lista, cuadrilla: cuad, veh, eventosMap, remisionesMap, fecha });
+      await generarProgramacionPDF({
+        ruta, paradas: lista, cuadrilla: cuad, extraPersonal: nombresPersonal(ruta),
+        veh, eventosMap, remisionesMap, fecha
+      });
     } catch (e) {
       toast.error('No se pudo generar el PDF', { description: e.message });
     }
@@ -198,7 +237,7 @@ export function ProgramacionView({
     const veh = vehiculoMap[ruta.vehiculoId];
     const cuad = ruta.cuadrillaId ? cuadrillaMap[ruta.cuadrillaId] : null;
     const lista = paradasPorRuta[ruta.id] || [];
-    const texto = textoPrograma(ruta, lista, cuad, veh, eventosMap, remisionesMap, fecha);
+    const texto = textoPrograma(ruta, lista, cuad, nombresPersonal(ruta), veh, eventosMap, remisionesMap, fecha);
     if (navigator.clipboard) navigator.clipboard.writeText(texto).catch(() => {});
     window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
     toast.success('Programación copiada', { description: 'Se abrió WhatsApp y se copió al portapapeles' });
@@ -215,7 +254,9 @@ export function ProgramacionView({
           <button onClick={() => moverDia(-1)} className="btn-icon"><ChevronLeft className="w-4 h-4" /></button>
           <div>
             <div className="text-sm font-semibold capitalize">{fmtFechaLarga(fecha)}</div>
-            <div className="text-[11px] text-fg-muted">{pozo.length} sin asignar · {carrosDelDia.length} carros</div>
+            <div className="text-[11px] text-fg-muted">
+              {stopsDelDia.length} {stopsDelDia.length === 1 ? 'remisión' : 'remisiones'} · {asignadasCount} asignadas · {carrosDelDia.length} carros
+            </div>
           </div>
           <button onClick={() => moverDia(1)} className="btn-icon"><ChevronRight className="w-4 h-4" /></button>
         </div>
@@ -226,47 +267,47 @@ export function ProgramacionView({
         </div>
       </div>
 
-      {/* Pozo de montajes/desmontajes sin asignar */}
+      {/* Remisiones del día — cada una con sus selectores */}
       <div>
         <div className="text-[11px] uppercase tracking-wider font-bold text-fg-muted mb-2">
-          Sin asignar ({pozo.length})
+          Remisiones del día ({stopsDelDia.length})
         </div>
-        {pozo.length === 0 ? (
+        {stopsDelDia.length === 0 ? (
           <div className="card p-6 text-center text-[12px] text-fg-muted">
-            No hay montajes ni desmontajes sin asignar para este día.
+            No hay montajes ni desmontajes finalizados para este día.
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {pozo.map((s) => (
-              <StopCard key={s.key} stop={s} carros={carrosDelDia} vehiculoMap={vehiculoMap}
-                onAsignar={asignar} onVerDetalle={() => setDetalle({ ev: s.ev, tipo: s.tipo })} />
+            {stopsDelDia.map((s) => (
+              <StopCard
+                key={s.key}
+                stop={s}
+                asignacion={asignacionPorStop[s.key]}
+                vehiculos={vehiculosActivos}
+                cuadrillas={cuadrillas || []}
+                personal={personal || []}
+                personalMap={personalMap}
+                onAsignarCarro={asignarCarro}
+                onSetCuadrilla={(ruta, id) => setRutaCampo(ruta?.id, { cuadrillaId: id })}
+                onSetPersonal={(ruta, ids) => setRutaCampo(ruta?.id, { personalIds: ids })}
+                onVerDetalle={() => setDetalle({ ev: s.ev, tipo: s.tipo })}
+              />
             ))}
           </div>
         )}
       </div>
 
-      {/* Carros programados */}
+      {/* Carros del día (vista consolidada + PDF) */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="text-[11px] uppercase tracking-wider font-bold text-fg-muted">
-            Carros del día ({carrosDelDia.length})
-          </div>
-          <div className="flex items-center gap-1">
-            <select value={vehParaProgramar} onChange={(e) => setVehParaProgramar(e.target.value)} className="input py-1 text-[12px] w-auto">
-              <option value="">— Elegir vehículo —</option>
-              {vehiculosLibres.map((v) => <option key={v.id} value={v.id}>{v.placa} · {v.marca} {v.modelo}</option>)}
-            </select>
-            <button onClick={programarCarro} className="btn-primary text-[11px]" disabled={!vehParaProgramar}>
-              <Plus className="w-3.5 h-3.5" /> Programar carro
-            </button>
-          </div>
+        <div className="text-[11px] uppercase tracking-wider font-bold text-fg-muted">
+          Carros del día ({carrosDelDia.length})
         </div>
 
         {carrosDelDia.length === 0 ? (
           <div className="card p-10 text-center">
             <Truck className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
-            <div className="text-sm font-semibold mb-1">Aún no hay carros programados</div>
-            <div className="text-xs text-fg-muted">Elige un vehículo arriba y toca "Programar carro" para empezar.</div>
+            <div className="text-sm font-semibold mb-1">Aún no hay carros con programación</div>
+            <div className="text-xs text-fg-muted">Asigna una remisión a un carro arriba y aparecerá acá su hoja de ruta.</div>
           </div>
         ) : (
           <div className="space-y-3">
@@ -275,12 +316,12 @@ export function ProgramacionView({
                 key={ruta.id}
                 ruta={ruta}
                 veh={vehiculoMap[ruta.vehiculoId]}
-                cuadrillas={cuadrillas}
                 cuadrilla={ruta.cuadrillaId ? cuadrillaMap[ruta.cuadrillaId] : null}
+                personalNombres={nombresPersonal(ruta)}
                 paradas={paradasPorRuta[ruta.id] || []}
                 remisionesMap={remisionesMap}
                 eventosMap={eventosMap}
-                onSetCampo={setRutaCampo}
+                onSetHora={(hora) => setRutaCampo(ruta.id, { horaSalidaEstimada: hora })}
                 onQuitarParada={quitar}
                 onPersistirOrden={persistirOrden}
                 onOrdenarSugerido={ordenarSugerido}
@@ -302,13 +343,19 @@ export function ProgramacionView({
 }
 
 // ---------------------------------------------------------------------
-// Tarjeta de stop en el pozo
+// Tarjeta de remisión con sus 3 selectores (carro / cuadrilla / personal)
 // ---------------------------------------------------------------------
-function StopCard({ stop, carros, vehiculoMap, onAsignar, onVerDetalle }) {
+function StopCard({
+  stop, asignacion, vehiculos, cuadrillas, personal, personalMap,
+  onAsignarCarro, onSetCuadrilla, onSetPersonal, onVerDetalle
+}) {
   const { ev, tipo, info } = stop;
   const cerrada = info?.tipo === 'cerrado';
+  const ruta = asignacion?.ruta || null;
+  const asignado = !!ruta;
+
   return (
-    <div className={`card p-2.5 ${cerrada ? 'ring-1 ring-amber-400/40' : ''}`}>
+    <div className={`card p-2.5 ${asignado ? 'ring-1 ring-emerald-400/40' : cerrada ? 'ring-1 ring-amber-400/40' : ''}`}>
       <div className="flex items-center gap-1.5 flex-wrap mb-1">
         <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
           tipo === 'entrega' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
@@ -323,6 +370,7 @@ function StopCard({ stop, carros, vehiculoMap, onAsignar, onVerDetalle }) {
         {cerrada && <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400">HORA CERRADA</span>}
         <button onClick={onVerDetalle} className="btn-icon w-6 h-6 ml-auto" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
       </div>
+
       <div className="text-[12px] font-semibold truncate">{ev.razonSocial || 'Sin cliente'}</div>
       {ev.direccion && (
         <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.direccion)}`}
@@ -333,38 +381,94 @@ function StopCard({ stop, carros, vehiculoMap, onAsignar, onVerDetalle }) {
         </a>
       )}
       {descItems(ev) && <div className="text-[10px] text-fg-subtle mt-0.5 line-clamp-2">{descItems(ev)}</div>}
-      <div className="mt-2">
-        {carros.length === 0 ? (
-          <div className="text-[10px] text-fg-subtle italic">Programa un carro para asignar</div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-[10px] text-fg-muted mr-0.5">Asignar a:</span>
-            {carros.map((r) => {
-              const v = vehiculoMap[r.vehiculoId];
-              return (
-                <button
-                  key={r.id}
-                  onClick={() => onAsignar(stop, r.id)}
-                  className="text-[11px] font-mono font-bold px-2 py-1 rounded-md border border-border bg-surface-sunken hover:border-brand hover:text-brand active:scale-[0.97] transition flex items-center gap-1"
-                  title={`Asignar a ${v?.placa || 'carro'}`}
-                >
-                  <Truck className="w-3 h-3" /> {v?.placa || 'Carro'}
-                </button>
-              );
-            })}
-          </div>
-        )}
+
+      {/* Selectores */}
+      <div className="mt-2 pt-2 border-t border-border space-y-1.5">
+        {/* Carro */}
+        <div className="flex items-center gap-1.5">
+          <Truck className="w-3.5 h-3.5 text-fg-muted flex-shrink-0" />
+          <select
+            value={ruta?.vehiculoId || ''}
+            onChange={(e) => onAsignarCarro(stop, e.target.value)}
+            className={`input py-1 text-[11px] w-full ${asignado ? 'border-emerald-300 dark:border-emerald-500/40' : ''}`}
+          >
+            <option value="">— Sin carro —</option>
+            {vehiculos.map((v) => <option key={v.id} value={v.id}>{v.placa}{v.marca ? ` · ${v.marca}` : ''}</option>)}
+          </select>
+        </div>
+
+        {/* Cuadrilla */}
+        <div className="flex items-center gap-1.5">
+          <Users className="w-3.5 h-3.5 text-fg-muted flex-shrink-0" />
+          <select
+            value={ruta?.cuadrillaId || ''}
+            disabled={!asignado}
+            onChange={(e) => onSetCuadrilla(ruta, e.target.value || null)}
+            className="input py-1 text-[11px] w-full disabled:opacity-50"
+            title={asignado ? 'Cuadrilla del carro' : 'Elige un carro primero'}
+          >
+            <option value="">{asignado ? '— Sin cuadrilla —' : 'Elige carro primero'}</option>
+            {cuadrillas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+          </select>
+        </div>
+
+        {/* Personal suelto */}
+        <PersonalPicker
+          personal={personal}
+          personalMap={personalMap}
+          selectedIds={ruta?.personalIds || []}
+          disabled={!asignado}
+          onChange={(ids) => onSetPersonal(ruta, ids)}
+        />
       </div>
     </div>
   );
 }
 
+// Selector de personas sueltas (chips + agregar)
+function PersonalPicker({ personal, personalMap, selectedIds, onChange, disabled }) {
+  const selected = selectedIds || [];
+  const disponibles = (personal || []).filter((p) => !selected.includes(p.id));
+  return (
+    <div>
+      <div className="flex items-center gap-1.5">
+        <UserPlus className="w-3.5 h-3.5 text-fg-muted flex-shrink-0" />
+        <select
+          value=""
+          disabled={disabled || disponibles.length === 0}
+          onChange={(e) => { if (e.target.value) onChange([...selected, e.target.value]); }}
+          className="input py-1 text-[11px] w-full disabled:opacity-50"
+        >
+          <option value="">
+            {disabled ? 'Elige carro primero' : selected.length ? '+ Agregar personal…' : '— Personal (opcional) —'}
+          </option>
+          {disponibles.map((p) => (
+            <option key={p.id} value={p.id}>{p.nombre}{p.cargo ? ` · ${p.cargo}` : ''}</option>
+          ))}
+        </select>
+      </div>
+      {selected.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-1 pl-5">
+          {selected.map((id) => (
+            <span key={id} className="inline-flex items-center gap-1 text-[10px] bg-surface-sunken border border-border rounded-full pl-2 pr-1 py-0.5">
+              {personalMap[id]?.nombre || 'Persona'}
+              <button onClick={() => onChange(selected.filter((x) => x !== id))} className="hover:text-red-500" title="Quitar">
+                <X className="w-2.5 h-2.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------
-// Tarjeta del carro (placa grande + su programación)
+// Tarjeta del carro (vista consolidada de la programación + PDF)
 // ---------------------------------------------------------------------
 function CarroCard({
-  ruta, veh, cuadrillas, cuadrilla, paradas, remisionesMap, eventosMap,
-  onSetCampo, onQuitarParada, onPersistirOrden, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
+  ruta, veh, cuadrilla, personalNombres, paradas, remisionesMap, eventosMap,
+  onSetHora, onQuitarParada, onPersistirOrden, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -381,6 +485,9 @@ function CarroCard({
     const nuevo = arrayMove(paradas, oldIdx, newIdx);
     onPersistirOrden(nuevo.map((p, i) => ({ id: p.id, orden: i + 1 })));
   };
+
+  const miembros = (cuadrilla?.miembros || []).map((m) => m.nombre).filter(Boolean);
+  const equipo = [...miembros, ...(personalNombres || [])];
 
   return (
     <div className="card p-4">
@@ -409,26 +516,24 @@ function CarroCard({
         </div>
       </div>
 
-      {/* Cuadrilla + hora de citación */}
-      <div className="grid sm:grid-cols-2 gap-2 mb-3">
-        <label className="flex items-center gap-2 text-[12px]">
+      {/* Equipo + hora de citación */}
+      <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+        <div className="flex items-center gap-2 text-[12px] min-w-0">
           <Users className="w-4 h-4 text-fg-muted flex-shrink-0" />
-          <select
-            value={ruta.cuadrillaId || ''}
-            onChange={(e) => onSetCampo(ruta.id, { cuadrillaId: e.target.value || null })}
-            className="input py-1 text-[12px]"
-          >
-            <option value="">— Sin cuadrilla —</option>
-            {cuadrillas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-          </select>
-        </label>
+          {cuadrilla ? (
+            <span className="font-semibold">{cuadrilla.nombre}</span>
+          ) : equipo.length === 0 ? (
+            <span className="text-fg-subtle italic">Sin cuadrilla — asígnala en la tarjeta de la remisión</span>
+          ) : null}
+          {equipo.length > 0 && <span className="text-fg-muted truncate">{equipo.join(', ')}</span>}
+        </div>
         <label className="flex items-center gap-2 text-[12px]">
           <Clock className="w-4 h-4 text-fg-muted flex-shrink-0" />
           <input
             type="time"
             value={(ruta.horaSalidaEstimada || '').slice(0, 5)}
-            onChange={(e) => onSetCampo(ruta.id, { horaSalidaEstimada: e.target.value || null })}
-            className="input py-1 text-[12px]"
+            onChange={(e) => onSetHora(e.target.value || null)}
+            className="input py-1 text-[12px] w-auto"
             title="Hora de citación"
           />
           {ruta.horaSalidaEstimada && (
@@ -437,16 +542,11 @@ function CarroCard({
           <span className="text-[10px] text-fg-subtle whitespace-nowrap">citación</span>
         </label>
       </div>
-      {cuadrilla && (
-        <div className="text-[11px] text-fg-muted mb-3 -mt-1">
-          {cuadrilla.miembros.map((m) => m.nombre).filter(Boolean).join(', ')}
-        </div>
-      )}
 
       {/* Paradas (arrastrables) */}
       {paradas.length === 0 ? (
         <div className="text-[11px] text-fg-subtle italic py-3 text-center border border-dashed border-border rounded-lg">
-          Asigna montajes desde el pozo de arriba.
+          Asigna remisiones a este carro desde las tarjetas de arriba.
         </div>
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -511,7 +611,7 @@ function ParadaSortable({ parada: p, indice: i, ev, info, onVerDetalle, onQuitar
 }
 
 // ---------------------------------------------------------------------
-// Modal de detalle de una remisión/stop antes de asignar
+// Modal de detalle de una remisión/stop
 // ---------------------------------------------------------------------
 function bloqueHorario(info) {
   if (!info?.fecha) return '—';
@@ -592,12 +692,12 @@ function ModalDetalleStop({ detalle, onClose }) {
 // ---------------------------------------------------------------------
 // Texto para WhatsApp (formato Decolounge)
 // ---------------------------------------------------------------------
-function textoPrograma(ruta, paradas, cuadrilla, veh, eventosMap, remisionesMap, fecha) {
+function textoPrograma(ruta, paradas, cuadrilla, personalNombres, veh, eventosMap, remisionesMap, fecha) {
   const L = [];
   L.push(`PROGRAMACIÓN ${fmtFechaLarga(fecha).toUpperCase()}`);
-  const nombres = (cuadrilla?.miembros || []).map((m) => m.nombre).filter(Boolean).join(', ');
+  const equipo = [...(cuadrilla?.miembros || []).map((m) => m.nombre).filter(Boolean), ...(personalNombres || [])];
   const cab = [];
-  if (nombres) cab.push(nombres);
+  if (equipo.length) cab.push(equipo.join(', '));
   const detalle = [];
   if (ruta.horaSalidaEstimada) detalle.push(`llegar ${hora12(ruta.horaSalidaEstimada)}`);
   if (veh) detalle.push(`Vehículo ${veh.placa}`);
