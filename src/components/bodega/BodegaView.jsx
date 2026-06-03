@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, Box, Calendar, CheckCircle2, ChevronRight, Clock,
-  ExternalLink, Loader2, Package, PackageCheck, PackageOpen, Search,
+  AlertTriangle, Boxes, Box, Calendar, CalendarClock, CheckCircle2, ChevronRight, Clock,
+  ExternalLink, LayoutDashboard, Loader2, Package, PackageCheck, PackageOpen, Search,
   ShieldAlert, Truck
 } from 'lucide-react';
 import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
@@ -19,6 +19,7 @@ const ESTADO_BODEGA_META = {
 };
 
 const TABS = [
+  { key: 'resumen',     label: 'Resumen',       estado: null,               Icon: LayoutDashboard },
   { key: 'por_armar',   label: 'Por armar',     estado: 'pendiente_armado', Icon: PackageOpen },
   { key: 'armadas',     label: 'Armadas',       estado: 'armada',           Icon: PackageCheck },
   { key: 'en_uso',      label: 'En evento',     estado: 'en_uso',           Icon: Truck },
@@ -27,7 +28,7 @@ const TABS = [
 ];
 
 export function BodegaView({ events, remisionesApi, currentUser }) {
-  const [tab, setTab] = useState('por_armar');
+  const [tab, setTab] = useState('resumen');
   const [busqueda, setBusqueda] = useState('');
   const [danos, setDanos] = useState([]);
   const [cargandoDanos, setCargandoDanos] = useState(false);
@@ -87,6 +88,9 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
     const enUso = porEstado.en_uso?.length || 0;
     const porRevisar = porEstado.por_revisar?.length || 0;
     const danosNoCobrados = danos.filter((d) => !d.cobradoAlCliente).length;
+    const valorDanosSinCobrar = danos
+      .filter((d) => !d.cobradoAlCliente)
+      .reduce((s, d) => s + (Number(d.montoReposicion) || 0), 0);
 
     // Urgentes: remisiones por armar cuyo evento es en ≤3 días
     const urgentes = (porEstado.pendiente_armado || []).filter((r) => {
@@ -96,8 +100,45 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
       return dias !== null && dias <= 3;
     }).length;
 
-    return { porArmar, armadas, enUso, porRevisar, danosNoCobrados, urgentes };
+    return { porArmar, armadas, enUso, porRevisar, danosNoCobrados, valorDanosSinCobrar, urgentes };
   }, [porEstado, danos, eventosMap]);
+
+  // Categorías que NO son material físico de bodega (servicios)
+  const SERVICIOS = ['transporte', 'montaje', 'desmontaje', 'servicio', 'logist', 'flete'];
+
+  // Remisiones activas (finalizadas, aún no devueltas) con evento futuro
+  const activasFuturas = useMemo(() => {
+    return (remisionesApi?.remisiones || [])
+      .filter((r) => r.finalizada && !['por_revisar', 'finalizada'].includes(r.estadoBodega))
+      .map((r) => ({ r, ev: eventosMap[r.cotizacionId] }))
+      .filter((x) => x.ev?.fechaEvento && diasHasta(x.ev.fechaEvento) !== null && diasHasta(x.ev.fechaEvento) >= 0);
+  }, [remisionesApi?.remisiones, eventosMap]);
+
+  // ⭐ Qué material se necesita en los próximos 7 días (agregado por producto)
+  const necesitaSemana = useMemo(() => {
+    const acc = {};
+    activasFuturas.forEach(({ ev }) => {
+      if (diasHasta(ev.fechaEvento) > 7) return;
+      (ev.items || []).forEach((it) => {
+        const cat = (it.categoria || '').toLowerCase();
+        if (SERVICIOS.some((s) => cat.includes(s))) return;
+        const key = (it.nombre || '').trim() || '(sin nombre)';
+        if (!acc[key]) acc[key] = { nombre: key, categoria: it.categoria || '', cantidad: 0, eventos: new Set() };
+        acc[key].cantidad += Number(it.cantidad) || 0;
+        acc[key].eventos.add(ev.id);
+      });
+    });
+    return Object.values(acc)
+      .map((x) => ({ ...x, eventos: x.eventos.size }))
+      .sort((a, b) => b.cantidad - a.cantidad);
+  }, [activasFuturas]);
+
+  // Próximos despachos (timeline por fecha)
+  const proximosDespachos = useMemo(() => {
+    return [...activasFuturas]
+      .sort((a, b) => (a.ev.fechaEvento < b.ev.fechaEvento ? -1 : 1))
+      .slice(0, 10);
+  }, [activasFuturas]);
 
   const visibles = useMemo(() => {
     if (tab === 'danos') return [];
@@ -177,19 +218,28 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
       </div>
 
       {/* Búsqueda */}
-      <div className="relative max-w-md">
-        <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
-        <input
-          type="text"
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          placeholder={tab === 'danos' ? 'Producto dañado...' : 'Cliente, tipo de evento, N° remisión...'}
-          className="w-full pl-9 pr-3 py-1.5 rounded-full border border-border bg-surface text-[11px]"
-        />
-      </div>
+      {tab !== 'resumen' && (
+        <div className="relative max-w-md">
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
+          <input
+            type="text"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder={tab === 'danos' ? 'Producto dañado...' : 'Cliente, tipo de evento, N° remisión...'}
+            className="w-full pl-9 pr-3 py-1.5 rounded-full border border-border bg-surface text-[11px]"
+          />
+        </div>
+      )}
 
       {/* Listado */}
-      {tab !== 'danos' ? (
+      {tab === 'resumen' ? (
+        <ResumenBodega
+          necesitaSemana={necesitaSemana}
+          proximosDespachos={proximosDespachos}
+          stats={stats}
+          onIrPorArmar={() => setTab('por_armar')}
+        />
+      ) : tab !== 'danos' ? (
         <ListaRemisiones
           remisiones={visibles}
           eventosMap={eventosMap}
@@ -235,6 +285,132 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
           }}
         />
       )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Resumen (dashboard de bodega)
+// ---------------------------------------------------------------------
+function ResumenBodega({ necesitaSemana, proximosDespachos, stats, onIrPorArmar }) {
+  const totalUnidades = necesitaSemana.reduce((s, p) => s + p.cantidad, 0);
+
+  return (
+    <div className="space-y-5">
+      {/* Alertas accionables */}
+      {(stats.urgentes > 0 || stats.valorDanosSinCobrar > 0) && (
+        <div className="grid sm:grid-cols-2 gap-3">
+          {stats.urgentes > 0 && (
+            <button
+              onClick={onIrPorArmar}
+              className="card p-4 text-left hover:bg-surface-sunken/40 transition flex items-center gap-3 ring-1 ring-red-400/30"
+            >
+              <div className="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-500/10 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold">{stats.urgentes} {stats.urgentes === 1 ? 'remisión urgente' : 'remisiones urgentes'}</div>
+                <div className="text-[11px] text-fg-muted">Evento en ≤3 días y aún por armar · toca aquí</div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-fg-subtle ml-auto flex-shrink-0" />
+            </button>
+          )}
+          {stats.valorDanosSinCobrar > 0 && (
+            <div className="card p-4 flex items-center gap-3 ring-1 ring-amber-400/30">
+              <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center flex-shrink-0">
+                <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold tabular-nums">{money(stats.valorDanosSinCobrar)} en daños sin cobrar</div>
+                <div className="text-[11px] text-fg-muted">{stats.danosNoCobrados} {stats.danosNoCobrados === 1 ? 'registro pendiente' : 'registros pendientes'}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ⭐ Qué se necesita esta semana */}
+      <div className="card overflow-hidden">
+        <div className="p-4 border-b border-border flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Boxes className="w-4 h-4 text-brand" />
+            <h2 className="text-[13px] font-serif font-semibold">Qué se necesita esta semana</h2>
+          </div>
+          {necesitaSemana.length > 0 && (
+            <span className="text-[10px] text-fg-muted">
+              {necesitaSemana.length} {necesitaSemana.length === 1 ? 'referencia' : 'referencias'} · {totalUnidades} unidades
+            </span>
+          )}
+        </div>
+        {necesitaSemana.length === 0 ? (
+          <div className="p-8 text-center">
+            <Boxes className="w-9 h-9 mx-auto text-fg-subtle mb-2" />
+            <div className="text-[13px] font-semibold mb-0.5">Nada que alistar en 7 días</div>
+            <div className="text-[11px] text-fg-muted">Cuando haya remisiones de eventos próximos, el material se suma aquí.</div>
+          </div>
+        ) : (
+          <div className="divide-y divide-border max-h-[420px] overflow-y-auto">
+            {necesitaSemana.map((p) => (
+              <div key={p.nombre} className="px-4 py-2.5 flex items-center gap-3 hover:bg-surface-sunken/40 transition">
+                <Package className="w-4 h-4 text-fg-subtle flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[13px] font-medium truncate">{p.nombre}</div>
+                  <div className="text-[10px] text-fg-muted">
+                    {p.categoria && `${p.categoria} · `}{p.eventos} {p.eventos === 1 ? 'evento' : 'eventos'}
+                  </div>
+                </div>
+                <div className="text-right flex-shrink-0">
+                  <span className="text-lg font-bold tabular-nums text-brand">{p.cantidad}</span>
+                  <span className="text-[10px] text-fg-muted ml-1">und</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Próximos despachos */}
+      <div className="card overflow-hidden">
+        <div className="p-4 border-b border-border flex items-center gap-2">
+          <CalendarClock className="w-4 h-4 text-brand" />
+          <h2 className="text-[13px] font-serif font-semibold">Próximos despachos</h2>
+        </div>
+        {proximosDespachos.length === 0 ? (
+          <div className="p-8 text-center">
+            <Calendar className="w-9 h-9 mx-auto text-fg-subtle mb-2" />
+            <div className="text-[13px] font-semibold mb-0.5">Sin despachos próximos</div>
+            <div className="text-[11px] text-fg-muted">Las remisiones de eventos futuros aparecerán acá ordenadas por fecha.</div>
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {proximosDespachos.map(({ r, ev }) => {
+              const dias = diasHasta(ev.fechaEvento);
+              const urgente = dias !== null && dias <= 3;
+              const meta = ESTADO_BODEGA_META[r.estadoBodega] || ESTADO_BODEGA_META.pendiente_armado;
+              return (
+                <div key={r.id} className="px-4 py-2.5 flex items-center gap-3">
+                  <div className="w-12 flex-shrink-0 text-center">
+                    <div className={`text-[11px] font-bold ${urgente ? 'text-red-600 dark:text-red-400' : 'text-fg'}`}>
+                      {dias === 0 ? 'Hoy' : dias === 1 ? 'Mañana' : `${dias}d`}
+                    </div>
+                    <div className="text-[9px] text-fg-muted">{fmtFechaCorta(ev.fechaEvento)}</div>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[13px] font-semibold truncate">{ev.razonSocial || 'Sin cliente'}</div>
+                    <div className="text-[10px] text-fg-muted truncate">
+                      {ev.tipoEvento && `${ev.tipoEvento} · `}{(ev.items || []).length} productos
+                      {r.entregaEnSede && ' · recoge en sede'}
+                    </div>
+                  </div>
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border flex-shrink-0 ${meta.color}`}>
+                    {meta.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
