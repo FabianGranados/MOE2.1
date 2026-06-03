@@ -15,7 +15,6 @@ import { fetchCuadrillas, eliminarCuadrilla } from '../../data/cuadrillas.js';
 function mapsUrl(direccion) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(direccion)}`;
 }
-import { ModalCrearRuta } from './ModalCrearRuta.jsx';
 import { ModalVehiculos } from './ModalVehiculos.jsx';
 import { ModalCuadrilla } from './ModalCuadrilla.jsx';
 import { ProgramacionView } from './ProgramacionView.jsx';
@@ -62,7 +61,6 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
   const [cuadrillas, setCuadrillas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [offsetSem, setOffsetSem] = useState(0);
-  const [mostrandoCrearRuta, setMostrandoCrearRuta] = useState(false);
   const [vehiculoEdicion, setVehiculoEdicion] = useState(null);
   const [mostrandoVehiculo, setMostrandoVehiculo] = useState(false);
   const [cuadrillaEdicion, setCuadrillaEdicion] = useState(null);
@@ -188,10 +186,6 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
             Programación de rutas, vehículos y entregas
           </p>
         </div>
-        <button onClick={() => setMostrandoCrearRuta(true)} className="btn-primary">
-          <Plus className="w-4 h-4" />
-          Nueva ruta
-        </button>
       </div>
 
       {/* KPIs */}
@@ -280,21 +274,6 @@ export function LogisticaView({ events, remisionesApi, currentUser }) {
           vehiculos={vehiculos}
           onCrear={() => { setVehiculoEdicion(null); setMostrandoVehiculo(true); }}
           onEditar={(v) => { setVehiculoEdicion(v); setMostrandoVehiculo(true); }}
-        />
-      )}
-
-      {mostrandoCrearRuta && (
-        <ModalCrearRuta
-          open={mostrandoCrearRuta}
-          onClose={() => setMostrandoCrearRuta(false)}
-          remisionesDisponibles={remisionesDisponibles}
-          eventosMap={eventosMap}
-          vehiculos={vehiculos}
-          currentUser={currentUser}
-          onCreada={async () => {
-            setMostrandoCrearRuta(false);
-            await reload();
-          }}
         />
       )}
 
