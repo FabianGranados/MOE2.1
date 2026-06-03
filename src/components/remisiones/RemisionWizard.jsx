@@ -46,6 +46,7 @@ export function RemisionWizard({
     personasMontaje: DEFAULT_PERSONAS,
     personasDesmontaje: DEFAULT_PERSONAS,
     notasOperativas: '',
+    entregaEnSede: false,
     finalizada: false,
     creadoPor: currentUser?.id
   });
@@ -53,6 +54,8 @@ export function RemisionWizard({
   const set = (patch) => setRem((p) => ({ ...p, ...patch }));
 
   const validarPersonas = () => {
+    // Si el cliente recoge en sede no hay entrega/recogida en el evento.
+    if (rem.entregaEnSede) return [];
     const errores = [];
     const pm = (rem.personasMontaje || []).filter((p) => p?.nombre?.trim() && p?.celular?.trim());
     if (pm.length < 2) errores.push('Mínimo 2 personas que reciben (nombre y celular)');
@@ -162,24 +165,45 @@ export function RemisionWizard({
           )}
           {step === 1 && (
             <div className="space-y-4">
-              <Bloque titulo="🚚 Personas que RECIBEN (montaje / entrega)">
-                <PersonasLista
-                  titulo="Recibe en sitio"
-                  hint="Mínimo 2. Quienes confirman que llegó todo."
-                  minimo={2}
-                  personas={rem.personasMontaje || DEFAULT_PERSONAS}
-                  onChange={(p) => set({ personasMontaje: p })}
+              <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                rem.entregaEnSede
+                  ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-300 dark:border-amber-500/40'
+                  : 'bg-surface-sunken/40 border-border'
+              }`}>
+                <input
+                  type="checkbox"
+                  checked={!!rem.entregaEnSede}
+                  onChange={(e) => set({ entregaEnSede: e.target.checked })}
+                  className="w-4 h-4 mt-0.5"
                 />
-              </Bloque>
-              <Bloque titulo="📤 Personas que ENTREGAN (desmontaje / recogida)">
-                <PersonasLista
-                  titulo="Entrega al final"
-                  hint="Mínimo 2. Firman la devolución del material."
-                  minimo={2}
-                  personas={rem.personasDesmontaje || DEFAULT_PERSONAS}
-                  onChange={(p) => set({ personasDesmontaje: p })}
-                />
-              </Bloque>
+                <span className="text-[13px]">
+                  <span className="font-semibold">El cliente recoge en sede</span>
+                  <span className="block text-fg-muted text-[12px]">Sin entrega a domicilio. No se requieren personas de montaje/desmontaje; logística la asignará a una bodega.</span>
+                </span>
+              </label>
+
+              {!rem.entregaEnSede && (
+                <>
+                  <Bloque titulo="🚚 Personas que RECIBEN (montaje / entrega)">
+                    <PersonasLista
+                      titulo="Recibe en sitio"
+                      hint="Mínimo 2. Quienes confirman que llegó todo."
+                      minimo={2}
+                      personas={rem.personasMontaje || DEFAULT_PERSONAS}
+                      onChange={(p) => set({ personasMontaje: p })}
+                    />
+                  </Bloque>
+                  <Bloque titulo="📤 Personas que ENTREGAN (desmontaje / recogida)">
+                    <PersonasLista
+                      titulo="Entrega al final"
+                      hint="Mínimo 2. Firman la devolución del material."
+                      minimo={2}
+                      personas={rem.personasDesmontaje || DEFAULT_PERSONAS}
+                      onChange={(p) => set({ personasDesmontaje: p })}
+                    />
+                  </Bloque>
+                </>
+              )}
             </div>
           )}
           {step === 2 && (
