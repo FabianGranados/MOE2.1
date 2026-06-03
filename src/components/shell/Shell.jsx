@@ -75,9 +75,12 @@ const SECCION_INICIAL_POR_ROL = {
 };
 
 export function Shell({
-  currentUser, events, persistEvents, reloadEvents, catalogo, persistCatalogo,
+  currentUser, events, persistEvents, reloadEvents, catalogoApi,
   remisionesApi, comisionesData, clientesApi, onLogout
 }) {
+  // Forma legacy (array plano) para Cotizador/EventForm; la API completa
+  // (colecciones + CRUD) va sólo a la pantalla de Catálogo.
+  const catalogo = catalogoApi?.catalogo || [];
   const { theme, toggle: toggleTheme } = useTheme();
   const { confirmLeave } = useDirtyGuard();
   const [section, setSection] = useState(
@@ -444,7 +447,7 @@ export function Shell({
                 />
               )}
               {view === 'list' && section === 'catalogo' && (
-                <CatalogoView catalogo={catalogo} persistCatalogo={persistCatalogo} currentUser={currentUser} />
+                <CatalogoView catalogoApi={catalogoApi} currentUser={currentUser} />
               )}
               {view === 'list' && section === 'remisiones' && remisionesApi && (
                 <RemisionesView

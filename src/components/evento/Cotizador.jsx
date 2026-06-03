@@ -3,7 +3,6 @@ import { AlertCircle, Package, Plus, Search, Trash2, XCircle } from 'lucide-reac
 import { Modal } from '../shared/Modal.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { ModalManual } from './ModalManual.jsx';
-import { CATEGORIAS } from '../../constants.js';
 import { money } from '../../utils/format.js';
 import { calcItemAuto, calcItemTotal, esNoComisionable } from '../../utils/calculos.js';
 import { unidadesReservadas, verificarDisponibilidad } from '../../utils/eventos.js';
@@ -13,6 +12,12 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
   const [showManual, setShowManual] = useState(false);
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState('TODAS');
+
+  // Colecciones reales presentes en el catálogo (para el filtro del selector)
+  const categorias = useMemo(
+    () => [...new Set(catalogo.map((p) => p.categoria).filter(Boolean))].sort(),
+    [catalogo]
+  );
 
   const prods = catalogo.filter((p) => p.activo);
   const filt = prods.filter((p) => {
@@ -109,6 +114,7 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
         setSearch={setSearch}
         cat={cat}
         setCat={setCat}
+        categorias={categorias}
         onPick={(p) => { addItem(p); setShowSel(false); }}
         fechaEvento={fechaEvento}
         events={events}
@@ -291,7 +297,7 @@ function LabelInput({ label, children }) {
   );
 }
 
-function SelectorProductos({ open, onClose, prods, search, setSearch, cat, setCat, onPick, fechaEvento, events, evId }) {
+function SelectorProductos({ open, onClose, prods, search, setSearch, cat, setCat, categorias = [], onPick, fechaEvento, events, evId }) {
   return (
     <Modal open={open} onClose={onClose} size="4xl" title="Seleccionar producto">
       <div className="p-4 border-b border-border flex gap-2">
@@ -301,7 +307,7 @@ function SelectorProductos({ open, onClose, prods, search, setSearch, cat, setCa
         </div>
         <select value={cat} onChange={(e) => setCat(e.target.value)} className="input w-auto">
           <option value="TODAS">Todas</option>
-          {CATEGORIAS.map((c) => <option key={c}>{c}</option>)}
+          {categorias.map((c) => <option key={c}>{c}</option>)}
         </select>
       </div>
       <div className="p-5">
