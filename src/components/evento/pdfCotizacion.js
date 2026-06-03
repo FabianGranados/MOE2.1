@@ -8,6 +8,7 @@
 import { aplicaIva, calcIva, calcItemTotal, calcProductos, calcTotal, calcTransporte } from '../../utils/calculos.js';
 import { fmtFecha, fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
 import { FRANJAS, POLITICAS_COTIZACION, TEXTO_LEGAL_REMISION, TIPOS_DOCUMENTO_ID } from '../../constants.js';
+import { cargarLogoDecolounge, dibujarLogoMarca } from '../../utils/pdfBrand.js';
 
 const resumenHorario = (h) => {
   if (!h) return '—';
@@ -25,6 +26,7 @@ const cargarJsPDF = () =>
 export async function descargarCotizacionPDF(ev) {
   try {
     const { jsPDF } = await cargarJsPDF();
+    const logo = await cargarLogoDecolounge();
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
@@ -33,24 +35,19 @@ export async function descargarCotizacionPDF(ev) {
     // Salta de página si no caben `need` mm antes del pie.
     const ensureSpace = (need) => { if (y + need > pageH - 16) { doc.addPage(); y = 20; } };
 
-    doc.setFillColor(225, 29, 72);
+    doc.setFillColor(226, 0, 205);
     doc.rect(0, 0, pageW, 8, 'F');
 
-    doc.setFillColor(28, 25, 23);
-    doc.roundedRect(margin, y, 14, 14, 2, 2, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14);
-    doc.text('D', margin + 7, y + 10, { align: 'center' });
+    dibujarLogoMarca(doc, logo, margin, y);
 
     doc.setTextColor(28, 25, 23);
     doc.setFontSize(18);
     doc.setFont('helvetica', 'bold');
-    doc.text('DECOLOUNGE', margin + 20, y + 8);
+    doc.text('DECOLOUNGE', margin + 21, y + 8);
     doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(120, 113, 108);
-    doc.text('Alquiler de mobiliario para eventos', margin + 20, y + 13);
+    doc.text('Alquiler de mobiliario para eventos', margin + 21, y + 13);
 
     doc.setFontSize(8);
     doc.setTextColor(120, 113, 108);
@@ -65,7 +62,7 @@ export async function descargarCotizacionPDF(ev) {
     doc.text(fmtFecha(ev.fechaCreacion), pageW - margin, y + 15, { align: 'right' });
 
     y += 22;
-    doc.setDrawColor(225, 29, 72);
+    doc.setDrawColor(226, 0, 205);
     doc.setLineWidth(0.8);
     doc.line(margin, y, pageW - margin, y);
     y += 8;
@@ -177,7 +174,7 @@ export async function descargarCotizacionPDF(ev) {
       if (!fotoOk) {
         doc.setFillColor(245, 245, 244);
         doc.roundedRect(fotoX, fotoY, FOTO_S, FOTO_S, 1, 1, 'F');
-        doc.setDrawColor(225, 29, 72);
+        doc.setDrawColor(226, 0, 205);
         doc.setLineWidth(0.2);
         doc.roundedRect(fotoX, fotoY, FOTO_S, FOTO_S, 1, 1, 'S');
         doc.setFontSize(6);
@@ -302,7 +299,7 @@ export async function descargarCotizacionPDF(ev) {
       doc.setTextColor(28, 25, 23);
       doc.text('POLÍTICAS Y CONDICIONES', margin, y);
       y += 4;
-      doc.setDrawColor(225, 29, 72);
+      doc.setDrawColor(226, 0, 205);
       doc.setLineWidth(0.4);
       doc.line(margin, y, pageW - margin, y);
       y += 5;

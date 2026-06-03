@@ -8,6 +8,7 @@
 // =====================================================================
 
 import { fmtFechaCorta, fmtFechaLarga } from '../../utils/format.js';
+import { cargarLogoDecolounge, dibujarLogoMarca } from '../../utils/pdfBrand.js';
 
 const FRANJAS = { manana: 'Mañana (9am - 12pm)', tarde: 'Tarde (1pm - 4pm)' };
 
@@ -27,6 +28,7 @@ function resumenFechaHora(b) {
 
 export async function generarRemisionPDF(evento, remision) {
   const { jsPDF } = await cargarJsPDF();
+  const logo = await cargarLogoDecolounge();
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -34,25 +36,20 @@ export async function generarRemisionPDF(evento, remision) {
   let y = 20;
 
   // Banda superior
-  doc.setFillColor(225, 29, 72);
+  doc.setFillColor(226, 0, 205);
   doc.rect(0, 0, pageW, 8, 'F');
 
   // Logo
-  doc.setFillColor(28, 25, 23);
-  doc.roundedRect(margin, y, 14, 14, 2, 2, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.text('D', margin + 7, y + 10, { align: 'center' });
+  dibujarLogoMarca(doc, logo, margin, y);
 
   doc.setTextColor(28, 25, 23);
   doc.setFontSize(18);
   doc.setFont('helvetica', 'bold');
-  doc.text('DECOLOUNGE', margin + 20, y + 8);
+  doc.text('DECOLOUNGE', margin + 21, y + 8);
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(120, 113, 108);
-  doc.text('Remisión de pedido · Logística', margin + 20, y + 13);
+  doc.text('Remisión de pedido · Logística', margin + 21, y + 13);
 
   // Número remisión + fechas
   doc.setFontSize(8);
@@ -71,7 +68,7 @@ export async function generarRemisionPDF(evento, remision) {
   }
 
   y += 22;
-  doc.setDrawColor(225, 29, 72);
+  doc.setDrawColor(226, 0, 205);
   doc.setLineWidth(0.8);
   doc.line(margin, y, pageW - margin, y);
   y += 8;

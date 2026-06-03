@@ -7,6 +7,7 @@
 // =====================================================================
 
 import { money, fmtFechaLarga, fmtFechaCorta } from '../../utils/format.js';
+import { cargarLogoDecolounge, dibujarLogoMarca } from '../../utils/pdfBrand.js';
 
 const cargarJsPDF = () =>
   import('jspdf').then((m) => ({ jsPDF: m.jsPDF || m.default.jsPDF }));
@@ -35,6 +36,7 @@ const TIPOS_LABEL = {
 export async function descargarOrdenTrabajoPDF(solicitud, aprobaciones = []) {
   try {
     const { jsPDF } = await cargarJsPDF();
+    const logo = await cargarLogoDecolounge();
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
@@ -45,13 +47,8 @@ export async function descargarOrdenTrabajoPDF(solicitud, aprobaciones = []) {
     doc.setFillColor(226, 0, 205);
     doc.rect(0, 0, pageW, 6, 'F');
 
-    // Logo placeholder + nombre empresa
-    doc.setFillColor(18, 26, 74);  // medianoche
-    doc.roundedRect(margin, y, 16, 16, 2, 2, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.text('D', margin + 8, y + 11, { align: 'center' });
+    // Logo oficial + nombre empresa
+    dibujarLogoMarca(doc, logo, margin, y);
 
     doc.setTextColor(12, 11, 22);
     doc.setFontSize(18);

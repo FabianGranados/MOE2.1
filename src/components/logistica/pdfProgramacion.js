@@ -8,6 +8,7 @@
 // =====================================================================
 
 import { fmtFechaLarga } from '../../utils/format.js';
+import { cargarLogoDecolounge, dibujarLogoMarca } from '../../utils/pdfBrand.js';
 
 const cargarJsPDF = () => import('jspdf').then((m) => ({ jsPDF: m.jsPDF || m.default.jsPDF }));
 
@@ -20,26 +21,6 @@ const OSCURO = [28, 25, 23];
 const GRIS = [120, 113, 108];
 const FONDO = [250, 250, 249];
 const MAGENTA_SOFT = [255, 222, 248]; // brand-soft, fondo de observaciones
-
-// Carga el logo oficial como data URL para embeberlo en el PDF.
-// Se cachea entre llamadas. Si falla, devuelve null (header usa fallback).
-let _logoCache;
-async function cargarLogo() {
-  if (_logoCache !== undefined) return _logoCache;
-  try {
-    const res = await fetch('/logo_decolounge_transparente.png');
-    const blob = await res.blob();
-    _logoCache = await new Promise((resolve) => {
-      const r = new FileReader();
-      r.onloadend = () => resolve(r.result);
-      r.onerror = () => resolve(null);
-      r.readAsDataURL(blob);
-    });
-  } catch {
-    _logoCache = null;
-  }
-  return _logoCache;
-}
 
 function hora12(t) {
   if (!t) return '';
@@ -55,7 +36,7 @@ function itemsMobiliario(ev) {
 
 export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, extraPersonal = [], veh, eventosMap, remisionesMap, fecha }) {
   const { jsPDF } = await cargarJsPDF();
-  const logo = await cargarLogo();
+  const logo = await cargarLogoDecolounge();
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -70,17 +51,7 @@ export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, extraPe
   doc.setFillColor(...MAGENTA);
   doc.rect(0, 0, pageW, 8, 'F');
 
-  if (logo) {
-    doc.addImage(logo, 'PNG', margin, y - 1, 16, 16);
-  } else {
-    // Fallback si el logo no cargó
-    doc.setFillColor(...MAGENTA);
-    doc.roundedRect(margin, y, 14, 14, 2, 2, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14);
-    doc.text('D', margin + 7, y + 10, { align: 'center' });
-  }
+  dibujarLogoMarca(doc, logo, margin, y);
 
   doc.setTextColor(...OSCURO);
   doc.setFont('helvetica', 'bold');
