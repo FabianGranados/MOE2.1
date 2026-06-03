@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Car, ChevronLeft, ChevronRight, Clock, Eye, FileText, GripVertical, Lock,
-  MapPin, MessageCircle, Navigation, Sparkles, Truck, UserPlus, Users, Warehouse, X
+  MapPin, MessageCircle, Navigation, Sparkles, StickyNote, Truck, UserPlus, Users, Warehouse, X
 } from 'lucide-react';
 import {
   DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors
@@ -21,6 +21,16 @@ import { generarProgramacionPDF } from './pdfProgramacion.js';
 
 const FRANJAS = { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' };
 const ESTADOS_PARADA_ACTIVOS = ['pendiente', 'en_camino', 'completada'];
+
+// Observaciones preestablecidas para la cuadrilla (un clic las agrega al PDF)
+const PRESETS_NOTAS = [
+  'Llamar al cliente antes de dirigirse al sitio.',
+  'Confirmar hora de entrega con el cliente.',
+  'Hacer chequeo del vehículo antes de salir.',
+  'Verificar inventario completo antes de salir.',
+  'Tomar fotos del montaje terminado.',
+  'Reportar daños de inmediato a logística.'
+];
 
 // "07:00" → "AM"/"PM"
 function ampm(t) {
@@ -348,6 +358,7 @@ export function ProgramacionView({
                 remisionesMap={remisionesMap}
                 eventosMap={eventosMap}
                 onSetHora={(hora) => setRutaCampo(ruta.id, { horaSalidaEstimada: hora })}
+                onSetNotas={(notas) => setRutaCampo(ruta.id, { notas })}
                 onQuitarParada={quitar}
                 onPersistirOrden={persistirOrden}
                 onOrdenarSugerido={ordenarSugerido}
@@ -535,7 +546,7 @@ function PersonalPicker({ personal, personalMap, selectedIds, onChange, disabled
 // ---------------------------------------------------------------------
 function CarroCard({
   ruta, veh, cuadrilla, personalNombres, paradas, remisionesMap, eventosMap,
-  onSetHora, onQuitarParada, onPersistirOrden, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
+  onSetHora, onSetNotas, onQuitarParada, onPersistirOrden, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -636,6 +647,67 @@ function CarroCard({
             </div>
           </SortableContext>
         </DndContext>
+      )}
+
+      {/* Observaciones para la cuadrilla (van en el PDF, debajo de la programación) */}
+      <NotasCarro notas={ruta.notas} onSave={onSetNotas} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Observaciones de un carro: presets de un clic + texto libre.
+// Guarda en blur para no disparar una escritura por cada tecla.
+// ---------------------------------------------------------------------
+function NotasCarro({ notas, onSave }) {
+  const [val, setVal] = useState(notas || '');
+  useEffect(() => { setVal(notas || ''); }, [notas]);
+
+  const dirty = val.trim() !== (notas || '').trim();
+
+  const agregarPreset = (txt) => {
+    setVal((v) => {
+      const lineas = v.split('\n').map((l) => l.trim());
+      if (lineas.includes(txt)) return v; // evitar duplicado
+      const base = v.trim();
+      return base ? `${base}\n${txt}` : txt;
+    });
+  };
+
+  const guardar = () => { if (dirty) onSave(val.trim()); };
+
+  return (
+    <div className="mt-3 pt-3 border-t border-border">
+      <div className="flex items-center gap-1.5 mb-1.5">
+        <StickyNote className="w-3.5 h-3.5 text-fg-muted" />
+        <span className="text-[11px] font-bold uppercase tracking-wide text-fg-muted">Observaciones para la cuadrilla</span>
+        <span className="text-[10px] text-fg-subtle">· salen en el PDF</span>
+      </div>
+      <div className="flex flex-wrap gap-1 mb-1.5">
+        {PRESETS_NOTAS.map((txt) => (
+          <button
+            key={txt}
+            type="button"
+            onClick={() => agregarPreset(txt)}
+            className="text-[10px] px-2 py-0.5 rounded-full border border-border text-fg-muted hover:border-brand hover:text-brand transition-colors"
+            title="Agregar a las observaciones"
+          >
+            + {txt}
+          </button>
+        ))}
+      </div>
+      <textarea
+        value={val}
+        onChange={(e) => setVal(e.target.value)}
+        onBlur={guardar}
+        rows={2}
+        placeholder="Ej: El cliente no puede recibir en otro horario. Llamar antes de llegar."
+        className="input text-[12px] w-full resize-y"
+      />
+      {dirty && (
+        <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-1">
+          Sin guardar — toca fuera del campo para guardar.
+        </div>
       )}
     </div>
   );
@@ -848,6 +920,13 @@ function textoPrograma(ruta, paradas, cuadrilla, personalNombres, veh, eventosMa
     if (ev.direccion) L.push(`  📍 ${ev.direccion}`);
     L.push('');
   });
+
+  const notas = (ruta.notas || '').trim();
+  if (notas) {
+    L.push('📝 OBSERVACIONES:');
+    notas.split('\n').forEach((linea) => { if (linea.trim()) L.push(`  • ${linea.trim()}`); });
+    L.push('');
+  }
 
   return L.join('\n').trim();
 }

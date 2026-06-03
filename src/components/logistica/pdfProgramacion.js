@@ -14,11 +14,32 @@ const cargarJsPDF = () => import('jspdf').then((m) => ({ jsPDF: m.jsPDF || m.def
 const SERVICIOS = new Set(['transporte', 'montaje', 'desmontaje', 'servicio', 'servicios', 'logistica']);
 const TIPO_LABEL = { entrega: 'MONTAJE', recogida: 'DESMONTAJE' };
 
-// Paleta Decolounge
-const ROSA = [225, 29, 72];
+// Paleta Decolounge (magenta de marca #E200CD)
+const MAGENTA = [226, 0, 205];
 const OSCURO = [28, 25, 23];
 const GRIS = [120, 113, 108];
 const FONDO = [250, 250, 249];
+const MAGENTA_SOFT = [255, 222, 248]; // brand-soft, fondo de observaciones
+
+// Carga el logo oficial como data URL para embeberlo en el PDF.
+// Se cachea entre llamadas. Si falla, devuelve null (header usa fallback).
+let _logoCache;
+async function cargarLogo() {
+  if (_logoCache !== undefined) return _logoCache;
+  try {
+    const res = await fetch('/logo_decolounge_transparente.png');
+    const blob = await res.blob();
+    _logoCache = await new Promise((resolve) => {
+      const r = new FileReader();
+      r.onloadend = () => resolve(r.result);
+      r.onerror = () => resolve(null);
+      r.readAsDataURL(blob);
+    });
+  } catch {
+    _logoCache = null;
+  }
+  return _logoCache;
+}
 
 function hora12(t) {
   if (!t) return '';
@@ -34,6 +55,7 @@ function itemsMobiliario(ev) {
 
 export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, extraPersonal = [], veh, eventosMap, remisionesMap, fecha }) {
   const { jsPDF } = await cargarJsPDF();
+  const logo = await cargarLogo();
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -45,23 +67,29 @@ export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, extraPe
   };
 
   // ---- Encabezado con identidad Decolounge ----
-  doc.setFillColor(...ROSA);
+  doc.setFillColor(...MAGENTA);
   doc.rect(0, 0, pageW, 8, 'F');
 
-  doc.setFillColor(...OSCURO);
-  doc.roundedRect(margin, y, 14, 14, 2, 2, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.text('D', margin + 7, y + 10, { align: 'center' });
+  if (logo) {
+    doc.addImage(logo, 'PNG', margin, y - 1, 16, 16);
+  } else {
+    // Fallback si el logo no cargó
+    doc.setFillColor(...MAGENTA);
+    doc.roundedRect(margin, y, 14, 14, 2, 2, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text('D', margin + 7, y + 10, { align: 'center' });
+  }
 
   doc.setTextColor(...OSCURO);
+  doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.text('DECOLOUNGE', margin + 20, y + 8);
+  doc.text('DECOLOUNGE', margin + 21, y + 7);
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...GRIS);
-  doc.text('Programación de logística', margin + 20, y + 13);
+  doc.text('Programación de logística', margin + 21, y + 12);
 
   doc.setFontSize(8);
   doc.text('PROGRAMACIÓN', pageW - margin, y + 4, { align: 'right' });
@@ -71,7 +99,7 @@ export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, extraPe
   doc.text(fmtFechaLarga(fecha), pageW - margin, y + 10, { align: 'right' });
 
   y += 22;
-  doc.setDrawColor(...ROSA);
+  doc.setDrawColor(...MAGENTA);
   doc.setLineWidth(0.8);
   doc.line(margin, y, pageW - margin, y);
   y += 7;
@@ -118,8 +146,8 @@ export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, extraPe
 
     nuevaPaginaSiHaceFalta(24 + items.length * 4.5);
 
-    // Título de la parada (chip rosa con el número)
-    doc.setFillColor(...ROSA);
+    // Título de la parada (chip magenta con el número)
+    doc.setFillColor(...MAGENTA);
     doc.circle(margin + 2.5, y - 1, 2.5, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
@@ -167,6 +195,29 @@ export async function generarProgramacionPDF({ ruta, paradas, cuadrilla, extraPe
     }
     y += 4;
   });
+
+  // ---- Observaciones de la cuadrilla (justo debajo de la programación) ----
+  const notas = (ruta.notas || '').trim();
+  if (notas) {
+    doc.setFontSize(10);
+    const notasLines = doc.splitTextToSize(notas, pageW - margin * 2 - 10);
+    const boxH = 11 + notasLines.length * 5;
+    y += 2;
+    nuevaPaginaSiHaceFalta(boxH);
+    doc.setFillColor(...MAGENTA_SOFT);
+    doc.setDrawColor(...MAGENTA);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(margin, y, pageW - margin * 2, boxH, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(...MAGENTA);
+    doc.text('OBSERVACIONES', margin + 5, y + 6);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(...OSCURO);
+    doc.text(notasLines, margin + 5, y + 12);
+    y += boxH + 4;
+  }
 
   doc.save(`Programacion_${veh?.placa || 'carro'}_${fecha}.pdf`);
 }
