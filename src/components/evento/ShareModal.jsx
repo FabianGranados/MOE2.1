@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertCircle, CheckCircle2, Copy, Loader2, MessageCircle, Printer, Share2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Copy, Loader2, Mail, MessageCircle, Printer, Share2 } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { money, fmtFechaCorta, fmtFechaLarga } from '../../utils/format.js';
 import { aplicaIva, calcItemTotal, calcTotal } from '../../utils/calculos.js';
@@ -54,10 +54,35 @@ const generarTextoWhatsApp = (ev) => {
 };
 
 
+// Cuerpo corto y profesional para el correo (el detalle va en el PDF adjunto).
+// Se mantiene breve para no chocar con el límite de longitud de los enlaces mailto.
+const generarTextoEmail = (ev) => {
+  const saludo = ev.contactoNombre || ev.razonSocial || 'cliente';
+  const ivaSufijo = aplicaIva(ev) ? ' (IVA incluido)' : ' (sin IVA)';
+  const lineas = [
+    `Estimado/a ${saludo},`,
+    '',
+    `Adjunto la ${tituloDoc(ev).toLowerCase()} N° ${ev.numeroEvento}-${ev.version} de Decolounge${ev.fechaEvento ? ` para su evento del ${fmtFechaLarga(ev.fechaEvento)}` : ''}.`,
+    '',
+    `TOTAL: ${money(calcTotal(ev))}${ivaSufijo}`,
+    `Forma de pago: ${ev.formaPago || 'CONTADO'}`,
+    '',
+    'La cotización es válida por 15 días a partir de la fecha. El detalle de productos y las políticas están en el PDF adjunto.',
+    '',
+    'Quedamos atentos a sus comentarios.',
+    '',
+    `${ev.comercial || ''}`,
+    'Decolounge'
+  ];
+  return lineas.join('\n');
+};
+
+
 export function ShareModal({ open, ev, onClose }) {
   const [copiado, setCopiado] = useState(false);
   const [descargando, setDescargando] = useState(false);
   const [pdfError, setPdfError] = useState('');
+  const [correoNota, setCorreoNota] = useState(false);
 
   if (!ev) return null;
 
@@ -80,6 +105,21 @@ export function ShareModal({ open, ev, onClose }) {
     const res = await descargarCotizacionPDF(ev);
     if (!res.ok) setPdfError(res.error || 'No se pudo generar el PDF.');
     setDescargando(false);
+    return res;
+  };
+
+  // Abre el correo del comercial (Gmail/Outlook) con todo prellenado y baja
+  // el PDF para que solo lo adjunte. mailto no permite adjuntar por sí solo.
+  const enviarCorreo = async () => {
+    await handlePdf();
+    const asunto = `Cotización Decolounge ${ev.numeroEvento}-${ev.version}${ev.razonSocial ? ` · ${ev.razonSocial}` : ''}`;
+    const cuerpo = generarTextoEmail(ev);
+    const para = ev.contactoEmail || '';
+    const link = `mailto:${encodeURIComponent(para)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+    const a = document.createElement('a');
+    a.href = link;
+    a.click();
+    setCorreoNota(true);
   };
 
   return (
@@ -112,7 +152,7 @@ export function ShareModal({ open, ev, onClose }) {
           );
         })()}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <button
             onClick={compartirWhatsApp}
             className="flex flex-col items-center gap-1 p-4 border-2 border-emerald-200 dark:border-emerald-500/30 hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-xl transition active:scale-95"
@@ -120,6 +160,14 @@ export function ShareModal({ open, ev, onClose }) {
             <MessageCircle className="w-6 h-6 text-emerald-600" />
             <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-300">WhatsApp</span>
             <span className="text-[9px] text-fg-muted">Enviar chat</span>
+          </button>
+          <button
+            onClick={enviarCorreo}
+            className="flex flex-col items-center gap-1 p-4 border-2 border-blue-200 dark:border-blue-500/30 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-xl transition active:scale-95"
+          >
+            <Mail className="w-6 h-6 text-blue-600" />
+            <span className="text-xs font-semibold text-blue-900 dark:text-blue-300">Correo</span>
+            <span className="text-[9px] text-fg-muted">{ev.contactoEmail ? 'Al cliente' : 'Sin email'}</span>
           </button>
           <button
             onClick={copiarTexto}
@@ -143,6 +191,17 @@ export function ShareModal({ open, ev, onClose }) {
             <span className="text-[9px] text-fg-muted">Archivo .pdf</span>
           </button>
         </div>
+
+        {correoNota && (
+          <div className="bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 rounded-lg p-2.5 text-[11px] text-blue-900 dark:text-blue-300 flex items-start gap-2">
+            <Mail className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+            <span>
+              Abrimos tu correo con el mensaje listo y <strong>descargamos el PDF</strong>.
+              Solo <strong>adjunta el archivo</strong> descargado y dale enviar.
+              {!ev.contactoEmail && ' (Este cliente no tiene email registrado: escríbelo en el campo "Para".)'}
+            </span>
+          </div>
+        )}
 
         {pdfError && (
           <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg p-2.5 text-[11px] text-amber-900 dark:text-amber-300 flex items-start gap-2">
