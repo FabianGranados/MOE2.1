@@ -33,6 +33,7 @@ import { EventForm } from '../evento/EventForm.jsx';
 import { audit } from '../../data/audit.js';
 import { useHotkey } from '../../hooks/useHotkey.js';
 import { usePedidos } from '../../hooks/usePedidos.js';
+import { fetchComercialesDisponibles } from '../../data/pedidos.js';
 import { useTheme } from '../../hooks/useTheme.js';
 import { useDirtyGuard } from '../../hooks/useDirtyGuard.jsx';
 import { newEvent, nextNumero, diffDatos } from '../../utils/eventos.js';
@@ -141,6 +142,19 @@ export function Shell({
     if (!n) n = nextNumero(events);
 
     const seed = newEvent(n, currentUser);
+
+    // La cotización pertenece al comercial RUTEADO (cabecera/dueño del
+    // pedido), no necesariamente a quien convierte. Así la comisión queda
+    // con el comercial correcto aunque Dirección/Gerencia haga la conversión.
+    // Si el pedido está en el pozo (sin asignar), lo reclama quien convierte.
+    const dueñoId = pedido.comercialId || currentUser.id;
+    seed.createdBy = dueñoId;
+    if (dueñoId !== currentUser.id) {
+      const lista = await fetchComercialesDisponibles();
+      const dueño = lista.find((c) => c.id === dueñoId);
+      if (dueño?.nombre) seed.comercial = dueño.nombre.split(' ')[0].toUpperCase();
+    }
+
     seed.fechaEvento = pedido.fechaEvento || '';
     seed.contactoEmail = pedido.clienteEmail || '';
     seed.contactoNombre = pedido.clienteNombre || '';
@@ -168,9 +182,9 @@ export function Shell({
     setNewEventDraft(seed);
     setConvertingPedidoId(pedido.id);
 
-    // Lo marcamos "en revisión" y lo asignamos a quien lo toma; pasará a
-    // "convertido" cuando la cotización se guarde (ver saveEvent).
-    await pedidosApi.actualizar(pedido.id, { estado: 'en_revision', comercialId: currentUser.id });
+    // Lo marcamos "en revisión" y lo dejamos asignado a su dueño ruteado
+    // (o a quien lo reclama del pozo); pasará a "convertido" al guardar.
+    await pedidosApi.actualizar(pedido.id, { estado: 'en_revision', comercialId: dueñoId });
   };
 
   useHotkey('mod+k', () => setCmdOpen(true), []);
