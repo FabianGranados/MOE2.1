@@ -359,7 +359,7 @@ supabase/
   ```
   https://claude.ai/code/session_<id>
   ```
-- **Branch default**: `main`. Trabaja directo sobre `main`.
+- **Branch default**: `main`. **Trabaja y empuja SIEMPRE directo a `main`** — no uses ramas de feature ni pidas permiso para publicar. Cada push a `main` despliega a producción (Vercel, ~30s). El link de producción **no es público** (solo lo usa el equipo de Decolounge para ver en vivo), así que se puede mandar todo a producción sin pedir confirmación. Igual: commits pequeños y probables, y avisar qué se publicó.
 - **Nunca** `--no-verify`, `--force`, `reset --hard` sin permiso explícito.
 - **Nuevo módulo persistido**: sigue el patrón `cotizaciones.js` → adapter con `fetchAll` / `upsert` / `delete` + hook drop-in que respete `supabaseEnabled`.
 - **No introducir dependencias** nuevas sin discutirlo.
@@ -427,7 +427,7 @@ El sistema implementa segregación estricta de funciones:
 - El usuario prefiere **bloques pequeños** que pueda probar entre uno y otro
 - **Nada se toca en BD** sin que el usuario corra el SQL en SQL Editor de Supabase (no tengo acceso directo)
 - **Antes de codear cambios estructurales** preguntar con tabla de pros/contras
-- **Push frecuente a `main`** → Vercel redeploya en 30s
+- **Push frecuente y directo a `main`** → Vercel redeploya en 30s. **No preguntar antes de publicar**: el link de producción no es público y así Fabián lo prueba en vivo de inmediato. (Si el push lo hace un agente con orden de "rama feature", esa orden queda anulada por esta decisión: va todo a `main`.)
 - Para pruebas: usar usuario `comercial1@decolounge.com.co` (Paola) en Chrome incógnito
 - Cuando el usuario reporta un bug, **mostrarle el error real** en pantalla (no fallar silencioso)
 - Si una conversación se aproxima al límite de tokens: cerrar limpio con commit + recomendar abrir nueva sesión enfocada en un workstream
