@@ -3,6 +3,7 @@
 // =====================================================================
 
 import { supabase } from './supabase.js';
+import { audit } from './audit.js';
 
 // ---------------------------------------------------------------------
 // MAPEO
@@ -239,6 +240,33 @@ export async function agregarParada(rutaId, remisionId, tipo, orden) {
     .single();
   if (error) return { ok: false, error: error.message };
   return { ok: true, data: rowToParada(data) };
+}
+
+// Cierra el ciclo de una parada: confirma que se hizo, que NO se hizo, o la
+// reabre. Deja rastro en audit_log (control anti-fraude: confirmar trabajo).
+// estado: 'completada' | 'no_realizada' | 'pendiente'
+export async function cerrarParada(paradaId, estado, { motivo, tipo, cliente } = {}, currentUser) {
+  if (!supabase || !paradaId) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  if (!['completada', 'no_realizada', 'pendiente'].includes(estado)) {
+    return { ok: false, error: 'ESTADO_INVALIDO' };
+  }
+  const update = { estado, actualizado_en: new Date().toISOString() };
+  if (estado === 'completada') update.hora_real = new Date().toISOString();
+  else update.hora_real = null;
+  if (estado === 'no_realizada') update.observaciones = (motivo || '').trim() || null;
+  const { error } = await supabase.from('rutas_paradas').update(update).eq('id', paradaId);
+  if (error) return { ok: false, error: error.message };
+
+  await audit({
+    modulo: 'logistica',
+    accion: estado === 'completada' ? 'confirmar_parada' : estado === 'no_realizada' ? 'parada_no_realizada' : 'reabrir_parada',
+    entidadTipo: 'rutas_paradas',
+    entidadId: paradaId,
+    despues: { estado, tipo: tipo || null, cliente: cliente || null },
+    observaciones: estado === 'no_realizada' ? (motivo || '').trim() || 'Sin motivo' : null
+  }, currentUser);
+
+  return { ok: true };
 }
 
 // Quitar una parada de la ruta (vuelve al pozo)

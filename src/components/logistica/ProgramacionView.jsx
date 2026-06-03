@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Car, ChevronLeft, ChevronRight, Clock, Eye, FileText, GripVertical, Lock,
-  MapPin, MessageCircle, Navigation, Sparkles, StickyNote, Truck, UserPlus, Users, Warehouse, X
+  AlertTriangle, Car, CheckCircle2, ChevronLeft, ChevronRight, Clock, Eye, FileText, GripVertical, Lock,
+  MapPin, MessageCircle, Navigation, Sparkles, StickyNote, Truck, UserPlus, Users, Warehouse, X, XCircle
 } from 'lucide-react';
 import {
   DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors
@@ -15,7 +15,7 @@ import { Modal } from '../shared/Modal.jsx';
 import { fmtFechaCorta, fmtFechaLarga } from '../../utils/format.js';
 import {
   crearRuta, actualizarRuta, agregarParada, quitarParada,
-  actualizarOrdenParadas, eliminarRuta
+  actualizarOrdenParadas, eliminarRuta, cerrarParada
 } from '../../data/logistica.js';
 import { generarProgramacionPDF } from './pdfProgramacion.js';
 
@@ -153,6 +153,50 @@ export function ProgramacionView({
     return m;
   }, [paradas]);
 
+  // Paradas vencidas SIN confirmar: la fecha del evento ya pasó y nadie marcó
+  // si se hizo. Aquí se delata el desmontaje olvidado. Desmontajes primero.
+  const vencidas = useMemo(() => {
+    const hoy = hoyIso();
+    const rutaMap = {}; (rutas || []).forEach((r) => { rutaMap[r.id] = r; });
+    const out = [];
+    (paradas || []).forEach((p) => {
+      if (!['pendiente', 'en_camino'].includes(p.estado)) return;
+      const rem = remisionesMap[p.remisionId];
+      const ev = rem ? eventosMap[rem.cotizacionId] : null;
+      if (!ev) return;
+      const info = p.tipo === 'recogida' ? ev.desmontaje : ev.montaje;
+      const due = info?.fecha;
+      if (!due || due >= hoy) return; // solo lo que ya venció
+      const ruta = rutaMap[p.rutaId] || null;
+      out.push({ parada: p, ev, tipo: p.tipo, due, ruta });
+    });
+    // Desmontajes primero (inventario en sitio), luego más vencido primero
+    out.sort((a, b) => {
+      const da = a.tipo === 'recogida' ? 0 : 1;
+      const db = b.tipo === 'recogida' ? 0 : 1;
+      if (da !== db) return da - db;
+      return a.due.localeCompare(b.due);
+    });
+    return out;
+  }, [paradas, rutas, remisionesMap, eventosMap]);
+
+  // Cierre del ciclo de una parada (confirmada / no se hizo / reabrir)
+  const cerrar = async (parada, estado, ctx = {}) => {
+    let motivo;
+    if (estado === 'no_realizada') {
+      motivo = window.prompt('¿Por qué no se realizó? Queda en el registro de auditoría.');
+      if (motivo === null) return; // canceló el prompt
+    }
+    const res = await cerrarParada(parada.id, estado, { motivo, tipo: ctx.tipo, cliente: ctx.cliente }, currentUser);
+    if (!res.ok) { toast.error('No se pudo registrar', { description: res.error }); return; }
+    toast.success(
+      estado === 'completada' ? 'Confirmada como realizada'
+      : estado === 'no_realizada' ? 'Registrada: no se hizo'
+      : 'Reabierta'
+    );
+    await onReload();
+  };
+
   // -------- acciones --------
 
   // Asigna (o mueve / quita) el stop a un destino: "veh:<id>" o "bod:<id>".
@@ -282,6 +326,11 @@ export function ProgramacionView({
 
   return (
     <div className="space-y-4">
+      {/* Alerta: paradas vencidas sin confirmar (el desmontaje olvidado se delata acá) */}
+      {vencidas.length > 0 && (
+        <PanelVencidas vencidas={vencidas} onCerrar={cerrar} onVerDetalle={(ev, tipo) => setDetalle({ ev, tipo })} />
+      )}
+
       {/* Selector de fecha */}
       <div className="card p-3 flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2">
@@ -359,6 +408,7 @@ export function ProgramacionView({
                 eventosMap={eventosMap}
                 onSetHora={(hora) => setRutaCampo(ruta.id, { horaSalidaEstimada: hora })}
                 onSetNotas={(notas) => setRutaCampo(ruta.id, { notas })}
+                onCerrarParada={cerrar}
                 onQuitarParada={quitar}
                 onPersistirOrden={persistirOrden}
                 onOrdenarSugerido={ordenarSugerido}
@@ -386,6 +436,7 @@ export function ProgramacionView({
               paradas={paradasPorRuta[ruta.id] || []}
               remisionesMap={remisionesMap}
               eventosMap={eventosMap}
+              onCerrarParada={cerrar}
               onQuitarParada={quitar}
               onEliminar={eliminarRutaDelDia}
               onVerDetalle={(ev, tipo) => setDetalle({ ev, tipo })}
@@ -397,6 +448,56 @@ export function ProgramacionView({
       {detalle && (
         <ModalDetalleStop detalle={detalle} onClose={() => setDetalle(null)} />
       )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Panel de alerta: paradas vencidas sin confirmar (desmontajes primero)
+// ---------------------------------------------------------------------
+function PanelVencidas({ vencidas, onCerrar, onVerDetalle }) {
+  const desmontajes = vencidas.filter((v) => v.tipo === 'recogida').length;
+  const TOPE = 12;
+  const visibles = vencidas.slice(0, TOPE);
+  const resto = vencidas.length - visibles.length;
+  return (
+    <div className="card border-2 border-red-400/60 bg-red-50/40 dark:bg-red-500/5 p-3">
+      <div className="flex items-center gap-2 mb-1">
+        <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0" />
+        <span className="text-sm font-bold text-red-700 dark:text-red-300">
+          {vencidas.length} {vencidas.length === 1 ? 'parada vencida sin confirmar' : 'paradas vencidas sin confirmar'}
+        </span>
+      </div>
+      <div className="text-[11px] text-fg-muted mb-2.5">
+        Ya pasó la fecha y nadie marcó si se hicieron.
+        {desmontajes > 0 && (
+          <span className="text-red-600 dark:text-red-400 font-semibold">
+            {' '}{desmontajes} {desmontajes === 1 ? 'es un desmontaje' : 'son desmontajes'} — el mobiliario podría seguir en el sitio.
+          </span>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        {visibles.map((v) => {
+          const desmontaje = v.tipo === 'recogida';
+          return (
+            <div key={v.parada.id} className="flex items-center gap-2 flex-wrap p-2 rounded-lg bg-surface border border-red-200 dark:border-red-500/30">
+              <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border ${
+                desmontaje ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300 border-red-300 dark:border-red-500/40'
+                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+              }`}>{TIPO_LABEL[v.tipo]}</span>
+              <span className="text-[11px] font-semibold truncate flex-1 min-w-0">{v.ev.razonSocial || 'Sin cliente'}</span>
+              <span className="text-[10px] text-fg-muted whitespace-nowrap">debió ser {fmtFechaCorta(v.due)}</span>
+              <button onClick={() => onVerDetalle(v.ev, v.tipo)} className="btn-icon w-6 h-6" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
+              <BotonesCierre estado={v.parada.estado} onCerrar={(estado) => onCerrar(v.parada, estado, { tipo: v.tipo, cliente: v.ev.razonSocial })} />
+            </div>
+          );
+        })}
+        {resto > 0 && (
+          <div className="text-[11px] text-fg-muted text-center pt-1">
+            y {resto} {resto === 1 ? 'parada vencida más' : 'paradas vencidas más'} sin confirmar
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -546,7 +647,7 @@ function PersonalPicker({ personal, personalMap, selectedIds, onChange, disabled
 // ---------------------------------------------------------------------
 function CarroCard({
   ruta, veh, cuadrilla, personalNombres, paradas, remisionesMap, eventosMap,
-  onSetHora, onSetNotas, onQuitarParada, onPersistirOrden, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
+  onSetHora, onSetNotas, onCerrarParada, onQuitarParada, onPersistirOrden, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -640,7 +741,7 @@ function CarroCard({
                 return (
                   <ParadaSortable
                     key={p.id} parada={p} indice={i} ev={ev} info={info}
-                    onVerDetalle={onVerDetalle} onQuitar={onQuitarParada}
+                    onVerDetalle={onVerDetalle} onQuitar={onQuitarParada} onCerrar={onCerrarParada}
                   />
                 );
               })}
@@ -716,7 +817,7 @@ function NotasCarro({ notas, onSave }) {
 // ---------------------------------------------------------------------
 // Tarjeta de "se queda en bodega" (lista simple, sin ruta/citación)
 // ---------------------------------------------------------------------
-function BodegaCard({ ruta, bodega, paradas, remisionesMap, eventosMap, onQuitarParada, onEliminar, onVerDetalle }) {
+function BodegaCard({ ruta, bodega, paradas, remisionesMap, eventosMap, onCerrarParada, onQuitarParada, onEliminar, onVerDetalle }) {
   return (
     <div className="card p-4 ring-1 ring-amber-400/30">
       <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
@@ -756,6 +857,7 @@ function BodegaCard({ ruta, bodega, paradas, remisionesMap, eventosMap, onQuitar
                     <span className="text-[12px] font-semibold truncate">{ev?.razonSocial || 'Sin cliente'}</span>
                   </div>
                   {descItems(ev || {}) && <div className="text-[10px] text-fg-subtle mt-0.5 line-clamp-1">{descItems(ev)}</div>}
+                  {onCerrarParada && <BotonesCierre estado={p.estado} onCerrar={(estado) => onCerrarParada(p, estado, { tipo: p.tipo, cliente: ev?.razonSocial })} />}
                 </div>
                 <div className="flex items-center gap-0.5 flex-shrink-0">
                   <button onClick={() => ev && onVerDetalle(ev, p.tipo)} className="btn-icon w-6 h-6" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
@@ -771,13 +873,20 @@ function BodegaCard({ ruta, bodega, paradas, remisionesMap, eventosMap, onQuitar
 }
 
 // Fila de parada arrastrable (drag handle a la izquierda)
-function ParadaSortable({ parada: p, indice: i, ev, info, onVerDetalle, onQuitar }) {
+function ParadaSortable({ parada: p, indice: i, ev, info, onVerDetalle, onQuitar, onCerrar }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: p.id });
   const cerrada = info?.tipo === 'cerrado';
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 };
+  const hecha = p.estado === 'completada';
+  const noHecha = p.estado === 'no_realizada';
+  const ctx = { tipo: p.tipo, cliente: ev?.razonSocial };
   return (
     <div ref={setNodeRef} style={style}
-      className={`flex items-start gap-2 p-2 rounded-lg border bg-surface-sunken/40 ${isDragging ? 'border-brand shadow-lg' : 'border-border'}`}>
+      className={`flex items-start gap-2 p-2 rounded-lg border ${
+        hecha ? 'bg-emerald-50/40 dark:bg-emerald-500/5 border-emerald-200 dark:border-emerald-500/30'
+        : noHecha ? 'bg-red-50/40 dark:bg-red-500/5 border-red-200 dark:border-red-500/30'
+        : isDragging ? 'bg-surface-sunken/40 border-brand shadow-lg' : 'bg-surface-sunken/40 border-border'
+      }`}>
       <div className="flex items-center gap-1 pt-0.5">
         <button {...attributes} {...listeners} className="btn-icon w-6 h-6 cursor-grab active:cursor-grabbing touch-none" title="Arrastrar para reordenar">
           <GripVertical className="w-4 h-4 text-fg-subtle" />
@@ -800,11 +909,46 @@ function ParadaSortable({ parada: p, indice: i, ev, info, onVerDetalle, onQuitar
             <Navigation className="w-3 h-3 flex-shrink-0" /><span className="truncate underline decoration-dotted">{ev.direccion}</span>
           </a>
         )}
+        {onCerrar && <BotonesCierre estado={p.estado} onCerrar={(estado) => onCerrar(p, estado, ctx)} />}
       </div>
       <div className="flex items-center gap-0.5 flex-shrink-0">
         <button onClick={() => ev && onVerDetalle(ev, p.tipo)} className="btn-icon w-6 h-6" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
         <button onClick={() => onQuitar(p)} className="btn-icon w-6 h-6 text-red-600 dark:text-red-400" title="Quitar"><X className="w-3.5 h-3.5" /></button>
       </div>
+    </div>
+  );
+}
+
+// Control compacto de cierre: confirmar / no se hizo / reabrir.
+function BotonesCierre({ estado, onCerrar }) {
+  if (estado === 'completada') {
+    return (
+      <button onClick={() => onCerrar('pendiente')}
+        className="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+        title="Confirmada — clic para reabrir">
+        <CheckCircle2 className="w-3.5 h-3.5" /> Se hizo
+      </button>
+    );
+  }
+  if (estado === 'no_realizada') {
+    return (
+      <button onClick={() => onCerrar('pendiente')}
+        className="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-red-600 dark:text-red-400 hover:underline"
+        title="No se hizo — clic para reabrir">
+        <XCircle className="w-3.5 h-3.5" /> No se hizo
+      </button>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2 mt-1">
+      <button onClick={() => onCerrar('completada')}
+        className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/40 rounded-full px-2 py-0.5 hover:bg-emerald-50 dark:hover:bg-emerald-500/10">
+        <CheckCircle2 className="w-3 h-3" /> Se hizo
+      </button>
+      <button onClick={() => onCerrar('no_realizada')}
+        className="inline-flex items-center gap-1 text-[10px] font-semibold text-red-700 dark:text-red-400 border border-red-300 dark:border-red-500/40 rounded-full px-2 py-0.5 hover:bg-red-50 dark:hover:bg-red-500/10">
+        <XCircle className="w-3 h-3" /> No se hizo
+      </button>
     </div>
   );
 }
