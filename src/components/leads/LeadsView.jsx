@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { FileText, Lock, Plus, Search, Trash2 } from 'lucide-react';
+import { FileText, Lock, Plus, Search, Share2, Trash2 } from 'lucide-react';
 import { PageHeader } from '../shared/PageHeader.jsx';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { EstadoBadge } from '../shared/Estado.jsx';
@@ -8,6 +8,7 @@ import { ContactActions } from '../shared/ContactActions.jsx';
 import { Confirm } from '../shared/Confirm.jsx';
 import { ModalVender } from './ModalVender.jsx';
 import { ModalPerder } from './ModalPerder.jsx';
+import { ShareModal } from '../evento/ShareModal.jsx';
 import { ESTADOS } from '../../constants.js';
 import { money, fmtFecha } from '../../utils/format.js';
 import { aplicaIva, calcTotal } from '../../utils/calculos.js';
@@ -24,6 +25,7 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
   const [filtro, setFiltro] = useState('TODOS');
   const [accion, setAccion] = useState(null);
   const [borradorAEliminar, setBorradorAEliminar] = useState(null);
+  const [compartir, setCompartir] = useState(null);
 
   const filtered = useMemo(() => {
     return events
@@ -159,6 +161,17 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
                       size="sm"
                     />
                     <div className="flex flex-col gap-1">
+                      {/* Enviar / descargar PDF directo desde la lista (sin entrar).
+                          Disponible para toda cotización finalizada (incluye vendidas). */}
+                      {e.finalizado && (
+                        <button
+                          onClick={() => setCompartir(e)}
+                          className="text-[10px] px-2.5 py-1 bg-brand/10 hover:bg-brand/20 text-brand border border-brand/30 rounded-full font-semibold transition active:scale-95 flex items-center gap-1"
+                          title="Enviar al cliente o descargar el PDF"
+                        >
+                          <Share2 className="w-3 h-3" /> Enviar / PDF
+                        </button>
+                      )}
                       {puedeAccion && (
                         <>
                           <button
@@ -239,6 +252,12 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
           onMarcarPerdida(accion.ev, motivo);
           setAccion(null);
         }}
+      />
+
+      <ShareModal
+        open={!!compartir}
+        ev={compartir}
+        onClose={() => setCompartir(null)}
       />
     </div>
   );
