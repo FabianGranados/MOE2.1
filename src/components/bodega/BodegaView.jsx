@@ -3,12 +3,19 @@ import { toast } from 'sonner';
 import {
   AlertTriangle, Boxes, Box, Calendar, CalendarClock, CheckCircle2, ChevronRight, Clock,
   ExternalLink, LayoutDashboard, Loader2, Package, PackageCheck, PackageOpen, Search,
-  ShieldAlert, Truck
+  ShieldAlert, Truck, Warehouse
 } from 'lucide-react';
 import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
 import { ModalArmarCarga } from './ModalArmarCarga.jsx';
 import { ModalRecibirDevolucion } from './ModalRecibirDevolucion.jsx';
+import { ModalRecepcionBodega } from '../logistica/ModalRecepcionBodega.jsx';
 import { fetchDanos } from '../../data/bodega.js';
+import { fetchRutas, fetchTodasParadas } from '../../data/logistica.js';
+
+const hoyIso = () => {
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const ESTADO_BODEGA_META = {
   pendiente_armado: { label: 'Por armar',      color: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 border-amber-200 dark:border-amber-500/30', dot: 'bg-amber-500' },
@@ -20,6 +27,7 @@ const ESTADO_BODEGA_META = {
 
 const TABS = [
   { key: 'resumen',     label: 'Resumen',       estado: null,               Icon: LayoutDashboard },
+  { key: 'por_recibir', label: 'Por recibir',   estado: null,               Icon: Warehouse },
   { key: 'por_armar',   label: 'Por armar',     estado: 'pendiente_armado', Icon: PackageOpen },
   { key: 'armadas',     label: 'Armadas',       estado: 'armada',           Icon: PackageCheck },
   { key: 'en_uso',      label: 'En evento',     estado: 'en_uso',           Icon: Truck },
@@ -34,12 +42,18 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
   const [cargandoDanos, setCargandoDanos] = useState(false);
   const [armandoRemision, setArmandoRemision] = useState(null);
   const [recibiendoRemision, setRecibiendoRemision] = useState(null);
+  const [rutas, setRutas] = useState([]);
+  const [paradas, setParadas] = useState([]);
+  const [recepcion, setRecepcion] = useState(null); // { parada, ev, fechaProgramada }
 
   useEffect(() => {
     setCargandoDanos(true);
     fetchDanos().then((d) => {
       setDanos(d);
       setCargandoDanos(false);
+    });
+    Promise.all([fetchRutas(), fetchTodasParadas()]).then(([ru, pa]) => {
+      setRutas(ru); setParadas(pa);
     });
   }, []);
 
@@ -48,12 +62,42 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
     setDanos(d);
   };
 
+  const reloadParadas = async () => {
+    const [ru, pa] = await Promise.all([fetchRutas(), fetchTodasParadas()]);
+    setRutas(ru); setParadas(pa);
+  };
+
   // Map cotizacionId → evento para enriquecer las remisiones
   const eventosMap = useMemo(() => {
     const m = {};
     (events || []).forEach((e) => { m[e.id] = e; });
     return m;
   }, [events]);
+
+  const remisionMap = useMemo(() => {
+    const m = {}; (remisionesApi?.remisiones || []).forEach((r) => { m[r.id] = r; }); return m;
+  }, [remisionesApi?.remisiones]);
+
+  // Desmontajes por recibir: paradas de recogida cuya ruta ya pasó (o es hoy)
+  // y que bodega aún no confirmó. Es la lista de trabajo del jefe de bodega.
+  const desmontajesPorRecibir = useMemo(() => {
+    const hoy = hoyIso();
+    const rutaMap = {}; rutas.forEach((r) => { rutaMap[r.id] = r; });
+    const out = [];
+    paradas.forEach((p) => {
+      if (p.tipo !== 'recogida') return;
+      if (p.recibidoBodegaEn) return;
+      if (!['pendiente', 'en_camino'].includes(p.estado)) return;
+      const ruta = rutaMap[p.rutaId];
+      if (!ruta?.fecha || ruta.fecha > hoy) return; // sólo lo que ya tocó
+      const rem = remisionMap[p.remisionId];
+      const ev = rem ? eventosMap[rem.cotizacionId] : null;
+      if (!ev) return;
+      out.push({ parada: p, ev, ruta });
+    });
+    out.sort((a, b) => a.ruta.fecha.localeCompare(b.ruta.fecha)); // más viejo primero
+    return out;
+  }, [paradas, rutas, remisionMap, eventosMap]);
 
   // Remisiones agrupadas por estado
   const porEstado = useMemo(() => {
@@ -188,7 +232,8 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
       <div className="flex items-center flex-wrap gap-1 border-b border-border">
         {TABS.map((t) => {
           const { Icon } = t;
-          const count = t.key === 'danos' ? stats.danosNoCobrados
+          const count = t.key === 'por_recibir' ? desmontajesPorRecibir.length
+            : t.key === 'danos' ? stats.danosNoCobrados
             : t.estado === 'pendiente_armado' ? stats.porArmar
             : t.estado === 'armada' ? stats.armadas
             : t.estado === 'en_uso' ? stats.enUso
@@ -218,7 +263,7 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
       </div>
 
       {/* Búsqueda */}
-      {tab !== 'resumen' && (
+      {tab !== 'resumen' && tab !== 'por_recibir' && (
         <div className="relative max-w-md">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
           <input
@@ -237,7 +282,14 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
           necesitaSemana={necesitaSemana}
           proximosDespachos={proximosDespachos}
           stats={stats}
+          porRecibir={desmontajesPorRecibir.length}
           onIrPorArmar={() => setTab('por_armar')}
+          onIrPorRecibir={() => setTab('por_recibir')}
+        />
+      ) : tab === 'por_recibir' ? (
+        <ListaPorRecibir
+          items={desmontajesPorRecibir}
+          onRecibir={(it) => setRecepcion({ parada: it.parada, ev: it.ev, fechaProgramada: it.ruta.fecha })}
         />
       ) : tab !== 'danos' ? (
         <ListaRemisiones
@@ -285,6 +337,66 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
           }}
         />
       )}
+
+      {recepcion && (
+        <ModalRecepcionBodega
+          open
+          parada={recepcion.parada}
+          ev={recepcion.ev}
+          fechaProgramada={recepcion.fechaProgramada}
+          currentUser={currentUser}
+          onClose={() => setRecepcion(null)}
+          onConfirmada={async () => { setRecepcion(null); await reloadParadas(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Lista de desmontajes por recibir en bodega (trabajo del día siguiente)
+// ---------------------------------------------------------------------
+function ListaPorRecibir({ items, onRecibir }) {
+  const hoy = hoyIso();
+  if (items.length === 0) {
+    return (
+      <div className="card p-10 text-center">
+        <Warehouse className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
+        <div className="text-sm font-semibold mb-1">Nada por recibir 🎉</div>
+        <div className="text-xs text-fg-muted">
+          Cuando un desmontaje programado pase de fecha, aparecerá acá para que confirmes que el material llegó a bodega.
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <div className="text-[11px] text-fg-muted">
+        Confirma que el material recogido efectivamente llegó. Lo más antiguo primero.
+      </div>
+      <div className="card divide-y divide-border overflow-hidden">
+        {items.map(({ parada, ev, ruta }) => {
+          const atrasado = ruta.fecha < hoy;
+          return (
+            <div key={parada.id} className="p-3 flex items-center gap-3 flex-wrap hover:bg-surface-sunken/40 transition">
+              <div className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${atrasado ? 'bg-red-500' : 'bg-amber-500'}`} />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-300 border-purple-200 dark:border-purple-500/30">Desmontaje</span>
+                  <span className="text-[13px] font-semibold truncate">{ev.razonSocial || 'Sin cliente'}</span>
+                </div>
+                <div className="text-[11px] text-fg-muted mt-0.5">
+                  Programado {fmtFechaCorta(ruta.fecha)}
+                  {atrasado && <span className="text-red-600 dark:text-red-400 font-semibold"> · atrasado</span>}
+                </div>
+              </div>
+              <button onClick={() => onRecibir({ parada, ev, ruta })} className="btn-primary text-[11px] flex-shrink-0">
+                <PackageCheck className="w-3.5 h-3.5" /> Recibir
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -292,11 +404,28 @@ export function BodegaView({ events, remisionesApi, currentUser }) {
 // ---------------------------------------------------------------------
 // Resumen (dashboard de bodega)
 // ---------------------------------------------------------------------
-function ResumenBodega({ necesitaSemana, proximosDespachos, stats, onIrPorArmar }) {
+function ResumenBodega({ necesitaSemana, proximosDespachos, stats, porRecibir = 0, onIrPorArmar, onIrPorRecibir }) {
   const totalUnidades = necesitaSemana.reduce((s, p) => s + p.cantidad, 0);
 
   return (
     <div className="space-y-5">
+      {/* Desmontajes por recibir — confirmar que el material llegó a bodega */}
+      {porRecibir > 0 && (
+        <button
+          onClick={onIrPorRecibir}
+          className="w-full card p-4 text-left hover:bg-surface-sunken/40 transition flex items-center gap-3 ring-1 ring-amber-400/40"
+        >
+          <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center flex-shrink-0">
+            <Warehouse className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold">{porRecibir} {porRecibir === 1 ? 'desmontaje por recibir' : 'desmontajes por recibir'}</div>
+            <div className="text-[11px] text-fg-muted">Confirma que el material recogido llegó a bodega · toca aquí</div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-fg-subtle ml-auto flex-shrink-0" />
+        </button>
+      )}
+
       {/* Alertas accionables */}
       {(stats.urgentes > 0 || stats.valorDanosSinCobrar > 0) && (
         <div className="grid sm:grid-cols-2 gap-3">

@@ -68,6 +68,10 @@ function rowToParada(r) {
     firmaUrl: r.firma_url || '',
     fotoMontajeUrl: r.foto_montaje_url || '',
     observaciones: r.observaciones || '',
+    recibidoBodegaEn: r.recibido_bodega_en || null,
+    recibidoBodegaPor: r.recibido_bodega_por || null,
+    recibidoBodegaCompleto: r.recibido_bodega_completo,
+    recibidoBodegaObs: r.recibido_bodega_obs || '',
     creadoEn: r.creado_en
   };
 }
@@ -264,6 +268,34 @@ export async function cerrarParada(paradaId, estado, { motivo, tipo, cliente } =
     entidadId: paradaId,
     despues: { estado, tipo: tipo || null, cliente: cliente || null },
     observaciones: estado === 'no_realizada' ? (motivo || '').trim() || 'Sin motivo' : null
+  }, currentUser);
+
+  return { ok: true };
+}
+
+// Recepción en bodega de un desmontaje: bodega confirma que el material
+// recogido llegó (completo o con novedad). Cierra el ciclo del desmontaje.
+export async function recibirEnBodega(paradaId, { completo, obs, cliente } = {}, currentUser) {
+  if (!supabase || !paradaId) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  const update = {
+    estado: 'completada',
+    hora_real: new Date().toISOString(),
+    recibido_bodega_en: new Date().toISOString(),
+    recibido_bodega_por: currentUser?.id || null,
+    recibido_bodega_completo: completo === true,
+    recibido_bodega_obs: (obs || '').trim() || null,
+    actualizado_en: new Date().toISOString()
+  };
+  const { error } = await supabase.from('rutas_paradas').update(update).eq('id', paradaId);
+  if (error) return { ok: false, error: error.message };
+
+  await audit({
+    modulo: 'logistica',
+    accion: 'recepcion_bodega',
+    entidadTipo: 'rutas_paradas',
+    entidadId: paradaId,
+    despues: { recibido: true, completo: completo === true, cliente: cliente || null },
+    observaciones: completo === true ? 'Llegó completo' : `Con novedad: ${(obs || '').trim() || 'sin detalle'}`
   }, currentUser);
 
   return { ok: true };

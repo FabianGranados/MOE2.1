@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   AlertTriangle, Car, CheckCircle2, ChevronLeft, ChevronRight, Clock, Eye, FileText, GripVertical, Lock,
-  MapPin, MessageCircle, Navigation, Sparkles, StickyNote, Truck, UserPlus, Users, Warehouse, X, XCircle
+  MapPin, MessageCircle, Navigation, PackageCheck, Sparkles, StickyNote, Truck, UserPlus, Users, Warehouse, X, XCircle
 } from 'lucide-react';
 import {
   DndContext, closestCenter, PointerSensor, TouchSensor, KeyboardSensor, useSensor, useSensors
@@ -18,6 +18,7 @@ import {
   actualizarOrdenParadas, eliminarRuta, cerrarParada
 } from '../../data/logistica.js';
 import { generarProgramacionPDF } from './pdfProgramacion.js';
+import { ModalRecepcionBodega } from './ModalRecepcionBodega.jsx';
 
 const FRANJAS = { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' };
 const ESTADOS_PARADA_ACTIVOS = ['pendiente', 'en_camino', 'completada'];
@@ -79,6 +80,7 @@ export function ProgramacionView({
 }) {
   const [fecha, setFecha] = useState(manianaIso());
   const [detalle, setDetalle] = useState(null); // { ev, tipo }
+  const [recepcion, setRecepcion] = useState(null); // { parada, ev, fechaProgramada }
 
   const eventosMap = useMemo(() => {
     const m = {}; (events || []).forEach((e) => { m[e.id] = e; }); return m;
@@ -153,34 +155,36 @@ export function ProgramacionView({
     return m;
   }, [paradas]);
 
-  // Paradas vencidas SIN confirmar: la fecha del evento ya pasó y nadie marcó
-  // si se hizo. Aquí se delata el desmontaje olvidado. Desmontajes primero.
+  const rutaMap = useMemo(() => {
+    const m = {}; (rutas || []).forEach((r) => { m[r.id] = r; }); return m;
+  }, [rutas]);
+
+  // Paradas vencidas sin gestionar: su ruta era de un día que YA pasó y siguen
+  // abiertas. Desmontajes (= por recibir en bodega) primero. Aquí se delata el
+  // desmontaje olvidado y la mercancía que nadie confirmó en bodega.
   const vencidas = useMemo(() => {
     const hoy = hoyIso();
-    const rutaMap = {}; (rutas || []).forEach((r) => { rutaMap[r.id] = r; });
     const out = [];
     (paradas || []).forEach((p) => {
       if (!['pendiente', 'en_camino'].includes(p.estado)) return;
+      const ruta = rutaMap[p.rutaId] || null;
+      const due = ruta?.fecha;
+      if (!due || due >= hoy) return; // solo lo que ya pasó de fecha
       const rem = remisionesMap[p.remisionId];
       const ev = rem ? eventosMap[rem.cotizacionId] : null;
       if (!ev) return;
-      const info = p.tipo === 'recogida' ? ev.desmontaje : ev.montaje;
-      const due = info?.fecha;
-      if (!due || due >= hoy) return; // solo lo que ya venció
-      const ruta = rutaMap[p.rutaId] || null;
       out.push({ parada: p, ev, tipo: p.tipo, due, ruta });
     });
-    // Desmontajes primero (inventario en sitio), luego más vencido primero
     out.sort((a, b) => {
-      const da = a.tipo === 'recogida' ? 0 : 1;
+      const da = a.tipo === 'recogida' ? 0 : 1; // desmontajes primero
       const db = b.tipo === 'recogida' ? 0 : 1;
       if (da !== db) return da - db;
       return a.due.localeCompare(b.due);
     });
     return out;
-  }, [paradas, rutas, remisionesMap, eventosMap]);
+  }, [paradas, rutaMap, remisionesMap, eventosMap]);
 
-  // Cierre del ciclo de una parada (confirmada / no se hizo / reabrir)
+  // Cierre de un MONTAJE (se hizo / no se hizo / reabrir)
   const cerrar = async (parada, estado, ctx = {}) => {
     let motivo;
     if (estado === 'no_realizada') {
@@ -195,6 +199,12 @@ export function ProgramacionView({
       : 'Reabierta'
     );
     await onReload();
+  };
+
+  // Abre el modal de recepción en bodega para un DESMONTAJE
+  const abrirRecepcion = (parada, ev) => {
+    const ruta = rutaMap[parada.rutaId];
+    setRecepcion({ parada, ev, fechaProgramada: ruta?.fecha });
   };
 
   // -------- acciones --------
@@ -326,9 +336,14 @@ export function ProgramacionView({
 
   return (
     <div className="space-y-4">
-      {/* Alerta: paradas vencidas sin confirmar (el desmontaje olvidado se delata acá) */}
+      {/* Alerta: paradas vencidas sin gestionar (desmontaje olvidado / por recibir) */}
       {vencidas.length > 0 && (
-        <PanelVencidas vencidas={vencidas} onCerrar={cerrar} onVerDetalle={(ev, tipo) => setDetalle({ ev, tipo })} />
+        <PanelVencidas
+          vencidas={vencidas}
+          onCerrar={cerrar}
+          onRecibir={abrirRecepcion}
+          onVerDetalle={(ev, tipo) => setDetalle({ ev, tipo })}
+        />
       )}
 
       {/* Selector de fecha */}
@@ -409,6 +424,7 @@ export function ProgramacionView({
                 onSetHora={(hora) => setRutaCampo(ruta.id, { horaSalidaEstimada: hora })}
                 onSetNotas={(notas) => setRutaCampo(ruta.id, { notas })}
                 onCerrarParada={cerrar}
+                onRecibirBodega={abrirRecepcion}
                 onQuitarParada={quitar}
                 onPersistirOrden={persistirOrden}
                 onOrdenarSugerido={ordenarSugerido}
@@ -448,6 +464,18 @@ export function ProgramacionView({
       {detalle && (
         <ModalDetalleStop detalle={detalle} onClose={() => setDetalle(null)} />
       )}
+
+      {recepcion && (
+        <ModalRecepcionBodega
+          open
+          parada={recepcion.parada}
+          ev={recepcion.ev}
+          fechaProgramada={recepcion.fechaProgramada}
+          currentUser={currentUser}
+          onClose={() => setRecepcion(null)}
+          onConfirmada={async () => { setRecepcion(null); await onReload(); }}
+        />
+      )}
     </div>
   );
 }
@@ -455,7 +483,7 @@ export function ProgramacionView({
 // ---------------------------------------------------------------------
 // Panel de alerta: paradas vencidas sin confirmar (desmontajes primero)
 // ---------------------------------------------------------------------
-function PanelVencidas({ vencidas, onCerrar, onVerDetalle }) {
+function PanelVencidas({ vencidas, onCerrar, onRecibir, onVerDetalle }) {
   const desmontajes = vencidas.filter((v) => v.tipo === 'recogida').length;
   const TOPE = 12;
   const visibles = vencidas.slice(0, TOPE);
@@ -465,14 +493,14 @@ function PanelVencidas({ vencidas, onCerrar, onVerDetalle }) {
       <div className="flex items-center gap-2 mb-1">
         <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0" />
         <span className="text-sm font-bold text-red-700 dark:text-red-300">
-          {vencidas.length} {vencidas.length === 1 ? 'parada vencida sin confirmar' : 'paradas vencidas sin confirmar'}
+          {vencidas.length} {vencidas.length === 1 ? 'parada vencida sin gestionar' : 'paradas vencidas sin gestionar'}
         </span>
       </div>
       <div className="text-[11px] text-fg-muted mb-2.5">
-        Ya pasó la fecha y nadie marcó si se hicieron.
+        Ya pasó la fecha y nadie las cerró.
         {desmontajes > 0 && (
           <span className="text-red-600 dark:text-red-400 font-semibold">
-            {' '}{desmontajes} {desmontajes === 1 ? 'es un desmontaje' : 'son desmontajes'} — el mobiliario podría seguir en el sitio.
+            {' '}{desmontajes} {desmontajes === 1 ? 'es un desmontaje por recibir en bodega' : 'son desmontajes por recibir en bodega'}.
           </span>
         )}
       </div>
@@ -486,15 +514,24 @@ function PanelVencidas({ vencidas, onCerrar, onVerDetalle }) {
                 : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
               }`}>{TIPO_LABEL[v.tipo]}</span>
               <span className="text-[11px] font-semibold truncate flex-1 min-w-0">{v.ev.razonSocial || 'Sin cliente'}</span>
-              <span className="text-[10px] text-fg-muted whitespace-nowrap">debió ser {fmtFechaCorta(v.due)}</span>
+              <span className="text-[10px] text-fg-muted whitespace-nowrap">era {fmtFechaCorta(v.due)}</span>
               <button onClick={() => onVerDetalle(v.ev, v.tipo)} className="btn-icon w-6 h-6" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
-              <BotonesCierre estado={v.parada.estado} onCerrar={(estado) => onCerrar(v.parada, estado, { tipo: v.tipo, cliente: v.ev.razonSocial })} />
+              {desmontaje ? (
+                <button
+                  onClick={() => onRecibir(v.parada, v.ev)}
+                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-brand border border-brand/40 rounded-full px-2 py-0.5 hover:bg-brand/10"
+                >
+                  <PackageCheck className="w-3 h-3" /> Recibir en bodega
+                </button>
+              ) : (
+                <BotonesCierre estado={v.parada.estado} onCerrar={(estado) => onCerrar(v.parada, estado, { tipo: v.tipo, cliente: v.ev.razonSocial })} />
+              )}
             </div>
           );
         })}
         {resto > 0 && (
           <div className="text-[11px] text-fg-muted text-center pt-1">
-            y {resto} {resto === 1 ? 'parada vencida más' : 'paradas vencidas más'} sin confirmar
+            y {resto} {resto === 1 ? 'parada vencida más' : 'paradas vencidas más'} sin gestionar
           </div>
         )}
       </div>
@@ -647,7 +684,7 @@ function PersonalPicker({ personal, personalMap, selectedIds, onChange, disabled
 // ---------------------------------------------------------------------
 function CarroCard({
   ruta, veh, cuadrilla, personalNombres, paradas, remisionesMap, eventosMap,
-  onSetHora, onSetNotas, onCerrarParada, onQuitarParada, onPersistirOrden, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
+  onSetHora, onSetNotas, onCerrarParada, onRecibirBodega, onQuitarParada, onPersistirOrden, onOrdenarSugerido, onWhatsApp, onPDF, onEliminar, onVerDetalle
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -740,8 +777,9 @@ function CarroCard({
                 const info = ev ? (p.tipo === 'recogida' ? ev.desmontaje : ev.montaje) : null;
                 return (
                   <ParadaSortable
-                    key={p.id} parada={p} indice={i} ev={ev} info={info}
-                    onVerDetalle={onVerDetalle} onQuitar={onQuitarParada} onCerrar={onCerrarParada}
+                    key={p.id} parada={p} indice={i} ev={ev} info={info} rutaFecha={ruta.fecha}
+                    onVerDetalle={onVerDetalle} onQuitar={onQuitarParada}
+                    onCerrar={onCerrarParada} onRecibirBodega={onRecibirBodega}
                   />
                 );
               })}
@@ -873,12 +911,15 @@ function BodegaCard({ ruta, bodega, paradas, remisionesMap, eventosMap, onCerrar
 }
 
 // Fila de parada arrastrable (drag handle a la izquierda)
-function ParadaSortable({ parada: p, indice: i, ev, info, onVerDetalle, onQuitar, onCerrar }) {
+function ParadaSortable({ parada: p, indice: i, ev, info, rutaFecha, onVerDetalle, onQuitar, onCerrar, onRecibirBodega }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: p.id });
   const cerrada = info?.tipo === 'cerrado';
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 };
   const hecha = p.estado === 'completada';
   const noHecha = p.estado === 'no_realizada';
+  const esDesmontaje = p.tipo === 'recogida';
+  // Sólo se gestiona el día de la ruta o después (no antes de tiempo)
+  const yaLlego = !rutaFecha || rutaFecha <= hoyIso();
   const ctx = { tipo: p.tipo, cliente: ev?.razonSocial };
   return (
     <div ref={setNodeRef} style={style}
@@ -909,7 +950,11 @@ function ParadaSortable({ parada: p, indice: i, ev, info, onVerDetalle, onQuitar
             <Navigation className="w-3 h-3 flex-shrink-0" /><span className="truncate underline decoration-dotted">{ev.direccion}</span>
           </a>
         )}
-        {onCerrar && <BotonesCierre estado={p.estado} onCerrar={(estado) => onCerrar(p, estado, ctx)} />}
+        <ControlParada
+          parada={p} ev={ev} esDesmontaje={esDesmontaje} yaLlego={yaLlego}
+          onCerrar={onCerrar ? (estado) => onCerrar(p, estado, ctx) : null}
+          onRecibirBodega={onRecibirBodega}
+        />
       </div>
       <div className="flex items-center gap-0.5 flex-shrink-0">
         <button onClick={() => ev && onVerDetalle(ev, p.tipo)} className="btn-icon w-6 h-6" title="Ver detalle"><Eye className="w-3.5 h-3.5" /></button>
@@ -917,6 +962,36 @@ function ParadaSortable({ parada: p, indice: i, ev, info, onVerDetalle, onQuitar
       </div>
     </div>
   );
+}
+
+// Control de gestión de una parada según tipo y si ya llegó su día.
+// Montaje → se hizo / no se hizo. Desmontaje → recibir en bodega.
+function ControlParada({ parada: p, ev, esDesmontaje, yaLlego, onCerrar, onRecibirBodega }) {
+  if (esDesmontaje) {
+    if (p.recibidoBodegaEn) {
+      return (
+        <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+          <PackageCheck className="w-3.5 h-3.5" /> Recibida en bodega{p.recibidoBodegaCompleto === false ? ' · con novedad' : ''}
+        </span>
+      );
+    }
+    if (!yaLlego) {
+      return <span className="block mt-1 text-[10px] text-fg-subtle italic">Se recibe en bodega el día del desmontaje</span>;
+    }
+    return (
+      <button
+        onClick={() => onRecibirBodega?.(p, ev)}
+        className="inline-flex items-center gap-1 mt-1 text-[10px] font-semibold text-brand border border-brand/40 rounded-full px-2 py-0.5 hover:bg-brand/10"
+      >
+        <PackageCheck className="w-3 h-3" /> Recibir en bodega
+      </button>
+    );
+  }
+  // Montaje
+  if (!yaLlego) {
+    return <span className="block mt-1 text-[10px] text-fg-subtle italic">Se confirma el día del montaje</span>;
+  }
+  return onCerrar ? <BotonesCierre estado={p.estado} onCerrar={onCerrar} /> : null;
 }
 
 // Control compacto de cierre: confirmar / no se hizo / reabrir.
