@@ -11,8 +11,12 @@ import { useFileDrop } from '../../hooks/useFileDrop.js';
 import {
   fetchItems, crearItemsLote, actualizarItem, actualizarProducto,
   cambioEstadoMasivo, eliminarItem, fetchMovimientosItem, exportarItemsCSV,
-  subirFotoProducto
+  subirFotoProducto, darDeBajaProducto, reactivarProducto
 } from '../../data/inventario.js';
+import { Confirm } from '../shared/Confirm.jsx';
+
+// Eliminar/dar de baja → solo gerencia + CAC (anti-fraude).
+const ROLES_ELIMINAR = new Set(['gerencia_general', 'coord_admin_control']);
 
 const ESTADOS = [
   { value: 'disponible', label: 'Disponible',   color: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30' },
@@ -38,6 +42,9 @@ export function ModalProductoDetalle({ open, onClose, producto, categorias, curr
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [agregando, setAgregando] = useState(false);
   const [editandoProd, setEditandoProd] = useState(false);
+  const [confirmBaja, setConfirmBaja] = useState(false);
+  const puedeEliminar = ROLES_ELIMINAR.has(currentUser?.rol);
+  const inactivo = producto.activo === false;
   const [seleccionados, setSeleccionados] = useState(new Set());
   const [historialItem, setHistorialItem] = useState(null);
   const [datosProd, setDatosProd] = useState({
@@ -150,6 +157,24 @@ export function ModalProductoDetalle({ open, onClose, producto, categorias, curr
                 <button onClick={() => setEditandoProd(true)} className="btn-ghost text-[11px] w-full mt-2">
                   <Edit3 className="w-3.5 h-3.5" /> Editar producto
                 </button>
+              )}
+              {puedeEliminar && (
+                inactivo ? (
+                  <button
+                    onClick={async () => {
+                      const res = await reactivarProducto(producto.id, currentUser);
+                      if (res.ok) { toast.success('Producto reactivado'); if (onCambio) await onCambio(); onClose(); }
+                      else toast.error('No se pudo reactivar', { description: res.error });
+                    }}
+                    className="btn-ghost text-[11px] w-full mt-1 text-emerald-600 hover:text-emerald-700"
+                  >
+                    <PackagePlus className="w-3.5 h-3.5" /> Reactivar producto
+                  </button>
+                ) : (
+                  <button onClick={() => setConfirmBaja(true)} className="btn-ghost text-[11px] w-full mt-1 text-red-500 hover:text-red-600">
+                    <Trash2 className="w-3.5 h-3.5" /> Dar de baja
+                  </button>
+                )
               )}
             </div>
           ) : (
@@ -303,6 +328,20 @@ export function ModalProductoDetalle({ open, onClose, producto, categorias, curr
           onClose={() => setHistorialItem(null)}
         />
       )}
+
+      <Confirm
+        open={confirmBaja}
+        title="¿Dar de baja el producto?"
+        description={`"${producto.nombre}" se ocultará del inventario y del catálogo, pero conserva su historial y unidades. Podrás reactivarlo después.`}
+        confirmLabel="Dar de baja"
+        onCancel={() => setConfirmBaja(false)}
+        onConfirm={async () => {
+          const res = await darDeBajaProducto(producto.id, null, currentUser);
+          setConfirmBaja(false);
+          if (res.ok) { toast.success('Producto dado de baja'); if (onCambio) await onCambio(); onClose(); }
+          else toast.error('No se pudo dar de baja', { description: res.error });
+        }}
+      />
     </Modal>
   );
 }

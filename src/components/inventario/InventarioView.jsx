@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   AlertTriangle, Box, Boxes, ChevronLeft, ChevronRight, Download, Edit, Filter,
-  FolderPlus, ImageDown, Loader2, Package, Plus, Search, ShieldAlert, Upload, Wrench, X
+  FolderPlus, ImageDown, Loader2, Package, Plus, Search, ShieldAlert, Trash2, Upload, Wrench, X
 } from 'lucide-react';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
+import { Confirm } from '../shared/Confirm.jsx';
 import { CategoryIcon } from './CategoryIcon.jsx';
 import { fmtFechaCorta, money } from '../../utils/format.js';
 import {
@@ -23,6 +24,8 @@ const ROLES_PUEDEN_GESTIONAR = new Set([
 ]);
 // Los sets llevan precio → solo comercial/gerencia (logística/bodega NO).
 const ROLES_PUEDEN_SETS = new Set(['gerencia_general', 'direccion_comercial']);
+// Eliminar/dar de baja en inventario → solo gerencia + CAC (anti-fraude).
+const ROLES_ELIMINAR = new Set(['gerencia_general', 'coord_admin_control']);
 
 export function InventarioView({ currentUser, catalogoApi }) {
   const [categorias, setCategorias] = useState([]);
@@ -41,11 +44,14 @@ export function InventarioView({ currentUser, catalogoApi }) {
   const [optimizando, setOptimizando] = useState(null);  // {hechos,total} | null
   const [nuevoSet, setNuevoSet] = useState(null);        // {} (nuevo) | set | null
   const [sets, setSets] = useState([]);
+  const [borrarSet, setBorrarSet] = useState(null);      // set a eliminar | null
 
   const puedeGestionar = ROLES_PUEDEN_GESTIONAR.has(currentUser?.rol);
   const puedeSets = ROLES_PUEDEN_SETS.has(currentUser?.rol) && !!catalogoApi;
+  const puedeEliminar = ROLES_ELIMINAR.has(currentUser?.rol);
 
-  const reloadSets = async () => { if (puedeSets) setSets(await fetchSets().catch(() => [])); };
+  const verSets = puedeSets || puedeEliminar;
+  const reloadSets = async () => { if (verSets) setSets(await fetchSets().catch(() => [])); };
 
   const optimizarFotos = async () => {
     if (optimizando) return;
@@ -110,13 +116,13 @@ export function InventarioView({ currentUser, catalogoApi }) {
 
   // Sets visibles según la categoría/búsqueda (solo comercial/gerencia).
   const setsVisibles = useMemo(() => {
-    if (!puedeSets) return [];
+    if (!verSets) return [];
     return sets.filter((s) => {
       if (categoriaFiltro !== 'todas' && s.coleccionId !== categoriaFiltro) return false;
       if (busqueda.trim()) return s.nombre.toLowerCase().includes(busqueda.toLowerCase());
       return true;
     });
-  }, [sets, puedeSets, categoriaFiltro, busqueda]);
+  }, [sets, verSets, categoriaFiltro, busqueda]);
 
   const agrupado = useMemo(() => {
     const groups = {};
@@ -299,15 +305,20 @@ export function InventarioView({ currentUser, catalogoApi }) {
         </div>
       </div>
 
-      {/* Sets (combos) — solo comercial/gerencia, llevan precio */}
-      {puedeSets && setsVisibles.length > 0 && (
+      {/* Sets (combos) — comercial/gerencia/CAC; llevan precio */}
+      {verSets && setsVisibles.length > 0 && (
         <div className="mb-5">
           <h2 className="text-xs font-bold uppercase tracking-wider text-fg-muted mb-2 flex items-center gap-1">
             <Boxes className="w-3.5 h-3.5" /> Sets <span className="text-fg-subtle">· {setsVisibles.length}</span>
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {setsVisibles.map((s) => (
-              <CardSet key={s.id} set={s} onAbrir={() => setNuevoSet(s)} />
+              <CardSet
+                key={s.id}
+                set={s}
+                onAbrir={puedeSets ? () => setNuevoSet(s) : undefined}
+                onEliminar={puedeEliminar ? () => setBorrarSet(s) : undefined}
+              />
             ))}
           </div>
         </div>
@@ -410,6 +421,20 @@ export function InventarioView({ currentUser, catalogoApi }) {
           currentUser={currentUser}
         />
       )}
+
+      <Confirm
+        open={!!borrarSet}
+        title="¿Eliminar set?"
+        description={borrarSet ? `"${borrarSet.nombre}" se quitará del catálogo. Las piezas del inventario NO se tocan.` : ''}
+        confirmLabel="Eliminar"
+        onCancel={() => setBorrarSet(null)}
+        onConfirm={async () => {
+          const res = await catalogoApi.eliminarSet(borrarSet.id, currentUser);
+          setBorrarSet(null);
+          if (res.ok) { toast.success('Set eliminado'); await reloadSets(); }
+          else toast.error('No se pudo eliminar', { description: res.error });
+        }}
+      />
     </div>
   );
 }
@@ -473,10 +498,14 @@ function CardProducto({ producto, onAbrir }) {
   const semaforo = producto.cantDisponible === 0 ? 'agotado'
     : producto.cantDisponible <= 2 ? 'bajo'
     : 'ok';
+  const inactivo = producto.activo === false;
   return (
-    <button onClick={onAbrir} className="card overflow-hidden hover:border-brand/40 transition text-left">
-      <div className="aspect-square bg-surface-sunken overflow-hidden">
+    <button onClick={onAbrir} className={`card overflow-hidden hover:border-brand/40 transition text-left ${inactivo ? 'opacity-60' : ''}`}>
+      <div className="aspect-square bg-surface-sunken overflow-hidden relative">
         <FotoProducto foto={producto.fotoUrl} nombre={producto.nombre} />
+        {inactivo && (
+          <span className="absolute top-2 left-2 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-stone-800/85 text-white">Dado de baja</span>
+        )}
       </div>
       <div className="p-2.5">
         <div className="text-[12px] font-semibold line-clamp-2 leading-tight mb-1">{producto.nombre}</div>
@@ -507,31 +536,42 @@ function CardProducto({ producto, onAbrir }) {
   );
 }
 
-function CardSet({ set, onAbrir }) {
+function CardSet({ set, onAbrir, onEliminar }) {
   return (
-    <button onClick={onAbrir} className="card overflow-hidden hover:border-brand/40 transition text-left ring-1 ring-brand/15">
-      <div className="aspect-square bg-surface-sunken overflow-hidden relative">
-        {set.foto
-          ? <img src={set.foto} alt={set.nombre} className="w-full h-full object-cover" />
-          : <div className="w-full h-full flex items-center justify-center text-fg-subtle"><Boxes className="w-8 h-8" /></div>}
-        <span className="absolute top-2 left-2 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand text-white">
-          <Boxes className="w-2.5 h-2.5" /> Set
-        </span>
-        {!set.publicado && (
-          <span className="absolute top-2 right-2 chip bg-stone-700/90 text-white border-transparent">Oculto</span>
-        )}
-      </div>
-      <div className="p-2.5">
-        <div className="text-[12px] font-semibold line-clamp-2 leading-tight mb-1">{set.nombre}</div>
-        <div className="text-[10px] text-fg-subtle mb-1.5">{set.piezas.length} pieza{set.piezas.length !== 1 ? 's' : ''}</div>
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-bold tabular-nums text-fg">{set.precio > 0 ? money(set.precio) : 'Sin precio'}</span>
-          <span className={`text-[10px] font-semibold ${set.disponible > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
-            {set.disponible > 0 ? `${set.disponible} armables` : 'Sin stock'}
+    <div className="card overflow-hidden ring-1 ring-brand/15 relative group">
+      <button onClick={onAbrir} disabled={!onAbrir} className="block w-full text-left disabled:cursor-default">
+        <div className="aspect-square bg-surface-sunken overflow-hidden relative">
+          {set.foto
+            ? <img src={set.foto} alt={set.nombre} className="w-full h-full object-cover" />
+            : <div className="w-full h-full flex items-center justify-center text-fg-subtle"><Boxes className="w-8 h-8" /></div>}
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand text-white">
+            <Boxes className="w-2.5 h-2.5" /> Set
           </span>
+          {!set.publicado && (
+            <span className="absolute bottom-2 right-2 chip bg-stone-700/90 text-white border-transparent">Oculto</span>
+          )}
         </div>
-      </div>
-    </button>
+        <div className="p-2.5">
+          <div className="text-[12px] font-semibold line-clamp-2 leading-tight mb-1">{set.nombre}</div>
+          <div className="text-[10px] text-fg-subtle mb-1.5">{set.piezas.length} pieza{set.piezas.length !== 1 ? 's' : ''}</div>
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold tabular-nums text-fg">{set.precio > 0 ? money(set.precio) : 'Sin precio'}</span>
+            <span className={`text-[10px] font-semibold ${set.disponible > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+              {set.disponible > 0 ? `${set.disponible} armables` : 'Sin stock'}
+            </span>
+          </div>
+        </div>
+      </button>
+      {onEliminar && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onEliminar(); }}
+          title="Eliminar set"
+          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-stone-900/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-red-600 transition"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
   );
 }
 

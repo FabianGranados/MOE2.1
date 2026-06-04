@@ -4,6 +4,7 @@
 
 import { supabase } from './supabase.js';
 import { comprimirImagen } from '../utils/imagen.js';
+import { audit } from './audit.js';
 
 // ---------------------------------------------------------------------
 // MAPEO
@@ -173,6 +174,33 @@ export async function actualizarProducto(id, patch) {
   const { error } = await supabase
     .from('inventario_productos').update(row).eq('id', id);
   if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+// Dar de baja un producto (activo=false). Solo gerencia/CAC (lo refuerza un
+// trigger + esta UI). Reversible con reactivarProducto. Conserva historial.
+export async function darDeBajaProducto(id, motivo, currentUser) {
+  if (!supabase || !id) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  const { error } = await supabase
+    .from('inventario_productos')
+    .update({ activo: false, actualizado_en: new Date().toISOString() })
+    .eq('id', id);
+  if (error) return { ok: false, error: error.message };
+  await audit({
+    modulo: 'inventario', accion: 'dar_de_baja', entidadTipo: 'producto',
+    entidadId: id, observaciones: motivo || null
+  }, currentUser);
+  return { ok: true };
+}
+
+export async function reactivarProducto(id, currentUser) {
+  if (!supabase || !id) return { ok: false, error: 'PARAMS_INVALIDOS' };
+  const { error } = await supabase
+    .from('inventario_productos')
+    .update({ activo: true, actualizado_en: new Date().toISOString() })
+    .eq('id', id);
+  if (error) return { ok: false, error: error.message };
+  await audit({ modulo: 'inventario', accion: 'reactivar', entidadTipo: 'producto', entidadId: id }, currentUser);
   return { ok: true };
 }
 

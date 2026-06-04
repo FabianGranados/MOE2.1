@@ -7,10 +7,14 @@ import { money } from '../../utils/format.js';
 import { fetchDisponibilidad } from '../../data/sets.js';
 import { SetFields, dispDeSet } from './SetFields.jsx';
 
+// Solo Gerencia + CAC pueden eliminar (anti-fraude).
+const ROLES_ELIMINAR = new Set(['gerencia_general', 'coord_admin_control']);
+
 export function SetsPanel({ catalogoApi, currentUser }) {
   const { sets, catalogo, colecciones, guardarSet, eliminarSet, hydrated } = catalogoApi;
   const [editando, setEditando] = useState(null);   // set | {} (nuevo) | null
   const [borrar, setBorrar] = useState(null);
+  const puedeEliminar = ROLES_ELIMINAR.has(currentUser?.rol);
 
   return (
     <div>
@@ -55,9 +59,11 @@ export function SetsPanel({ catalogoApi, currentUser }) {
                   <button onClick={() => setEditando(s)} className="btn-ghost text-[11px] flex-1">
                     <Pencil className="w-3.5 h-3.5" /> Editar
                   </button>
-                  <button onClick={() => setBorrar(s)} className="btn-ghost text-[11px] text-red-500 hover:text-red-600">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {puedeEliminar && (
+                    <button onClick={() => setBorrar(s)} className="btn-ghost text-[11px] text-red-500 hover:text-red-600">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -71,6 +77,8 @@ export function SetsPanel({ catalogoApi, currentUser }) {
         categorias={colecciones}
         onClose={() => setEditando(null)}
         onSave={guardarSet}
+        onDelete={eliminarSet}
+        canDelete={puedeEliminar}
         currentUser={currentUser}
       />
 
@@ -93,11 +101,12 @@ export function SetsPanel({ catalogoApi, currentUser }) {
 
 const VACIO = { nombre: '', precio: 0, descripcion: '', coleccionId: '', publicado: true, fotoUrl: '' };
 
-export function EditorSet({ set, productos, categorias, onClose, onSave, currentUser }) {
+export function EditorSet({ set, productos, categorias, onClose, onSave, onDelete, canDelete, currentUser }) {
   const abierto = !!set;
   const [form, setForm] = useState(VACIO);
   const [piezas, setPiezas] = useState([]);   // [{ productoId, nombre, foto, cantidad }]
   const [busy, setBusy] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
   const [disp, setDisp] = useState({});       // productoId → disponibles
 
   // Carga el set al abrir + trae disponibilidad de inventario.
@@ -139,9 +148,15 @@ export function EditorSet({ set, productos, categorias, onClose, onSave, current
       size="2xl"
       footer={
         <div className="flex items-center justify-between gap-2">
-          <span className={`text-[11px] font-semibold ${dispSet > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-            {piezas.length === 0 ? 'Sin piezas' : dispSet > 0 ? `Se pueden armar ${dispSet} set(s) hoy` : 'Sin stock para armar (igual se guarda)'}
-          </span>
+          {form.id && canDelete && onDelete ? (
+            <button onClick={() => setConfirmando(true)} className="btn-ghost text-red-500 hover:text-red-600 text-[12px]">
+              <Trash2 className="w-3.5 h-3.5" /> Eliminar
+            </button>
+          ) : (
+            <span className={`text-[11px] font-semibold ${dispSet > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+              {piezas.length === 0 ? 'Sin piezas' : dispSet > 0 ? `Se pueden armar ${dispSet} set(s) hoy` : 'Sin stock para armar (igual se guarda)'}
+            </span>
+          )}
           <div className="flex gap-2">
             <button onClick={onClose} className="btn-ghost">Cancelar</button>
             <button onClick={guardar} disabled={busy} className="btn-primary">
@@ -155,6 +170,19 @@ export function EditorSet({ set, productos, categorias, onClose, onSave, current
         form={form} setForm={setForm}
         piezas={piezas} setPiezas={setPiezas}
         productos={productos} categorias={categorias} disp={disp}
+      />
+      <Confirm
+        open={confirmando}
+        title="¿Eliminar set?"
+        description={`"${form.nombre}" se quitará del catálogo. Las piezas del inventario NO se tocan.`}
+        confirmLabel="Eliminar"
+        onCancel={() => setConfirmando(false)}
+        onConfirm={async () => {
+          const res = await onDelete(form.id, currentUser);
+          setConfirmando(false);
+          if (res?.ok) { toast.success('Set eliminado'); onClose(); }
+          else toast.error('No se pudo eliminar', { description: res?.error });
+        }}
       />
     </Modal>
   );
