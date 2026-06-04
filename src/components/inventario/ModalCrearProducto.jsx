@@ -142,7 +142,7 @@ export function ModalCrearProducto({ open, onClose, categorias, currentUser, onC
             <div className="grid sm:grid-cols-2 gap-3">
               <Fld label="Categoría">
                 <select value={datos.categoriaId} onChange={(e) => set({ categoriaId: e.target.value })} className="input">
-                  {categorias.map((c) => <option key={c.id} value={c.id}>{c.icono} {c.nombre}</option>)}
+                  {categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                 </select>
               </Fld>
               <Fld label="Código base" hint="Prefijo para serials, ej. POL-CAL">

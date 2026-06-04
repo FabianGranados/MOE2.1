@@ -2,15 +2,13 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Edit3, FolderPlus, Loader2, Plus, Save, X } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
-import { Fld } from '../shared/Fld.jsx';
+import { CategoryIcon } from './CategoryIcon.jsx';
 import { crearCategoria, actualizarCategoria } from '../../data/inventario.js';
 
 export function ModalGestionCategorias({ open, onClose, categorias, onCambio }) {
   const [nuevoNombre, setNuevoNombre] = useState('');
-  const [nuevoIcono, setNuevoIcono] = useState('📦');
   const [editandoId, setEditandoId] = useState(null);
   const [editNombre, setEditNombre] = useState('');
-  const [editIcono, setEditIcono] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -20,7 +18,7 @@ export function ModalGestionCategorias({ open, onClose, categorias, onCambio }) 
     setBusy(true);
     const res = await crearCategoria({
       nombre: nuevoNombre,
-      icono: nuevoIcono,
+      icono: '',
       orden: (categorias[categorias.length - 1]?.orden || 0) + 10
     });
     setBusy(false);
@@ -30,19 +28,17 @@ export function ModalGestionCategorias({ open, onClose, categorias, onCambio }) 
     }
     toast.success('Categoría creada');
     setNuevoNombre('');
-    setNuevoIcono('📦');
     await onCambio();
   };
 
   const empezarEditar = (cat) => {
     setEditandoId(cat.id);
     setEditNombre(cat.nombre);
-    setEditIcono(cat.icono);
   };
 
   const handleGuardar = async () => {
     setBusy(true);
-    const res = await actualizarCategoria(editandoId, { nombre: editNombre, icono: editIcono });
+    const res = await actualizarCategoria(editandoId, { nombre: editNombre });
     setBusy(false);
     if (!res.ok) { toast.error('No se pudo guardar'); return; }
     toast.success('Categoría actualizada');
@@ -72,14 +68,6 @@ export function ModalGestionCategorias({ open, onClose, categorias, onCambio }) 
           <div className="flex gap-2">
             <input
               type="text"
-              value={nuevoIcono}
-              onChange={(e) => setNuevoIcono(e.target.value.slice(0, 2))}
-              placeholder="📦"
-              className="input w-16 text-center text-lg"
-              maxLength={2}
-            />
-            <input
-              type="text"
               value={nuevoNombre}
               onChange={(e) => setNuevoNombre(e.target.value)}
               placeholder="Nombre (ej. Lámparas decorativas)"
@@ -104,7 +92,6 @@ export function ModalGestionCategorias({ open, onClose, categorias, onCambio }) 
               <li key={cat.id} className="card p-2.5 flex items-center gap-2">
                 {editandoId === cat.id ? (
                   <>
-                    <input value={editIcono} onChange={(e) => setEditIcono(e.target.value.slice(0, 2))} className="input w-12 text-center" />
                     <input value={editNombre} onChange={(e) => setEditNombre(e.target.value)} className="input flex-1" autoFocus />
                     <button onClick={handleGuardar} className="btn-primary text-[11px]" disabled={busy}>
                       <Save className="w-3.5 h-3.5" />
@@ -115,7 +102,7 @@ export function ModalGestionCategorias({ open, onClose, categorias, onCambio }) 
                   </>
                 ) : (
                   <>
-                    <span className="text-lg w-8 text-center">{cat.icono}</span>
+                    <span className="w-8 flex justify-center text-brand"><CategoryIcon nombre={cat.nombre} size={18} /></span>
                     <span className="flex-1 text-[13px] font-semibold">{cat.nombre}</span>
                     <button onClick={() => empezarEditar(cat)} className="btn-icon" title="Editar">
                       <Edit3 className="w-3.5 h-3.5" />

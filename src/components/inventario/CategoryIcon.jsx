@@ -1,5 +1,5 @@
 import {
-  Armchair, Box, GlassWater, Layers, Lamp,
+  Armchair, Box, Boxes, GlassWater, Layers, Lamp,
   Package, Sofa, Sparkles, Table2
 } from 'lucide-react';
 
@@ -59,7 +59,11 @@ const MAP = {
   separadores:        Layers,
   separador:          Layers,
   'mobiliario lounge': Lamp,
-  lounge:             Lamp
+  lounge:             Lamp,
+  set:                Boxes,
+  sets:               Boxes,
+  combo:              Boxes,
+  combos:             Boxes
 };
 
 function normalize(s) {
@@ -74,12 +78,14 @@ function normalize(s) {
  */
 export function CategoryIcon({ nombre, size = 24, className = '', strokeWidth = 1.75 }) {
   const key = normalize(nombre);
-  // Tambien intenta con la version sin acentos del map keys
   let Icon = MAP[key];
   if (!Icon) {
-    // intentar matchear key normalizado vs keys del map normalizados
-    for (const k of Object.keys(MAP)) {
-      if (normalize(k) === key) { Icon = MAP[k]; break; }
+    // Fuzzy: matchea por contención (ej. "set & combos" → "set").
+    // Keys más largos primero para preferir el match más específico.
+    const keys = Object.keys(MAP).sort((a, b) => b.length - a.length);
+    for (const k of keys) {
+      const nk = normalize(k);
+      if (key === nk || key.includes(nk) || nk.includes(key)) { Icon = MAP[k]; break; }
     }
   }
   if (!Icon) Icon = Package;
