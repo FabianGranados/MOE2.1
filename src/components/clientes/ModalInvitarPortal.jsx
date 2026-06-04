@@ -10,9 +10,14 @@ import { invitarClienteAlPortal } from '../../data/clienteAcciones.js';
  * Devuelve email, password y URL para que el comercial los comparta
  * por WhatsApp / correo.
  */
-export function ModalInvitarPortal({ open, onClose, cliente }) {
+export function ModalInvitarPortal({ open, onClose, cliente, onInvitado }) {
+  // Sin `cliente` → modo rápido: crea un prospecto y lo invita en un paso.
+  const modoRapido = !cliente;
   const [email, setEmail] = useState(cliente?.contactoPrincipalEmail || '');
   const [nombre, setNombre] = useState(cliente?.contactoPrincipalNombre || '');
+  const [razonSocial, setRazonSocial] = useState('');
+  const [numeroDoc, setNumeroDoc] = useState('');
+  const [telefono, setTelefono] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [resultado, setResultado] = useState(null);
@@ -20,6 +25,9 @@ export function ModalInvitarPortal({ open, onClose, cliente }) {
   const reset = () => {
     setEmail(cliente?.contactoPrincipalEmail || '');
     setNombre(cliente?.contactoPrincipalNombre || '');
+    setRazonSocial('');
+    setNumeroDoc('');
+    setTelefono('');
     setBusy(false);
     setErr('');
     setResultado(null);
@@ -40,11 +48,18 @@ export function ModalInvitarPortal({ open, onClose, cliente }) {
       setErr('Correo no válido');
       return;
     }
+    if (modoRapido && !razonSocial.trim()) {
+      setErr('El nombre de la empresa es obligatorio');
+      return;
+    }
     setBusy(true);
     const res = await invitarClienteAlPortal({
       email: email.trim(),
       nombre: nombre.trim(),
-      clienteId: cliente.id
+      clienteId: cliente?.id,
+      nuevoCliente: modoRapido
+        ? { razonSocial: razonSocial.trim(), numeroDoc: numeroDoc.trim(), telefono: telefono.trim() }
+        : undefined
     });
     setBusy(false);
     if (!res?.ok) {
@@ -52,12 +67,15 @@ export function ModalInvitarPortal({ open, onClose, cliente }) {
         EMAIL_YA_REGISTRADO: 'Este correo ya tiene acceso al sistema.',
         EMAIL_INVALIDO: 'El correo no es válido.',
         ROL_NO_PERMITIDO: 'No tienes permiso para invitar clientes.',
-        CLIENTE_NO_ENCONTRADO: 'No se encontró el cliente en la base de datos.'
+        CLIENTE_NO_ENCONTRADO: 'No se encontró el cliente en la base de datos.',
+        FALTAN_DATOS: 'Faltan datos: correo y nombre de la empresa.',
+        ERROR_CREANDO_CLIENTE: 'No se pudo crear el cliente prospecto.'
       };
       setErr(`${mensajes[res?.error] || res?.error || 'Algo salió mal'}${res?.detalle ? ' · ' + res.detalle : ''}`);
       return;
     }
     setResultado(res);
+    onInvitado?.();
   };
 
   const copiar = async (texto, etiqueta) => {
@@ -69,9 +87,14 @@ export function ModalInvitarPortal({ open, onClose, cliente }) {
     }
   };
 
-  const textoWhatsApp = resultado ? armarMensajeWhatsApp(resultado, cliente) : '';
+  const clienteParaMensaje = cliente || {
+    razonSocial: resultado?.cliente || razonSocial,
+    contactoPrincipalNombre: nombre,
+    contactoPrincipalTelefono: telefono
+  };
+  const textoWhatsApp = resultado ? armarMensajeWhatsApp(resultado, clienteParaMensaje) : '';
   const enviarWhatsApp = () => {
-    const tel = (cliente?.contactoPrincipalTelefono || '').replace(/\D/g, '');
+    const tel = (clienteParaMensaje?.contactoPrincipalTelefono || '').replace(/\D/g, '');
     if (!tel) {
       window.open(`https://wa.me/?text=${encodeURIComponent(textoWhatsApp)}`, '_blank');
     } else {
@@ -89,14 +112,52 @@ export function ModalInvitarPortal({ open, onClose, cliente }) {
           <UserPlus className="w-5 h-5 text-emerald-600" /> Invitar cliente al portal
         </span>
       }
-      subtitle={cliente?.razonSocial}
+      subtitle={cliente?.razonSocial || (modoRapido ? 'Nuevo cliente prospecto' : '')}
     >
       {!resultado ? (
         <div className="space-y-3 p-1">
           <p className="text-[12px] text-fg-muted">
-            Vamos a crear una cuenta para que tu cliente entre al portal de Decolounge.
-            Verá únicamente las cotizaciones que tengan su correo registrado como contacto.
+            {modoRapido
+              ? 'Crea el acceso de un cliente nuevo. Quedará registrado como prospecto (sin crédito); contabilidad completa los datos después. Verá las cotizaciones que tengan su correo como contacto.'
+              : 'Vamos a crear una cuenta para que tu cliente entre al portal de Decolounge. Verá únicamente las cotizaciones que tengan su correo registrado como contacto.'}
           </p>
+
+          {modoRapido && (
+            <>
+              <Fld label="Empresa / Razón social" hint="Cómo se llama el cliente">
+                <input
+                  type="text"
+                  value={razonSocial}
+                  onChange={(e) => setRazonSocial(e.target.value)}
+                  placeholder="Eventos Bogotá S.A.S"
+                  className="input"
+                  disabled={busy}
+                />
+              </Fld>
+              <div className="grid grid-cols-2 gap-2">
+                <Fld label="NIT / Documento (opcional)">
+                  <input
+                    type="text"
+                    value={numeroDoc}
+                    onChange={(e) => setNumeroDoc(e.target.value)}
+                    placeholder="900123456-7"
+                    className="input"
+                    disabled={busy}
+                  />
+                </Fld>
+                <Fld label="Teléfono (opcional)">
+                  <input
+                    type="tel"
+                    value={telefono}
+                    onChange={(e) => setTelefono(e.target.value)}
+                    placeholder="3001234567"
+                    className="input"
+                    disabled={busy}
+                  />
+                </Fld>
+              </div>
+            </>
+          )}
 
           <Fld label="Correo electrónico del cliente" hint="Será su usuario para entrar">
             <input

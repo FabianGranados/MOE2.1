@@ -21,16 +21,30 @@ export async function aceptarCotizacion(cotizacionId) {
  * Invitar a un cliente al portal · llamado desde el comercial.
  * Invoca la Edge Function `invitar-cliente-portal` que:
  *   · valida que el caller es comercial/dir/gerencia
+ *   · si llega `clienteId`, usa ese cliente; si no, crea un PROSPECTO con
+ *     `nuevoCliente` ({ razonSocial, numeroDoc?, telefono?, tipoCliente? })
  *   · crea el auth.user con una contraseña aleatoria
  *   · inserta el perfil en public.usuarios con role_id=cliente
- *   · devuelve { email, password, url } para compartir
+ *   · devuelve { email, password, url, cliente } para compartir
  */
-export async function invitarClienteAlPortal({ email, nombre, clienteId }) {
+export async function invitarClienteAlPortal({ email, nombre, clienteId, nuevoCliente }) {
   if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
-  if (!email || !clienteId) return { ok: false, error: 'FALTAN_DATOS' };
-  const { data, error } = await supabase.functions.invoke('invitar-cliente-portal', {
-    body: { email, nombre, cliente_id: clienteId }
-  });
+  if (!email || (!clienteId && !nuevoCliente?.razonSocial)) {
+    return { ok: false, error: 'FALTAN_DATOS' };
+  }
+  const body = { email, nombre };
+  if (clienteId) {
+    body.cliente_id = clienteId;
+  } else {
+    body.nuevo_cliente = {
+      razon_social: nuevoCliente.razonSocial,
+      numero_doc: nuevoCliente.numeroDoc || '',
+      tipo_doc: nuevoCliente.tipoDoc || 'NIT',
+      telefono: nuevoCliente.telefono || '',
+      tipo_cliente: nuevoCliente.tipoCliente || 'Prospecto'
+    };
+  }
+  const { data, error } = await supabase.functions.invoke('invitar-cliente-portal', { body });
   if (error) {
     // El SDK convierte error de la edge function en este formato
     return { ok: false, error: error.message || 'ERROR_INVOCANDO_FUNCION' };

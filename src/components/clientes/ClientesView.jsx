@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle, Building2, CheckCircle2, ChevronRight, Clock,
-  Pause, Plus, Search, User, XCircle
+  Pause, Plus, Search, User, UserPlus, XCircle
 } from 'lucide-react';
 import { PageHeader } from '../shared/PageHeader.jsx';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { fmtFechaCorta, money } from '../../utils/format.js';
 import { ModalCrearCliente } from './ModalCrearCliente.jsx';
+import { ModalInvitarPortal } from './ModalInvitarPortal.jsx';
 import { ClienteDetalle } from './ClienteDetalle.jsx';
 
 const ESTADOS = [
@@ -23,14 +24,21 @@ const ROLES_PUEDE_CREAR = new Set([
   'coord_admin_control', 'coord_admin_financiero'
 ]);
 
+// Comerciales pueden invitar al portal (creando un prospecto si hace falta).
+const ROLES_PUEDE_INVITAR = new Set([
+  'gerencia_general', 'direccion_comercial', 'asesor_comercial'
+]);
+
 export function ClientesView({ clientesApi, currentUser }) {
-  const { clientes, hydrated, crear, actualizar, fetchHistorialCredito } = clientesApi;
+  const { clientes, hydrated, crear, actualizar, fetchHistorialCredito, refresh } = clientesApi;
   const [filtro, setFiltro] = useState('todos');
   const [busqueda, setBusqueda] = useState('');
   const [showCrear, setShowCrear] = useState(false);
+  const [showInvitar, setShowInvitar] = useState(false);
   const [clienteSeleccionado, setClienteSeleccionado] = useState(null);
 
   const puedeCrear = ROLES_PUEDE_CREAR.has(currentUser?.rol);
+  const puedeInvitar = ROLES_PUEDE_INVITAR.has(currentUser?.rol);
 
   const conteos = useMemo(() => {
     const c = { todos: clientes.length, al_dia: 0, en_proceso: 0, suspendido: 0, sin_credito: 0 };
@@ -78,10 +86,19 @@ export function ClientesView({ clientesApi, currentUser }) {
         subtitle="Maestro de clientes y estado de crédito"
         eyebrow={<><Building2 className="w-3.5 h-3.5" /> Gestión comercial</>}
         action={
-          puedeCrear && (
-            <button onClick={() => setShowCrear(true)} className="btn-primary">
-              <Plus className="w-3.5 h-3.5" /> Nuevo cliente
-            </button>
+          (puedeInvitar || puedeCrear) && (
+            <div className="flex items-center gap-2">
+              {puedeInvitar && (
+                <button onClick={() => setShowInvitar(true)} className="btn-ghost">
+                  <UserPlus className="w-3.5 h-3.5" /> Invitar cliente
+                </button>
+              )}
+              {puedeCrear && (
+                <button onClick={() => setShowCrear(true)} className="btn-primary">
+                  <Plus className="w-3.5 h-3.5" /> Nuevo cliente
+                </button>
+              )}
+            </div>
           )
         }
       />
@@ -173,6 +190,15 @@ export function ClientesView({ clientesApi, currentUser }) {
             if (res.ok) setShowCrear(false);
             return res;
           }}
+        />
+      )}
+
+      {showInvitar && (
+        <ModalInvitarPortal
+          open={showInvitar}
+          onClose={() => setShowInvitar(false)}
+          cliente={null}
+          onInvitado={() => refresh?.()}
         />
       )}
     </div>
