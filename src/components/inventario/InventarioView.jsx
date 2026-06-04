@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { CategoryIcon } from './CategoryIcon.jsx';
-import { fmtFechaCorta } from '../../utils/format.js';
+import { fmtFechaCorta, money } from '../../utils/format.js';
 import {
   fetchCategorias, fetchProductosResumen, buscarItemsGlobal,
   exportarInventarioCSV, optimizarFotosExistentes
@@ -16,6 +16,7 @@ import { ModalProductoDetalle } from './ModalProductoDetalle.jsx';
 import { ModalGestionCategorias } from './ModalGestionCategorias.jsx';
 import { ModalImportarInventario } from './ModalImportarInventario.jsx';
 import { EditorSet } from '../catalogo/SetsPanel.jsx';
+import { fetchSets } from '../../data/sets.js';
 
 const ROLES_PUEDEN_GESTIONAR = new Set([
   'gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control'
@@ -38,10 +39,13 @@ export function InventarioView({ currentUser, catalogoApi }) {
   const [gestionandoCategorias, setGestionandoCategorias] = useState(false);
   const [importando, setImportando] = useState(false);
   const [optimizando, setOptimizando] = useState(null);  // {hechos,total} | null
-  const [nuevoSet, setNuevoSet] = useState(null);        // {} (nuevo) | null
+  const [nuevoSet, setNuevoSet] = useState(null);        // {} (nuevo) | set | null
+  const [sets, setSets] = useState([]);
 
   const puedeGestionar = ROLES_PUEDEN_GESTIONAR.has(currentUser?.rol);
   const puedeSets = ROLES_PUEDEN_SETS.has(currentUser?.rol) && !!catalogoApi;
+
+  const reloadSets = async () => { if (puedeSets) setSets(await fetchSets().catch(() => [])); };
 
   const optimizarFotos = async () => {
     if (optimizando) return;
@@ -60,6 +64,7 @@ export function InventarioView({ currentUser, catalogoApi }) {
     setCategorias(cats);
     setProductos(prods);
     setCargando(false);
+    reloadSets();
   };
 
   useEffect(() => { reload(); }, []);
@@ -102,6 +107,16 @@ export function InventarioView({ currentUser, catalogoApi }) {
     }
     return lista;
   }, [productos, categoriaFiltro, estadoFiltro, busqueda]);
+
+  // Sets visibles según la categoría/búsqueda (solo comercial/gerencia).
+  const setsVisibles = useMemo(() => {
+    if (!puedeSets) return [];
+    return sets.filter((s) => {
+      if (categoriaFiltro !== 'todas' && s.coleccionId !== categoriaFiltro) return false;
+      if (busqueda.trim()) return s.nombre.toLowerCase().includes(busqueda.toLowerCase());
+      return true;
+    });
+  }, [sets, puedeSets, categoriaFiltro, busqueda]);
 
   const agrupado = useMemo(() => {
     const groups = {};
@@ -289,6 +304,20 @@ export function InventarioView({ currentUser, catalogoApi }) {
         </div>
       </div>
 
+      {/* Sets (combos) — solo comercial/gerencia, llevan precio */}
+      {puedeSets && setsVisibles.length > 0 && (
+        <div className="mb-5">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-fg-muted mb-2 flex items-center gap-1">
+            <Boxes className="w-3.5 h-3.5" /> Sets <span className="text-fg-subtle">· {setsVisibles.length}</span>
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+            {setsVisibles.map((s) => (
+              <CardSet key={s.id} set={s} onAbrir={() => setNuevoSet(s)} />
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Productos */}
       {cargando ? (
         <div className="card p-12 text-center">
@@ -351,7 +380,7 @@ export function InventarioView({ currentUser, catalogoApi }) {
           open={gestionandoCategorias}
           onClose={() => setGestionandoCategorias(false)}
           categorias={categorias}
-          onCambio={reload}
+          onCambio={async () => { await reload(); catalogoApi?.reload?.(); }}
         />
       )}
 
@@ -368,10 +397,14 @@ export function InventarioView({ currentUser, catalogoApi }) {
       {puedeSets && (
         <EditorSet
           set={nuevoSet}
-          catalogo={catalogoApi.catalogo}
-          colecciones={catalogoApi.colecciones}
+          catalogo={productos.map((p) => ({ id: p.id, nombre: p.nombre, foto: p.fotoUrl, codigo: p.codigoBase }))}
+          colecciones={categorias}
           onClose={() => setNuevoSet(null)}
-          onSave={catalogoApi.guardarSet}
+          onSave={async (set, piezas, user) => {
+            const res = await catalogoApi.guardarSet(set, piezas, user);
+            if (res.ok) await reloadSets();
+            return res;
+          }}
           currentUser={currentUser}
         />
       )}
@@ -467,6 +500,34 @@ function CardProducto({ producto, onAbrir }) {
             {producto.cantDanado} dañado{producto.cantDanado > 1 ? 's' : ''}
           </div>
         )}
+      </div>
+    </button>
+  );
+}
+
+function CardSet({ set, onAbrir }) {
+  return (
+    <button onClick={onAbrir} className="card overflow-hidden hover:border-brand/40 transition text-left ring-1 ring-brand/15">
+      <div className="aspect-square bg-surface-sunken overflow-hidden relative">
+        {set.foto
+          ? <img src={set.foto} alt={set.nombre} className="w-full h-full object-cover" />
+          : <div className="w-full h-full flex items-center justify-center text-fg-subtle"><Boxes className="w-8 h-8" /></div>}
+        <span className="absolute top-2 left-2 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand text-white">
+          <Boxes className="w-2.5 h-2.5" /> Set
+        </span>
+        {!set.publicado && (
+          <span className="absolute top-2 right-2 chip bg-stone-700/90 text-white border-transparent">Oculto</span>
+        )}
+      </div>
+      <div className="p-2.5">
+        <div className="text-[12px] font-semibold line-clamp-2 leading-tight mb-1">{set.nombre}</div>
+        <div className="text-[10px] text-fg-subtle mb-1.5">{set.piezas.length} pieza{set.piezas.length !== 1 ? 's' : ''}</div>
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-bold tabular-nums text-fg">{set.precio > 0 ? money(set.precio) : 'Sin precio'}</span>
+          <span className={`text-[10px] font-semibold ${set.disponible > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+            {set.disponible > 0 ? `${set.disponible} armables` : 'Sin stock'}
+          </span>
+        </div>
       </div>
     </button>
   );
