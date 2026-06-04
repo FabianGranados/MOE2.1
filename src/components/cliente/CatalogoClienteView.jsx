@@ -209,20 +209,19 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: Math.min(idx * 0.02, 0.3), duration: 0.2 }}
-      className="group relative rounded-2xl overflow-hidden bg-white/[0.03] ring-1 ring-white/10 hover:ring-white/20 transition flex flex-col"
+      className="group relative rounded-2xl overflow-hidden bg-white ring-1 ring-black/5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col"
     >
-      <div className="aspect-[4/3] relative overflow-hidden bg-white/5">
+      <div className="aspect-square relative overflow-hidden bg-stone-100">
         {p.foto ? (
           <img src={p.foto} alt={p.nombre} className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-white/25">
+          <div className="absolute inset-0 flex items-center justify-center text-stone-300">
             <Package className="w-8 h-8" />
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition" />
 
         {p.esPaquete && (
-          <span className="absolute top-2 left-2 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/55 backdrop-blur text-white border border-white/15">
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/65 backdrop-blur text-white">
             <Package className="w-2.5 h-2.5" /> Set
           </span>
         )}
@@ -232,7 +231,7 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
           onClick={onAdd}
           disabled={enCarrito}
           title={enCarrito ? 'Ya está en tu pedido' : 'Agregar al pedido'}
-          className="absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-black transition active:scale-90 disabled:cursor-default"
+          className="absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-black shadow-md transition active:scale-90 disabled:cursor-default"
           style={{ background: enCarrito ? '#34d399' : MAGENTA }}
         >
           {enCarrito ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
@@ -240,39 +239,39 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
       </div>
 
       <div className="p-3 flex flex-col flex-1">
-        <div className="text-[9px] uppercase tracking-[0.18em] font-semibold mb-1" style={{ color: MAGENTA }}>
+        <div className="text-[9px] uppercase tracking-[0.18em] font-semibold mb-1" style={{ color: '#c026a8' }}>
           {p.coleccionNombre || 'Mobiliario'}
         </div>
-        <h4 className="font-serif text-[15px] leading-tight line-clamp-2 min-h-[2.4rem]">{p.nombre}</h4>
+        <h4 className="font-serif text-[15px] leading-tight line-clamp-2 min-h-[2.4rem] text-stone-800">{p.nombre}</h4>
 
         {p.esPaquete && p.incluye && (
           <div className="mt-1.5">
             <button
               onClick={() => setVerIncluye((v) => !v)}
-              className="text-[10px] font-semibold inline-flex items-center gap-0.5"
-              style={{ color: MAGENTA }}
+              className="text-[10px] font-semibold inline-flex items-center gap-0.5 text-stone-500 hover:text-stone-700"
             >
               ¿Qué incluye?
               <ChevronDown className={`w-3 h-3 transition-transform ${verIncluye ? 'rotate-180' : ''}`} />
             </button>
             {verIncluye && (
-              <div className="mt-1 text-[10px] text-white/60 bg-white/5 rounded-lg p-2 whitespace-pre-line leading-relaxed">
+              <div className="mt-1 text-[10px] text-stone-600 bg-stone-50 rounded-lg p-2 whitespace-pre-line leading-relaxed">
                 {p.incluye}
               </div>
             )}
           </div>
         )}
 
-        <div className="flex items-center justify-between mt-auto pt-2.5">
-          <span className="text-sm font-semibold">{p.precio > 0 ? money(p.precio) : <span className="text-white/50 text-xs font-normal">A cotizar</span>}</span>
+        <div className="flex items-center justify-between mt-auto pt-2.5 border-t border-stone-100">
+          <span className="text-sm font-bold text-stone-900">{p.precio > 0 ? money(p.precio) : <span className="text-stone-400 text-xs font-normal">A cotizar</span>}</span>
           {enCarrito ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
               <Check className="w-3.5 h-3.5" /> Agregado
             </span>
           ) : (
             <button
               onClick={onAdd}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-white/80 hover:text-white"
+              className="inline-flex items-center gap-1 text-[11px] font-bold hover:gap-1.5 transition-all"
+              style={{ color: '#c026a8' }}
             >
               Agregar <ArrowRight className="w-3.5 h-3.5" />
             </button>

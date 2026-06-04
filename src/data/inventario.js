@@ -3,6 +3,7 @@
 // =====================================================================
 
 import { supabase } from './supabase.js';
+import { comprimirImagen } from '../utils/imagen.js';
 
 // ---------------------------------------------------------------------
 // MAPEO
@@ -385,11 +386,15 @@ export function exportarItemsCSV(items, producto) {
 // ---------------------------------------------------------------------
 export async function subirFotoProducto(archivo) {
   if (!supabase || !archivo) return { ok: false, error: 'PARAMS_INVALIDOS' };
-  const ext = (archivo.name?.split('.').pop() || 'jpg').toLowerCase();
+  // Comprime y reencoda a WebP antes de subir (fotos más livianas).
+  const file = await comprimirImagen(archivo, { maxLado: 1280, calidad: 0.82 });
+  const ext = file.type === 'image/webp'
+    ? 'webp'
+    : (file.name?.split('.').pop() || 'jpg').toLowerCase();
   const path = `productos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error: upErr } = await supabase.storage
     .from('comprobantes-pagos')  // reusamos el bucket privado existente
-    .upload(path, archivo, { contentType: archivo.type || 'image/jpeg' });
+    .upload(path, file, { contentType: file.type || 'image/jpeg' });
   if (upErr) return { ok: false, error: upErr.message };
   const { data: signed } = await supabase.storage
     .from('comprobantes-pagos')
