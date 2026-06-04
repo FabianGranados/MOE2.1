@@ -19,18 +19,37 @@ const TIPOS = [
 ];
 
 export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCart }) {
-  const { catalogo, colecciones, hydrated } = catalogoApi;
+  const { catalogo, colecciones, sets, hydrated } = catalogoApi;
   const { promos } = usePromociones();
   const [search, setSearch] = useState('');
   const [colFiltro, setColFiltro] = useState('TODAS');
   const [tipoFiltro, setTipoFiltro] = useState('TODOS');
 
   const enCarrito = useMemo(() => new Set(carrito.map((c) => c.producto.id)), [carrito]);
-  // El cliente solo ve lo activo en inventario Y publicado (con precio puesto).
-  const activos = useMemo(
-    () => catalogo.filter((p) => p.activo && p.publicado !== false),
-    [catalogo]
-  );
+  // El cliente ve lo publicado: SETS (combos) primero + piezas sueltas con precio.
+  const activos = useMemo(() => {
+    const prods = catalogo.filter((p) => p.activo && p.publicado !== false);
+    const nombreCol = (id) => colecciones.find((c) => c.id === id)?.nombre || 'Sets';
+    const setProds = (sets || []).filter((s) => s.publicado).map((s) => ({
+      id: s.id,
+      coleccionId: s.coleccionId || null,
+      coleccionNombre: s.coleccionId ? nombreCol(s.coleccionId) : 'Sets',
+      categoria: s.coleccionId ? nombreCol(s.coleccionId) : 'Sets',
+      codigo: '',
+      nombre: s.nombre,
+      tipo: 'sets',
+      precio: s.precio,
+      foto: s.foto,
+      fotoUrl: s.foto,
+      esPaquete: true,
+      incluye: s.incluye,
+      esSet: true,
+      disponible: s.disponible,
+      activo: true,
+      publicado: true
+    }));
+    return [...setProds, ...prods];
+  }, [catalogo, sets, colecciones]);
 
   // Promos vigentes, segmentadas por la categoría que el cliente está viendo.
   // Sin categorías asignadas = en todo el catálogo. Con categorías = solo ahí
@@ -253,6 +272,11 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
         {p.esPaquete && (
           <span className="absolute top-2 left-2 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/65 backdrop-blur text-white">
             <Package className="w-2.5 h-2.5" /> Set
+          </span>
+        )}
+        {p.esSet && p.disponible === 0 && (
+          <span className="absolute bottom-2 left-2 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-600/90 text-white">
+            Sin stock hoy
           </span>
         )}
 

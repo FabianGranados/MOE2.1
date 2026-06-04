@@ -7,6 +7,7 @@ import {
   guardarPrecio,
   subirFotoCatalogo
 } from '../data/catalogo.js';
+import { fetchSets, upsertSet, deleteSet } from '../data/sets.js';
 
 // Hook drop-in del catálogo. Expone:
 //   catalogo     · array plano de productos (forma legacy para Cotizador/EventForm)
@@ -17,14 +18,19 @@ import {
 export function useCatalogo() {
   const [catalogo, setCatalogo] = useState([]);
   const [colecciones, setColecciones] = useState([]);
+  const [sets, setSets] = useState([]);
   const [hydrated, setHydrated] = useState(false);
 
   const reload = useCallback(async () => {
     if (!supabaseEnabled) { setHydrated(true); return; }
     try {
-      const { colecciones: cols, productos } = await fetchCatalogo();
+      const [{ colecciones: cols, productos }, listaSets] = await Promise.all([
+        fetchCatalogo(),
+        fetchSets().catch(() => [])
+      ]);
       setColecciones(cols);
       setCatalogo(productos);
+      setSets(listaSets);
     } catch (e) {
       console.warn('[useCatalogo] reload:', e);
     } finally {
@@ -73,11 +79,24 @@ export function useCatalogo() {
     return res;
   }, [reload]);
 
+  const guardarSet = useCallback(async (set, piezas, currentUser) => {
+    const res = await upsertSet(set, piezas, currentUser);
+    if (res.ok) await reload();
+    return res;
+  }, [reload]);
+
+  const eliminarSet = useCallback(async (id, currentUser) => {
+    const res = await deleteSet(id, currentUser);
+    if (res.ok) await reload();
+    return res;
+  }, [reload]);
+
   return {
-    catalogo, colecciones, hydrated, reload,
+    catalogo, colecciones, sets, hydrated, reload,
     guardarColeccion, eliminarColeccion,
     guardarProducto, eliminarProducto,
     guardarPrecio: ponerPrecio,
+    guardarSet, eliminarSet,
     subirFoto: subirFotoCatalogo
   };
 }

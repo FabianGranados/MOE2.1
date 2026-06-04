@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Eye, EyeOff, Info, Package, Search, Sparkles, Tag } from 'lucide-react';
+import { Boxes, Check, Eye, EyeOff, Info, Package, Search, Sparkles, Tag } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '../shared/PageHeader.jsx';
 import { EmptyState } from '../shared/EmptyState.jsx';
@@ -9,6 +9,7 @@ import { InputMoney } from '../shared/InputMoney.jsx';
 import { money } from '../../utils/format.js';
 import { usePromociones } from '../../hooks/usePromociones.js';
 import { PromocionesPanel } from './PromocionesPanel.jsx';
+import { SetsPanel } from './SetsPanel.jsx';
 
 // Sólo comercial/gerencia ponen precio. (RLS lo refuerza en la BD.)
 const ROLES_GESTION = new Set(['gerencia_general', 'direccion_comercial']);
@@ -56,6 +57,7 @@ export function CatalogoView({ catalogoApi, currentUser }) {
         <div className="flex items-center gap-1 mb-4 border-b border-border">
           {[
             { key: 'precios', label: 'Precios', icon: Tag },
+            { key: 'sets', label: 'Sets', icon: Boxes },
             { key: 'promociones', label: 'Promociones', icon: Sparkles }
           ].map((t) => (
             <button
@@ -73,6 +75,8 @@ export function CatalogoView({ catalogoApi, currentUser }) {
 
       {tab === 'promociones' && puedeGestionar ? (
         <PromocionesPanel promosApi={promosApi} colecciones={colecciones} currentUser={currentUser} />
+      ) : tab === 'sets' && puedeGestionar ? (
+        <SetsPanel catalogoApi={catalogoApi} currentUser={currentUser} />
       ) : (
       <>
       <div className="card p-3 mb-4 flex items-start gap-2 text-[11px] text-fg-muted bg-surface-sunken/40">
