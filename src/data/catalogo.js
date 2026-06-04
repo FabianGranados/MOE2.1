@@ -38,6 +38,7 @@ function rowToProducto(r, coleccionNombre = '') {
     codigo: r.codigo || '',
     nombre: r.nombre,
     descripcion: r.descripcion || '',
+    tipo: r.tipo || '',            // atajo por tipo de pieza (sofas, mesas, ...)
     precio: Number(r.precio) || 0,
     foto: r.foto_url || '',        // compat: FotoProducto / Cotizador usan p.foto
     fotoUrl: r.foto_url || '',
@@ -57,6 +58,7 @@ function productoToRow(p) {
     codigo: p.codigo?.trim() || null,
     nombre: p.nombre?.trim() || null,
     descripcion: p.descripcion?.trim() || null,
+    tipo: p.tipo || null,
     precio: Number(p.precio) || 0,
     foto_url: p.fotoUrl || p.foto || null,
     es_paquete: !!p.esPaquete,

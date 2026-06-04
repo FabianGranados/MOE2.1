@@ -6,13 +6,29 @@ import { money } from '../../utils/format.js';
 // Acento magenta luminoso de marca, fijo para la vitrina oscura.
 const MAGENTA = '#FF6FE6';
 
+// Atajos por tipo de pieza (como la web). Orden y etiqueta visible.
+const TIPOS = [
+  { key: 'sofas', label: 'Sofás' }, { key: 'poltronas', label: 'Poltronas' },
+  { key: 'puffs', label: 'Puffs' }, { key: 'sillas', label: 'Sillas' },
+  { key: 'mesas', label: 'Mesas' }, { key: 'barras', label: 'Barras' },
+  { key: 'espejos', label: 'Espejos' }, { key: 'tablones', label: 'Tablones' },
+  { key: 'sets', label: 'Sets' }, { key: 'otros', label: 'Otros' }
+];
+
 export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCart }) {
   const { catalogo, colecciones, hydrated } = catalogoApi;
   const [search, setSearch] = useState('');
   const [colFiltro, setColFiltro] = useState('TODAS');
+  const [tipoFiltro, setTipoFiltro] = useState('TODOS');
 
   const enCarrito = useMemo(() => new Set(carrito.map((c) => c.producto.id)), [carrito]);
   const activos = useMemo(() => catalogo.filter((p) => p.activo), [catalogo]);
+
+  // Tipos disponibles (atajos), respetando el orden de TIPOS.
+  const tiposDisponibles = useMemo(() => {
+    const presentes = new Set(activos.map((p) => p.tipo).filter(Boolean));
+    return TIPOS.filter((t) => presentes.has(t.key));
+  }, [activos]);
 
   // Foto representativa de una colección: su portada o la 1ra foto de producto.
   const fotoColeccion = (colId) => {
@@ -37,10 +53,11 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
   const visibles = useMemo(
     () => activos.filter((p) => {
       if (colFiltro !== 'TODAS' && p.coleccionId !== colFiltro) return false;
+      if (tipoFiltro !== 'TODOS' && p.tipo !== tipoFiltro) return false;
       if (search) return `${p.nombre} ${p.codigo}`.toLowerCase().includes(search.toLowerCase());
       return true;
     }),
-    [activos, colFiltro, search]
+    [activos, colFiltro, tipoFiltro, search]
   );
 
   const tituloSeccion = colFiltro === 'TODAS'
@@ -85,7 +102,7 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
                   return (
                     <button
                       key={t.id}
-                      onClick={() => setColFiltro(t.id)}
+                      onClick={() => { setColFiltro(t.id); setTipoFiltro('TODOS'); }}
                       className={`group relative flex-shrink-0 w-[190px] h-[125px] rounded-2xl overflow-hidden snap-start ring-1 transition ${
                         activa ? 'ring-2' : 'ring-white/10 hover:ring-white/25'
                       }`}
@@ -106,25 +123,27 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
                 })}
               </div>
 
-              {/* Atajos (chips) */}
-              <div className="flex items-center gap-2 mt-3 overflow-x-auto pb-1 scrollbar-thin">
-                <span className="text-[10px] uppercase tracking-[0.2em] text-white/35 font-semibold flex-shrink-0">Atajos</span>
-                {tarjetas.map((t) => {
-                  const activa = colFiltro === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      onClick={() => setColFiltro(t.id)}
-                      className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition ${
-                        activa ? 'text-black' : 'text-white/70 border-white/15 hover:border-white/35'
-                      }`}
-                      style={activa ? { background: MAGENTA, borderColor: MAGENTA } : undefined}
-                    >
-                      {t.id === 'TODAS' ? 'Todo' : t.nombre}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Atajos por tipo (chips) */}
+              {tiposDisponibles.length > 0 && (
+                <div className="flex items-center gap-2 mt-3 overflow-x-auto pb-1 scrollbar-thin">
+                  <span className="text-[10px] uppercase tracking-[0.2em] text-white/35 font-semibold flex-shrink-0">Atajos</span>
+                  {[{ key: 'TODOS', label: 'Todo' }, ...tiposDisponibles].map((t) => {
+                    const activa = tipoFiltro === t.key;
+                    return (
+                      <button
+                        key={t.key}
+                        onClick={() => setTipoFiltro(t.key)}
+                        className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition ${
+                          activa ? 'text-black' : 'text-white/70 border-white/15 hover:border-white/35'
+                        }`}
+                        style={activa ? { background: MAGENTA, borderColor: MAGENTA } : undefined}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Título de sección + búsqueda */}
               <div className="flex items-end justify-between gap-4 flex-wrap mt-8 mb-4">
