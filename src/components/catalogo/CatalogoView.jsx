@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Eye, EyeOff, Info, Package, Search } from 'lucide-react';
+import { Check, Eye, EyeOff, Info, Package, Search, Sparkles, Tag } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '../shared/PageHeader.jsx';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { money } from '../../utils/format.js';
+import { usePromociones } from '../../hooks/usePromociones.js';
+import { PromocionesPanel } from './PromocionesPanel.jsx';
 
 // Sólo comercial/gerencia ponen precio. (RLS lo refuerza en la BD.)
 const ROLES_GESTION = new Set(['gerencia_general', 'direccion_comercial']);
@@ -16,8 +18,10 @@ const ROLES_GESTION = new Set(['gerencia_general', 'direccion_comercial']);
 // en Inventario; si se da de baja allí, desaparece de aquí automáticamente.
 export function CatalogoView({ catalogoApi, currentUser }) {
   const { catalogo, colecciones, guardarPrecio, hydrated } = catalogoApi;
+  const promosApi = usePromociones();
   const [search, setSearch] = useState('');
   const [colFiltro, setColFiltro] = useState('TODAS');
+  const [tab, setTab] = useState('precios');
 
   const puedeGestionar = ROLES_GESTION.has(currentUser.rol);
 
@@ -48,6 +52,29 @@ export function CatalogoView({ catalogoApi, currentUser }) {
         }
       />
 
+      {puedeGestionar && (
+        <div className="flex items-center gap-1 mb-4 border-b border-border">
+          {[
+            { key: 'precios', label: 'Precios', icon: Tag },
+            { key: 'promociones', label: 'Promociones', icon: Sparkles }
+          ].map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold border-b-2 -mb-px transition ${
+                tab === t.key ? 'border-brand text-fg' : 'border-transparent text-fg-muted hover:text-fg'
+              }`}
+            >
+              <t.icon className="w-4 h-4" /> {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === 'promociones' && puedeGestionar ? (
+        <PromocionesPanel promosApi={promosApi} currentUser={currentUser} />
+      ) : (
+      <>
       <div className="card p-3 mb-4 flex items-start gap-2 text-[11px] text-fg-muted bg-surface-sunken/40">
         <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-brand" />
         <span>
@@ -92,6 +119,8 @@ export function CatalogoView({ catalogoApi, currentUser }) {
             />
           ))}
         </div>
+      )}
+      </>
       )}
     </div>
   );

@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Check, ChevronDown, Package, Plus, Search, ShoppingCart } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Package, Plus, Search, ShoppingCart, Sparkles } from 'lucide-react';
 import { money } from '../../utils/format.js';
+import { usePromociones } from '../../hooks/usePromociones.js';
+import { promoVigente } from '../../data/promociones.js';
+import { PromoBanner } from '../shared/PromoBanner.jsx';
 
-// Acento magenta luminoso de marca, fijo para la vitrina oscura.
-const MAGENTA = '#FF6FE6';
+// Acento magenta de marca (legible sobre fondo claro).
+const ACENTO = '#d61f9d';
 
-// Atajos por tipo de pieza (como la web). Orden y etiqueta visible.
+// Atajos por tipo de pieza. Orden y etiqueta visible.
 const TIPOS = [
   { key: 'sofas', label: 'Sofás' }, { key: 'poltronas', label: 'Poltronas' },
   { key: 'puffs', label: 'Puffs' }, { key: 'sillas', label: 'Sillas' },
@@ -17,6 +20,7 @@ const TIPOS = [
 
 export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCart }) {
   const { catalogo, colecciones, hydrated } = catalogoApi;
+  const { promos } = usePromociones();
   const [search, setSearch] = useState('');
   const [colFiltro, setColFiltro] = useState('TODAS');
   const [tipoFiltro, setTipoFiltro] = useState('TODOS');
@@ -28,20 +32,20 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
     [catalogo]
   );
 
-  // Tipos disponibles (atajos), respetando el orden de TIPOS.
+  // Promos vigentes para el panel derecho.
+  const promosVigentes = useMemo(() => promos.filter((p) => promoVigente(p)), [promos]);
+
   const tiposDisponibles = useMemo(() => {
     const presentes = new Set(activos.map((p) => p.tipo).filter(Boolean));
     return TIPOS.filter((t) => presentes.has(t.key));
   }, [activos]);
 
-  // Foto representativa de una colección: su portada o la 1ra foto de producto.
   const fotoColeccion = (colId) => {
     const col = colecciones.find((c) => c.id === colId);
     if (col?.fotoUrl) return col.fotoUrl;
     return activos.find((p) => p.coleccionId === colId && p.foto)?.foto || '';
   };
 
-  // Colecciones con al menos un producto, para las tarjetas grandes + atajos.
   const coleccionesConProductos = useMemo(() => {
     return colecciones
       .map((c) => ({ ...c, total: activos.filter((p) => p.coleccionId === c.id).length, foto: fotoColeccion(c.id) }))
@@ -71,117 +75,133 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
   const totalCarrito = carrito.reduce((s, c) => s + c.cantidad, 0);
 
   return (
-    <div className="pb-24 -mx-4 md:-mx-8 -mt-4 md:-mt-8">
-      {/* Vitrina oscura inmersiva */}
-      <div className="relative min-h-screen bg-[#0c0b12] text-white px-4 md:px-8 pt-6 md:pt-8 overflow-hidden">
-        {/* Glow magenta de fondo */}
-        <div
-          className="pointer-events-none absolute -top-24 right-0 w-[480px] h-[480px] rounded-full blur-[120px] opacity-30"
-          style={{ background: `radial-gradient(circle, ${MAGENTA}, transparent 70%)` }}
-        />
-
-        <div className="relative">
-          {/* Encabezado */}
-          <div className="mb-6">
-            <div className="text-[10px] uppercase tracking-[0.25em] text-white/40 font-semibold mb-1.5">Catálogo virtual</div>
-            <h1 className="font-serif text-3xl md:text-4xl font-medium tracking-tight">Decolounge</h1>
-            <p className="text-sm text-white/55 mt-1.5 max-w-lg">
-              Explora mobiliario y servicios, añade lo que te enamore y envíalo a tu comercial para cotizar.
-            </p>
-          </div>
-
-          {!hydrated ? (
-            <div className="text-white/50 text-sm py-20 text-center">Cargando catálogo…</div>
-          ) : activos.length === 0 ? (
-            <div className="text-white/50 text-sm py-20 text-center">
-              <Package className="w-8 h-8 mx-auto mb-3 opacity-40" />
-              Tu comercial está preparando el catálogo. Vuelve pronto.
+    <div className="pb-24 -mx-4 md:-mx-8 -mt-4 md:-mt-8 bg-stone-100 min-h-screen">
+      {/* Cabecera de marca (franja clara) */}
+      <div className="bg-white border-b border-stone-200">
+        <div className="max-w-[1400px] mx-auto px-4 md:px-8 py-5">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.25em] text-stone-400 font-semibold mb-0.5">Catálogo virtual</div>
+              <h1 className="font-serif text-2xl md:text-3xl font-semibold tracking-tight text-stone-900">Decolounge</h1>
             </div>
-          ) : (
-            <>
-              {/* Tarjetas de colección (scroll horizontal) */}
-              <div className="flex gap-3 overflow-x-auto pb-3 -mx-1 px-1 snap-x scrollbar-thin">
-                {tarjetas.map((t) => {
-                  const activa = colFiltro === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      onClick={() => { setColFiltro(t.id); setTipoFiltro('TODOS'); }}
-                      className={`group relative flex-shrink-0 w-[190px] h-[125px] rounded-2xl overflow-hidden snap-start ring-1 transition ${
-                        activa ? 'ring-2' : 'ring-white/10 hover:ring-white/25'
-                      }`}
-                      style={activa ? { '--tw-ring-color': MAGENTA } : undefined}
-                    >
-                      {t.foto ? (
-                        <img src={t.foto} alt={t.nombre} className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
-                      ) : (
-                        <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent" />
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
-                      <div className="absolute bottom-0 left-0 right-0 p-3 text-left">
-                        <div className="font-serif text-base leading-tight">{t.nombre}</div>
-                        <div className="text-[10px] text-white/55 mt-0.5">{t.total} pieza{t.total !== 1 ? 's' : ''}</div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Atajos por tipo (chips) */}
-              {tiposDisponibles.length > 0 && (
-                <div className="flex items-center gap-2 mt-3 overflow-x-auto pb-1 scrollbar-thin">
-                  <span className="text-[10px] uppercase tracking-[0.2em] text-white/35 font-semibold flex-shrink-0">Atajos</span>
-                  {[{ key: 'TODOS', label: 'Todo' }, ...tiposDisponibles].map((t) => {
-                    const activa = tipoFiltro === t.key;
-                    return (
-                      <button
-                        key={t.key}
-                        onClick={() => setTipoFiltro(t.key)}
-                        className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition ${
-                          activa ? 'text-black' : 'text-white/70 border-white/15 hover:border-white/35'
-                        }`}
-                        style={activa ? { background: MAGENTA, borderColor: MAGENTA } : undefined}
-                      >
-                        {t.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Título de sección + búsqueda */}
-              <div className="flex items-end justify-between gap-4 flex-wrap mt-8 mb-4">
-                <h2 className="font-serif text-2xl md:text-3xl">{tituloSeccion}</h2>
-                <div className="relative w-full sm:w-72">
-                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none" />
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Buscar una pieza…"
-                    className="w-full bg-white/5 border border-white/10 rounded-full pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-white/30 focus:bg-white/[0.07]"
-                  />
-                </div>
-              </div>
-
-              {/* Grilla de productos */}
-              {visibles.length === 0 ? (
-                <div className="text-white/45 text-sm py-16 text-center">Sin piezas que coincidan con tu búsqueda.</div>
-              ) : (
-                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
-                  {visibles.map((p, idx) => (
-                    <ProductoCard
-                      key={p.id}
-                      producto={p}
-                      idx={idx}
-                      enCarrito={enCarrito.has(p.id)}
-                      onAdd={() => addToCart(p)}
-                    />
-                  ))}
-                </div>
-              )}
-            </>
-          )}
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar una pieza…"
+                className="w-full bg-stone-100 border border-stone-200 rounded-full pl-10 pr-4 py-2.5 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:bg-white"
+              />
+            </div>
+          </div>
         </div>
+      </div>
+
+      <div className="max-w-[1400px] mx-auto px-4 md:px-8 pt-5">
+        {!hydrated ? (
+          <div className="text-stone-400 text-sm py-20 text-center">Cargando catálogo…</div>
+        ) : activos.length === 0 ? (
+          <div className="text-stone-400 text-sm py-20 text-center">
+            <Package className="w-8 h-8 mx-auto mb-3 opacity-40" />
+            Tu comercial está preparando el catálogo. Vuelve pronto.
+          </div>
+        ) : (
+          <>
+            {/* Atajos de colección (chips con miniatura) */}
+            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
+              {tarjetas.map((t) => {
+                const activa = colFiltro === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => { setColFiltro(t.id); setTipoFiltro('TODOS'); }}
+                    className={`group flex items-center gap-2.5 flex-shrink-0 pl-1.5 pr-4 py-1.5 rounded-full border transition ${
+                      activa ? 'bg-white shadow-sm' : 'bg-white/60 border-stone-200 hover:bg-white hover:border-stone-300'
+                    }`}
+                    style={activa ? { borderColor: ACENTO } : undefined}
+                  >
+                    <span className="w-9 h-9 rounded-full overflow-hidden bg-stone-100 flex-shrink-0 ring-1 ring-stone-200">
+                      {t.foto
+                        ? <img src={t.foto} alt="" className="w-full h-full object-cover" />
+                        : <span className="w-full h-full flex items-center justify-center text-stone-300"><Package className="w-4 h-4" /></span>}
+                    </span>
+                    <span className="text-left">
+                      <span className="block text-[12px] font-semibold leading-tight text-stone-800">{t.nombre}</span>
+                      <span className="block text-[10px] text-stone-400 leading-tight">{t.total} pieza{t.total !== 1 ? 's' : ''}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Cuerpo: grilla + panel de promos */}
+            <div className="flex gap-6 mt-5 items-start">
+              {/* Columna principal */}
+              <div className="flex-1 min-w-0">
+                {/* Título + atajos por tipo */}
+                <div className="flex items-end justify-between gap-4 flex-wrap mb-4">
+                  <h2 className="font-serif text-xl md:text-2xl text-stone-900">{tituloSeccion}</h2>
+                  {tiposDisponibles.length > 0 && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
+                      {[{ key: 'TODOS', label: 'Todo' }, ...tiposDisponibles].map((t) => {
+                        const activa = tipoFiltro === t.key;
+                        return (
+                          <button
+                            key={t.key}
+                            onClick={() => setTipoFiltro(t.key)}
+                            className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition ${
+                              activa ? 'text-white border-transparent' : 'text-stone-500 bg-white border-stone-200 hover:border-stone-300'
+                            }`}
+                            style={activa ? { background: ACENTO } : undefined}
+                          >
+                            {t.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Promo destacada arriba (solo móvil/tablet, donde no hay rail) */}
+                {promosVigentes[0] && (
+                  <div className="lg:hidden mb-4">
+                    <PromoBanner promo={promosVigentes[0]} compact />
+                  </div>
+                )}
+
+                {visibles.length === 0 ? (
+                  <div className="text-stone-400 text-sm py-16 text-center bg-white rounded-2xl border border-stone-200">
+                    Sin piezas que coincidan con tu búsqueda.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
+                    {visibles.map((p, idx) => (
+                      <ProductoCard
+                        key={p.id}
+                        producto={p}
+                        idx={idx}
+                        enCarrito={enCarrito.has(p.id)}
+                        onAdd={() => addToCart(p)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Panel derecho de promociones (desktop) */}
+              {promosVigentes.length > 0 && (
+                <aside className="hidden lg:block w-72 flex-shrink-0 sticky top-4 space-y-3">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-stone-400">
+                    <Sparkles className="w-3.5 h-3.5" style={{ color: ACENTO }} /> Promociones
+                  </div>
+                  {promosVigentes.map((promo) => (
+                    <PromoBanner key={promo.id} promo={promo} />
+                  ))}
+                </aside>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
       {/* Botón flotante: ir al pedido */}
@@ -190,8 +210,8 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           onClick={onGoToCart}
-          className="fixed bottom-24 md:bottom-8 right-4 md:right-8 z-30 inline-flex items-center gap-2 rounded-full pl-4 pr-5 py-3 font-semibold text-black shadow-lg"
-          style={{ background: MAGENTA, boxShadow: `0 10px 30px -8px ${MAGENTA}` }}
+          className="fixed bottom-24 md:bottom-8 right-4 md:right-8 z-30 inline-flex items-center gap-2 rounded-full pl-4 pr-5 py-3 font-semibold text-white shadow-lg"
+          style={{ background: ACENTO, boxShadow: `0 10px 30px -8px ${ACENTO}` }}
         >
           <ShoppingCart className="w-4 h-4" />
           Ver mi pedido
@@ -209,7 +229,7 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: Math.min(idx * 0.02, 0.3), duration: 0.2 }}
-      className="group relative rounded-2xl overflow-hidden bg-white ring-1 ring-black/5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col"
+      className="group relative rounded-2xl overflow-hidden bg-white ring-1 ring-stone-200 hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col"
     >
       <div className="aspect-square relative overflow-hidden bg-stone-100">
         {p.foto ? (
@@ -231,15 +251,15 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
           onClick={onAdd}
           disabled={enCarrito}
           title={enCarrito ? 'Ya está en tu pedido' : 'Agregar al pedido'}
-          className="absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-black shadow-md transition active:scale-90 disabled:cursor-default"
-          style={{ background: enCarrito ? '#34d399' : MAGENTA }}
+          className="absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md transition active:scale-90 disabled:cursor-default"
+          style={{ background: enCarrito ? '#10b981' : ACENTO }}
         >
           {enCarrito ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
         </button>
       </div>
 
       <div className="p-3 flex flex-col flex-1">
-        <div className="text-[9px] uppercase tracking-[0.18em] font-semibold mb-1" style={{ color: '#c026a8' }}>
+        <div className="text-[9px] uppercase tracking-[0.18em] font-semibold mb-1" style={{ color: ACENTO }}>
           {p.coleccionNombre || 'Mobiliario'}
         </div>
         <h4 className="font-serif text-[15px] leading-tight line-clamp-2 min-h-[2.4rem] text-stone-800">{p.nombre}</h4>
@@ -271,7 +291,7 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
             <button
               onClick={onAdd}
               className="inline-flex items-center gap-1 text-[11px] font-bold hover:gap-1.5 transition-all"
-              style={{ color: '#c026a8' }}
+              style={{ color: ACENTO }}
             >
               Agregar <ArrowRight className="w-3.5 h-3.5" />
             </button>
