@@ -69,27 +69,87 @@ function productoToRow(p) {
 }
 
 // ---------------------------------------------------------------------
-// Lectura
+// Lectura · el catálogo es un ESPEJO del inventario + capa de precios.
+//   colecciones = categorías del inventario
+//   productos   = productos del inventario (activos) con su precio (si lo tiene)
+// La capa de precios (catalogo_precios) es invisible para logística (RLS):
+// si falla la lectura, simplemente se muestran sin precio.
 // ---------------------------------------------------------------------
 export async function fetchCatalogo() {
   if (!supabase) return { colecciones: [], productos: [] };
 
-  const [colRes, prodRes] = await Promise.all([
-    supabase.from('catalogo_colecciones').select('*').order('orden').order('nombre'),
-    supabase.from('catalogo_productos').select('*').order('orden').order('nombre')
+  const [catRes, prodRes, precioRes] = await Promise.all([
+    supabase.from('inventario_categorias').select('*').eq('activo', true).order('orden').order('nombre'),
+    supabase.from('inventario_productos').select('*').eq('activo', true).order('nombre'),
+    supabase.from('catalogo_precios').select('*')
   ]);
 
-  if (colRes.error) console.warn('[catalogo.colecciones]', colRes.error.message);
+  if (catRes.error) console.warn('[catalogo.categorias]', catRes.error.message);
   if (prodRes.error) console.warn('[catalogo.productos]', prodRes.error.message);
 
-  const colecciones = (colRes.data || []).map(rowToColeccion);
+  const precios = precioRes.error ? [] : (precioRes.data || []);
+  const precioPorProd = new Map(precios.map((p) => [p.inventario_producto_id, p]));
+
+  const colecciones = (catRes.data || []).map((c) => ({
+    id: c.id,
+    nombre: c.nombre,
+    fotoUrl: c.foto_url || '',
+    orden: Number(c.orden) || 0,
+    activo: c.activo !== false
+  }));
   const nombrePorId = new Map(colecciones.map((c) => [c.id, c.nombre]));
-  const productos = (prodRes.data || []).map((r) =>
-    rowToProducto(r, nombrePorId.get(r.coleccion_id) || '')
-  );
+
+  const productos = (prodRes.data || []).map((r) => {
+    const pr = precioPorProd.get(r.id);
+    const coleccionNombre = nombrePorId.get(r.categoria_id) || '';
+    return {
+      id: r.id,                       // id del producto de INVENTARIO
+      coleccionId: r.categoria_id || null,
+      coleccionNombre,
+      categoria: coleccionNombre,     // compat: Cotizador filtra por p.categoria
+      codigo: r.codigo_base || '',
+      nombre: r.nombre,
+      descripcion: r.descripcion || '',
+      medidas: r.medidas || '',
+      tipo: '',
+      precio: pr ? Number(pr.precio) || 0 : 0,
+      foto: r.foto_url || '',
+      fotoUrl: r.foto_url || '',
+      esPaquete: pr ? !!pr.es_paquete : false,
+      incluye: pr?.incluye || '',
+      orden: 0,
+      activo: r.activo !== false,                       // activo en inventario
+      publicado: pr ? pr.publicado !== false : true,    // visible al cliente
+      precioPuesto: !!pr,                               // ya tiene precio cargado
+      stock: null
+    };
+  });
 
   return { colecciones, productos };
 }
+
+// ---------------------------------------------------------------------
+// Precio · capa aparte sobre el producto de inventario (oculta a logística)
+// ---------------------------------------------------------------------
+export async function guardarPrecio(inventarioProductoId, cambios, currentUser) {
+  if (!supabase) return { ok: false, error: 'SIN_SUPABASE' };
+  if (!inventarioProductoId) return { ok: false, error: 'FALTA_PRODUCTO' };
+  const row = {
+    inventario_producto_id: inventarioProductoId,
+    actualizado_por: currentUser?.id || null,
+    actualizado_en: new Date().toISOString()
+  };
+  if (cambios.precio !== undefined) row.precio = Number(cambios.precio) || 0;
+  if (cambios.publicado !== undefined) row.publicado = !!cambios.publicado;
+  if (cambios.esPaquete !== undefined) row.es_paquete = !!cambios.esPaquete;
+  if (cambios.incluye !== undefined) row.incluye = cambios.incluye?.trim() || null;
+  const { error } = await supabase
+    .from('catalogo_precios')
+    .upsert(row, { onConflict: 'inventario_producto_id' });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
 
 // ---------------------------------------------------------------------
 // Colecciones (CRUD)

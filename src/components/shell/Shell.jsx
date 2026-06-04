@@ -61,7 +61,7 @@ const MENU = [
   { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
   { key: 'clientes',   label: 'Clientes',             short: 'Clientes',  icon: Building2,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'asistente_contable', 'contador_externo', 'coord_admin_control', 'coord_admin_financiero'] },
   { key: 'comisiones', label: 'Comisiones',           short: 'Comisión',  icon: DollarSign,      roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_financiero', 'contador_externo'] },
-  { key: 'catalogo',   label: 'Catálogo',             short: 'Catálogo',  icon: Package,         roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_logistica'] }
+  { key: 'catalogo',   label: 'Catálogo y precios',   short: 'Catálogo',  icon: Package,         roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial'] }
 ];
 
 // Sección de arranque según el rol (lo más útil para empezar el día).

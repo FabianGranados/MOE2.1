@@ -22,7 +22,11 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
   const [tipoFiltro, setTipoFiltro] = useState('TODOS');
 
   const enCarrito = useMemo(() => new Set(carrito.map((c) => c.producto.id)), [carrito]);
-  const activos = useMemo(() => catalogo.filter((p) => p.activo), [catalogo]);
+  // El cliente solo ve lo activo en inventario Y publicado (con precio puesto).
+  const activos = useMemo(
+    () => catalogo.filter((p) => p.activo && p.publicado !== false),
+    [catalogo]
+  );
 
   // Tipos disponibles (atajos), respetando el orden de TIPOS.
   const tiposDisponibles = useMemo(() => {
@@ -260,7 +264,7 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
         )}
 
         <div className="flex items-center justify-between mt-auto pt-2.5">
-          <span className="text-sm font-semibold">{money(p.precio)}</span>
+          <span className="text-sm font-semibold">{p.precio > 0 ? money(p.precio) : <span className="text-white/50 text-xs font-normal">A cotizar</span>}</span>
           {enCarrito ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
               <Check className="w-3.5 h-3.5" /> Agregado

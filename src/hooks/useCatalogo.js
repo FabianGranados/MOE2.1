@@ -4,6 +4,7 @@ import {
   fetchCatalogo,
   upsertColeccion, deleteColeccion,
   upsertProducto, deleteProducto,
+  guardarPrecio,
   subirFotoCatalogo
 } from '../data/catalogo.js';
 
@@ -66,10 +67,17 @@ export function useCatalogo() {
     return res;
   }, [reload]);
 
+  const ponerPrecio = useCallback(async (inventarioProductoId, cambios, currentUser) => {
+    const res = await guardarPrecio(inventarioProductoId, cambios, currentUser);
+    if (res.ok) await reload();
+    return res;
+  }, [reload]);
+
   return {
     catalogo, colecciones, hydrated, reload,
     guardarColeccion, eliminarColeccion,
     guardarProducto, eliminarProducto,
+    guardarPrecio: ponerPrecio,
     subirFoto: subirFotoCatalogo
   };
 }
