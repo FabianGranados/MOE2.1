@@ -17,7 +17,7 @@ import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const { theme, toggle: toggleTheme } = useTheme();
   const catalogoApi = useCatalogo();
-  const [section, setSection] = useState('panel');
+  const [section, setSection] = useState('catalogo');
   const [activeId, setActiveId] = useState(null);
   const [firmandoOSId, setFirmandoOSId] = useState(null);
   const [subirPagoId, setSubirPagoId] = useState(null);
@@ -45,8 +45,8 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const totalCarrito = carrito.reduce((s, c) => s + c.cantidad, 0);
 
   const MENU = useMemo(() => [
-    { key: 'panel',     label: 'Mi panel',  icon: LayoutDashboard },
     { key: 'catalogo',  label: 'Catálogo',  icon: ShoppingBag },
+    { key: 'panel',     label: 'Mi panel',  icon: LayoutDashboard },
     { key: 'pedido',    label: 'Mi pedido', icon: ShoppingCart, badge: totalCarrito || undefined },
     { key: 'cuenta',    label: 'Mi cuenta', icon: User }
   ], [totalCarrito]);
