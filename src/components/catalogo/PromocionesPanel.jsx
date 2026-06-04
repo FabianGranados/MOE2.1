@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { CalendarClock, Image as ImageIcon, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, Image as ImageIcon, Loader2, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Confirm } from '../shared/Confirm.jsx';
-import { PromoBanner, PROMO_TEMAS } from '../shared/PromoBanner.jsx';
+import { PromoBanner, PROMO_TEMAS, PROMO_TAMANOS } from '../shared/PromoBanner.jsx';
 import { promoVigente } from '../../data/promociones.js';
 import { subirFotoCatalogo } from '../../data/catalogo.js';
 import { fmtFechaCorta } from '../../utils/format.js';
@@ -16,11 +16,11 @@ const COLORES = [
 
 const VACIA = {
   titulo: '', descripcion: '', etiqueta: '', ctaTexto: '',
-  color: 'magenta', imagenUrl: '', orden: 0, activa: true,
-  vigenciaDesde: '', vigenciaHasta: ''
+  color: 'magenta', imagenUrl: '', tamano: 'normal', coleccionIds: [],
+  orden: 0, activa: true, vigenciaDesde: '', vigenciaHasta: ''
 };
 
-export function PromocionesPanel({ promosApi, currentUser }) {
+export function PromocionesPanel({ promosApi, colecciones = [], currentUser }) {
   const { promos, hydrated, guardar, eliminar } = promosApi;
   const [editando, setEditando] = useState(null);   // objeto promo | null
   const [borrar, setBorrar] = useState(null);       // promo a borrar | null
@@ -67,6 +67,12 @@ export function PromocionesPanel({ promosApi, currentUser }) {
                       {p.vigenciaDesde ? fmtFechaCorta(p.vigenciaDesde) : '—'} → {p.vigenciaHasta ? fmtFechaCorta(p.vigenciaHasta) : '—'}
                     </div>
                   )}
+                  <div className="text-[10px] text-fg-subtle flex items-center gap-1">
+                    <MapPin className="w-3 h-3" />
+                    {!p.coleccionIds?.length
+                      ? 'En todo el catálogo'
+                      : p.coleccionIds.map((id) => colecciones.find((c) => c.id === id)?.nombre || '—').join(', ')}
+                  </div>
                   <div className="flex items-center gap-1.5">
                     <button onClick={() => setEditando(p)} className="btn-ghost text-[11px] flex-1">
                       <Pencil className="w-3.5 h-3.5" /> Editar
@@ -84,6 +90,7 @@ export function PromocionesPanel({ promosApi, currentUser }) {
 
       <EditorPromo
         promo={editando}
+        colecciones={colecciones}
         onClose={() => setEditando(null)}
         onSave={guardar}
         currentUser={currentUser}
@@ -106,7 +113,7 @@ export function PromocionesPanel({ promosApi, currentUser }) {
   );
 }
 
-function EditorPromo({ promo, onClose, onSave, currentUser }) {
+function EditorPromo({ promo, colecciones = [], onClose, onSave, currentUser }) {
   const [form, setForm] = useState(promo || VACIA);
   const [busy, setBusy] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
@@ -115,6 +122,12 @@ function EditorPromo({ promo, onClose, onSave, currentUser }) {
   useEffect(() => { if (promo) setForm(promo); }, [promo]);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const toggleColeccion = (id) => setForm((f) => {
+    const ids = f.coleccionIds || [];
+    return { ...f, coleccionIds: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] };
+  });
+  const enTodas = !(form.coleccionIds?.length);
 
   const subirImagen = async (e) => {
     const file = e.target.files?.[0];
@@ -180,6 +193,51 @@ function EditorPromo({ promo, onClose, onSave, currentUser }) {
                 />
               ))}
             </div>
+          </Campo>
+
+          <Campo label="Tamaño del banner">
+            <div className="grid grid-cols-3 gap-1.5">
+              {PROMO_TAMANOS.map((t) => (
+                <button
+                  key={t.key}
+                  onClick={() => set('tamano', t.key)}
+                  className={`rounded-lg border px-2 py-1.5 text-left transition ${
+                    form.tamano === t.key ? 'border-brand bg-brand/5' : 'border-border hover:border-fg-subtle'
+                  }`}
+                >
+                  <span className="block text-[11px] font-semibold text-fg">{t.label}</span>
+                  <span className="block text-[9px] text-fg-subtle leading-tight">{t.hint}</span>
+                </button>
+              ))}
+            </div>
+          </Campo>
+
+          <Campo label="¿Dónde aparece?">
+            <label className="flex items-center gap-2 text-xs text-fg-muted cursor-pointer mb-1.5">
+              <input type="checkbox" checked={enTodas} onChange={() => set('coleccionIds', [])} />
+              En todo el catálogo
+            </label>
+            {!enTodas || colecciones.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto scrollbar-thin">
+                {colecciones.map((c) => {
+                  const sel = (form.coleccionIds || []).includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      onClick={() => toggleColeccion(c.id)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                        sel ? 'bg-brand text-white border-transparent' : 'bg-surface-sunken text-fg-muted border-border hover:border-fg-subtle'
+                      }`}
+                    >
+                      {c.nombre}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <p className="text-[10px] text-fg-subtle mt-1">
+              {enTodas ? 'Se muestra en todas las categorías.' : 'Solo en las categorías marcadas.'}
+            </p>
           </Campo>
 
           <div className="grid grid-cols-2 gap-3">

@@ -72,7 +72,7 @@ export function CatalogoView({ catalogoApi, currentUser }) {
       )}
 
       {tab === 'promociones' && puedeGestionar ? (
-        <PromocionesPanel promosApi={promosApi} currentUser={currentUser} />
+        <PromocionesPanel promosApi={promosApi} colecciones={colecciones} currentUser={currentUser} />
       ) : (
       <>
       <div className="card p-3 mb-4 flex items-start gap-2 text-[11px] text-fg-muted bg-surface-sunken/40">

@@ -32,8 +32,18 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
     [catalogo]
   );
 
-  // Promos vigentes para el panel derecho.
-  const promosVigentes = useMemo(() => promos.filter((p) => promoVigente(p)), [promos]);
+  // Promos vigentes, segmentadas por la categoría que el cliente está viendo.
+  // Sin categorías asignadas = en todo el catálogo. Con categorías = solo ahí
+  // (y no aparecen en la vista "Todo el mobiliario").
+  const promosVigentes = useMemo(() => {
+    return promos.filter((p) => {
+      if (!promoVigente(p)) return false;
+      const targets = p.coleccionIds || [];
+      if (targets.length === 0) return true;
+      if (colFiltro === 'TODAS') return false;
+      return targets.includes(colFiltro);
+    });
+  }, [promos, colFiltro]);
 
   const tiposDisponibles = useMemo(() => {
     const presentes = new Set(activos.map((p) => p.tipo).filter(Boolean));
@@ -165,7 +175,7 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
                 {/* Promo destacada arriba (solo móvil/tablet, donde no hay rail) */}
                 {promosVigentes[0] && (
                   <div className="lg:hidden mb-4">
-                    <PromoBanner promo={promosVigentes[0]} compact />
+                    <PromoBanner promo={{ ...promosVigentes[0], tamano: 'normal' }} compact />
                   </div>
                 )}
 
