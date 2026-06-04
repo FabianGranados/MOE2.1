@@ -403,6 +403,77 @@ export async function subirFotoProducto(archivo) {
 }
 
 // ---------------------------------------------------------------------
+// OPTIMIZAR fotos ya subidas: descarga el original con el SDK (Blob del
+// mismo origen → el canvas no se contamina, sin problema de CORS),
+// recomprime a WebP y reemplaza la URL. Idempotente: salta las .webp.
+// ---------------------------------------------------------------------
+const BUCKET_FOTOS = 'comprobantes-pagos';
+
+function rutaDesdeUrl(url) {
+  if (!url) return null;
+  const tras = url.split(`/${BUCKET_FOTOS}/`)[1];
+  if (!tras) return null;
+  return decodeURIComponent(tras.split('?')[0]);
+}
+
+export async function optimizarFotosExistentes(onProgress) {
+  if (!supabase) return { ok: false, error: 'SIN_SUPABASE' };
+  const { data: prods, error } = await supabase
+    .from('inventario_productos')
+    .select('id, nombre, foto_url')
+    .not('foto_url', 'is', null);
+  if (error) return { ok: false, error: error.message };
+
+  const pendientes = (prods || []).filter(
+    (p) => p.foto_url && !p.foto_url.toLowerCase().includes('.webp')
+  );
+  let optimizados = 0, fallidos = 0;
+
+  for (let i = 0; i < pendientes.length; i++) {
+    const p = pendientes[i];
+    try {
+      const ruta = rutaDesdeUrl(p.foto_url);
+
+      // Descarga por la URL firmada existente (fetch → blob): no contamina
+      // el canvas y no depende de políticas RLS de lectura del bucket.
+      const resp = await fetch(p.foto_url);
+      if (!resp.ok) { fallidos++; continue; }
+      const blob = await resp.blob();
+      if (!blob || !blob.type?.startsWith('image/')) { fallidos++; continue; }
+
+      const original = new File([blob], (ruta?.split('/').pop()) || 'foto', { type: blob.type });
+      const comprimido = await comprimirImagen(original, { maxLado: 1280, calidad: 0.82 });
+      if (comprimido.type !== 'image/webp') { fallidos++; continue; }  // no se pudo convertir
+
+      const nuevaRuta = `productos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
+      const { error: uErr } = await supabase.storage
+        .from(BUCKET_FOTOS)
+        .upload(nuevaRuta, comprimido, { contentType: 'image/webp' });
+      if (uErr) { fallidos++; continue; }
+
+      const { data: signed } = await supabase.storage
+        .from(BUCKET_FOTOS)
+        .createSignedUrl(nuevaRuta, 60 * 60 * 24 * 365 * 5);
+
+      const { error: upErr } = await supabase
+        .from('inventario_productos')
+        .update({ foto_url: signed?.signedUrl || null })
+        .eq('id', p.id);
+      if (upErr) { fallidos++; continue; }
+
+      // Borra la foto vieja (best-effort, no bloquea).
+      if (ruta) { try { await supabase.storage.from(BUCKET_FOTOS).remove([ruta]); } catch { /* ignore */ } }
+      optimizados++;
+    } catch {
+      fallidos++;
+    }
+    onProgress?.({ hechos: i + 1, total: pendientes.length, optimizados, fallidos });
+  }
+
+  return { ok: true, total: pendientes.length, optimizados, fallidos };
+}
+
+// ---------------------------------------------------------------------
 // IMPORTAR items con serial específico (preserva códigos originales)
 // Formato esperado: rows con { categoria, producto, codigo_serial, estado, ubicacion }
 // Una row = 1 item. Agrupa por (categoria, producto) y crea automáticamente

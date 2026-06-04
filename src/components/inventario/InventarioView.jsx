@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   AlertTriangle, Box, ChevronLeft, ChevronRight, Download, Edit, Filter,
-  FolderPlus, Loader2, Package, Plus, Search, ShieldAlert, Upload, Wrench, X
+  FolderPlus, ImageDown, Loader2, Package, Plus, Search, ShieldAlert, Upload, Wrench, X
 } from 'lucide-react';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { CategoryIcon } from './CategoryIcon.jsx';
 import { fmtFechaCorta } from '../../utils/format.js';
 import {
   fetchCategorias, fetchProductosResumen, buscarItemsGlobal,
-  exportarInventarioCSV
+  exportarInventarioCSV, optimizarFotosExistentes
 } from '../../data/inventario.js';
 import { ModalCrearProducto } from './ModalCrearProducto.jsx';
 import { ModalProductoDetalle } from './ModalProductoDetalle.jsx';
@@ -34,8 +34,20 @@ export function InventarioView({ currentUser }) {
   const [productoActivo, setProductoActivo] = useState(null);
   const [gestionandoCategorias, setGestionandoCategorias] = useState(false);
   const [importando, setImportando] = useState(false);
+  const [optimizando, setOptimizando] = useState(null);  // {hechos,total} | null
 
   const puedeGestionar = ROLES_PUEDEN_GESTIONAR.has(currentUser?.rol);
+
+  const optimizarFotos = async () => {
+    if (optimizando) return;
+    setOptimizando({ hechos: 0, total: 0 });
+    const res = await optimizarFotosExistentes((p) => setOptimizando(p));
+    setOptimizando(null);
+    if (!res.ok) { toast.error('No se pudo optimizar', { description: res.error }); return; }
+    if (res.total === 0) toast.success('Las fotos ya están optimizadas (WebP)');
+    else toast.success(`${res.optimizados} foto(s) optimizadas${res.fallidos ? ` · ${res.fallidos} sin cambiar` : ''}`);
+    reload();
+  };
 
   const reload = async () => {
     setCargando(true);
@@ -128,6 +140,12 @@ export function InventarioView({ currentUser }) {
             <>
               <button onClick={() => setImportando(true)} className="btn-ghost text-[11px]">
                 <Upload className="w-3.5 h-3.5" /> Importar
+              </button>
+              <button onClick={optimizarFotos} className="btn-ghost text-[11px]" disabled={!!optimizando} title="Recomprime las fotos viejas a WebP">
+                {optimizando ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageDown className="w-3.5 h-3.5" />}
+                {optimizando
+                  ? `Optimizando ${optimizando.hechos}/${optimizando.total || '…'}`
+                  : 'Optimizar fotos'}
               </button>
               <button onClick={() => setGestionandoCategorias(true)} className="btn-ghost text-[11px]">
                 <FolderPlus className="w-3.5 h-3.5" /> Categorías
