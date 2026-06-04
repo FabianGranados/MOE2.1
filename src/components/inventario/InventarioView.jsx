@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, Box, ChevronLeft, ChevronRight, Download, Edit, Filter,
+  AlertTriangle, Box, Boxes, ChevronLeft, ChevronRight, Download, Edit, Filter,
   FolderPlus, ImageDown, Loader2, Package, Plus, Search, ShieldAlert, Upload, Wrench, X
 } from 'lucide-react';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
@@ -15,12 +15,15 @@ import { ModalCrearProducto } from './ModalCrearProducto.jsx';
 import { ModalProductoDetalle } from './ModalProductoDetalle.jsx';
 import { ModalGestionCategorias } from './ModalGestionCategorias.jsx';
 import { ModalImportarInventario } from './ModalImportarInventario.jsx';
+import { EditorSet } from '../catalogo/SetsPanel.jsx';
 
 const ROLES_PUEDEN_GESTIONAR = new Set([
   'gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control'
 ]);
+// Los sets llevan precio → solo comercial/gerencia (logística/bodega NO).
+const ROLES_PUEDEN_SETS = new Set(['gerencia_general', 'direccion_comercial']);
 
-export function InventarioView({ currentUser }) {
+export function InventarioView({ currentUser, catalogoApi }) {
   const [categorias, setCategorias] = useState([]);
   const [productos, setProductos] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -35,8 +38,10 @@ export function InventarioView({ currentUser }) {
   const [gestionandoCategorias, setGestionandoCategorias] = useState(false);
   const [importando, setImportando] = useState(false);
   const [optimizando, setOptimizando] = useState(null);  // {hechos,total} | null
+  const [nuevoSet, setNuevoSet] = useState(null);        // {} (nuevo) | null
 
   const puedeGestionar = ROLES_PUEDEN_GESTIONAR.has(currentUser?.rol);
+  const puedeSets = ROLES_PUEDEN_SETS.has(currentUser?.rol) && !!catalogoApi;
 
   const optimizarFotos = async () => {
     if (optimizando) return;
@@ -154,6 +159,11 @@ export function InventarioView({ currentUser }) {
                 <Plus className="w-4 h-4" /> Nuevo producto
               </button>
             </>
+          )}
+          {puedeSets && (
+            <button onClick={() => setNuevoSet({})} className="btn-ghost text-[11px]" title="Crear un combo de varias piezas con un precio">
+              <Boxes className="w-3.5 h-3.5" /> Nuevo set
+            </button>
           )}
         </div>
       </div>
@@ -352,6 +362,17 @@ export function InventarioView({ currentUser }) {
           categorias={categorias}
           currentUser={currentUser}
           onImportado={async () => { setImportando(false); await reload(); }}
+        />
+      )}
+
+      {puedeSets && (
+        <EditorSet
+          set={nuevoSet}
+          catalogo={catalogoApi.catalogo}
+          colecciones={catalogoApi.colecciones}
+          onClose={() => setNuevoSet(null)}
+          onSave={catalogoApi.guardarSet}
+          currentUser={currentUser}
         />
       )}
     </div>

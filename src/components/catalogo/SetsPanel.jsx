@@ -95,7 +95,7 @@ export function SetsPanel({ catalogoApi, currentUser }) {
 
 const VACIO = { nombre: '', precio: 0, descripcion: '', coleccionId: '', publicado: true, fotoUrl: '' };
 
-function EditorSet({ set, catalogo, colecciones, onClose, onSave, currentUser }) {
+export function EditorSet({ set, catalogo, colecciones, onClose, onSave, currentUser }) {
   const abierto = !!set;
   const [form, setForm] = useState(VACIO);
   const [piezas, setPiezas] = useState([]);   // [{ productoId, nombre, foto, cantidad }]

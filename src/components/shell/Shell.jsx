@@ -471,6 +471,7 @@ export function Shell({
               {view === 'list' && section === 'inventario' && (
                 <InventarioView
                   currentUser={currentUser}
+                  catalogoApi={catalogoApi}
                 />
               )}
               {view === 'list' && section === 'bodega' && (
