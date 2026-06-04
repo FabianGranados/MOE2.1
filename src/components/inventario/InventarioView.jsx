@@ -175,11 +175,6 @@ export function InventarioView({ currentUser, catalogoApi }) {
               </button>
             </>
           )}
-          {puedeSets && (
-            <button onClick={() => setNuevoSet({})} className="btn-ghost text-[11px]" title="Crear un combo de varias piezas con un precio">
-              <Boxes className="w-3.5 h-3.5" /> Nuevo set
-            </button>
-          )}
         </div>
       </div>
 
@@ -359,6 +354,13 @@ export function InventarioView({ currentUser, catalogoApi }) {
           onClose={() => setMostrandoCrear(false)}
           categorias={categorias}
           currentUser={currentUser}
+          puedeSets={puedeSets}
+          productos={productos.map((p) => ({ id: p.id, nombre: p.nombre, foto: p.fotoUrl, codigo: p.codigoBase, categoriaId: p.categoriaId }))}
+          onGuardarSet={async (set, piezas, user) => {
+            const res = await catalogoApi.guardarSet(set, piezas, user);
+            if (res.ok) await reloadSets();
+            return res;
+          }}
           onCreado={async () => { setMostrandoCrear(false); await reload(); }}
         />
       )}
@@ -397,8 +399,8 @@ export function InventarioView({ currentUser, catalogoApi }) {
       {puedeSets && (
         <EditorSet
           set={nuevoSet}
-          catalogo={productos.map((p) => ({ id: p.id, nombre: p.nombre, foto: p.fotoUrl, codigo: p.codigoBase }))}
-          colecciones={categorias}
+          productos={productos.map((p) => ({ id: p.id, nombre: p.nombre, foto: p.fotoUrl, codigo: p.codigoBase, categoriaId: p.categoriaId }))}
+          categorias={categorias}
           onClose={() => setNuevoSet(null)}
           onSave={async (set, piezas, user) => {
             const res = await catalogoApi.guardarSet(set, piezas, user);

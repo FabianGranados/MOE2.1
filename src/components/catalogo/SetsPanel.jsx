@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  Boxes, Image as ImageIcon, Loader2, Minus, Package, Pencil, Plus, Search, Trash2, X
-} from 'lucide-react';
+import { Boxes, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Confirm } from '../shared/Confirm.jsx';
-import { InputMoney } from '../shared/InputMoney.jsx';
 import { money } from '../../utils/format.js';
-import { subirFotoSet, fetchDisponibilidad } from '../../data/sets.js';
+import { fetchDisponibilidad } from '../../data/sets.js';
+import { SetFields, dispDeSet } from './SetFields.jsx';
 
 export function SetsPanel({ catalogoApi, currentUser }) {
   const { sets, catalogo, colecciones, guardarSet, eliminarSet, hydrated } = catalogoApi;
@@ -69,8 +67,8 @@ export function SetsPanel({ catalogoApi, currentUser }) {
 
       <EditorSet
         set={editando}
-        catalogo={catalogo}
-        colecciones={colecciones}
+        productos={catalogo.map((p) => ({ id: p.id, nombre: p.nombre, foto: p.foto, codigo: p.codigo, categoriaId: p.coleccionId }))}
+        categorias={colecciones}
         onClose={() => setEditando(null)}
         onSave={guardarSet}
         currentUser={currentUser}
@@ -95,13 +93,11 @@ export function SetsPanel({ catalogoApi, currentUser }) {
 
 const VACIO = { nombre: '', precio: 0, descripcion: '', coleccionId: '', publicado: true, fotoUrl: '' };
 
-export function EditorSet({ set, catalogo, colecciones, onClose, onSave, currentUser }) {
+export function EditorSet({ set, productos, categorias, onClose, onSave, currentUser }) {
   const abierto = !!set;
   const [form, setForm] = useState(VACIO);
   const [piezas, setPiezas] = useState([]);   // [{ productoId, nombre, foto, cantidad }]
-  const [busca, setBusca] = useState('');
   const [busy, setBusy] = useState(false);
-  const [subiendo, setSubiendo] = useState(false);
   const [disp, setDisp] = useState({});       // productoId → disponibles
 
   // Carga el set al abrir + trae disponibilidad de inventario.
@@ -119,44 +115,10 @@ export function EditorSet({ set, catalogo, colecciones, onClose, onSave, current
     setPiezas((set.piezas || []).map((p) => ({
       productoId: p.productoId, nombre: p.nombre, foto: p.foto, cantidad: p.cantidad
     })));
-    setBusca('');
     fetchDisponibilidad().then(setDisp);
   }, [set]);
 
-  const set2 = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-
-  const yaElegidas = useMemo(() => new Set(piezas.map((p) => p.productoId)), [piezas]);
-  const resultados = useMemo(() => {
-    if (!busca.trim()) return [];
-    const q = busca.toLowerCase();
-    return catalogo
-      .filter((p) => !yaElegidas.has(p.id) && `${p.nombre} ${p.codigo}`.toLowerCase().includes(q))
-      .slice(0, 6);
-  }, [busca, catalogo, yaElegidas]);
-
-  const agregarPieza = (p) => {
-    setPiezas((prev) => [...prev, { productoId: p.id, nombre: p.nombre, foto: p.foto, cantidad: 1 }]);
-    setBusca('');
-  };
-  const cambiarCant = (id, delta) => setPiezas((prev) =>
-    prev.map((p) => p.productoId === id ? { ...p, cantidad: Math.max(1, p.cantidad + delta) } : p));
-  const quitarPieza = (id) => setPiezas((prev) => prev.filter((p) => p.productoId !== id));
-
-  // Stock del set = mínimo de floor(disponible / cantidad).
-  const dispSet = useMemo(() => {
-    if (piezas.length === 0) return 0;
-    return Math.min(...piezas.map((p) => Math.floor((disp[p.productoId] ?? 0) / p.cantidad)));
-  }, [piezas, disp]);
-
-  const subirImagen = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setSubiendo(true);
-    const res = await subirFotoSet(file);
-    setSubiendo(false);
-    if (res.ok) set2('fotoUrl', res.url);
-    else toast.error('No se pudo subir la imagen', { description: res.error });
-  };
+  const dispSet = useMemo(() => dispDeSet(piezas, disp), [piezas, disp]);
 
   const guardar = async () => {
     if (!form.nombre.trim()) { toast.error('Ponle nombre al set'); return; }
@@ -178,7 +140,7 @@ export function EditorSet({ set, catalogo, colecciones, onClose, onSave, current
       footer={
         <div className="flex items-center justify-between gap-2">
           <span className={`text-[11px] font-semibold ${dispSet > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-            {piezas.length === 0 ? 'Sin piezas' : dispSet > 0 ? `Se pueden armar ${dispSet} set(s) hoy` : 'Sin stock para armar'}
+            {piezas.length === 0 ? 'Sin piezas' : dispSet > 0 ? `Se pueden armar ${dispSet} set(s) hoy` : 'Sin stock para armar (igual se guarda)'}
           </span>
           <div className="flex gap-2">
             <button onClick={onClose} className="btn-ghost">Cancelar</button>
@@ -189,106 +151,11 @@ export function EditorSet({ set, catalogo, colecciones, onClose, onSave, current
         </div>
       }
     >
-      <div className="grid md:grid-cols-2 gap-5">
-        {/* Datos del set */}
-        <div className="space-y-3">
-          <Campo label="Nombre del set">
-            <input className="input" value={form.nombre} onChange={(e) => set2('nombre', e.target.value)} placeholder="Set Bilbao" />
-          </Campo>
-          <Campo label="Precio (al cliente)">
-            <InputMoney value={form.precio} onChange={(v) => set2('precio', v)} />
-          </Campo>
-          <Campo label="Descripción (opcional)">
-            <textarea className="input min-h-[56px]" value={form.descripcion} onChange={(e) => set2('descripcion', e.target.value)} placeholder="Ideal para salas lounge de 20 personas…" />
-          </Campo>
-          <div className="grid grid-cols-2 gap-3">
-            <Campo label="Colección (opcional)">
-              <select className="input" value={form.coleccionId} onChange={(e) => set2('coleccionId', e.target.value)}>
-                <option value="">Sin colección</option>
-                {colecciones.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-              </select>
-            </Campo>
-            <label className="flex items-center gap-2 text-xs text-fg-muted cursor-pointer pb-2 self-end">
-              <input type="checkbox" checked={form.publicado} onChange={(e) => set2('publicado', e.target.checked)} />
-              Mostrar al cliente
-            </label>
-          </div>
-          <Campo label="Foto del set">
-            <div className="flex items-center gap-2">
-              {form.fotoUrl && <img src={form.fotoUrl} alt="" className="w-14 h-14 rounded-lg object-cover border border-border" />}
-              <label className="btn-ghost text-[11px] cursor-pointer">
-                {subiendo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5" />} Subir
-                <input type="file" accept="image/*" className="hidden" onChange={subirImagen} />
-              </label>
-              {form.fotoUrl && <button onClick={() => set2('fotoUrl', '')} className="text-[11px] text-red-500 hover:underline">Quitar</button>}
-            </div>
-          </Campo>
-        </div>
-
-        {/* Piezas del set */}
-        <div className="space-y-2">
-          <label className="block text-[11px] font-semibold text-fg-muted">Piezas (desde inventario)</label>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle pointer-events-none" />
-            <input className="input pl-8" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar pieza del inventario…" />
-            {resultados.length > 0 && (
-              <div className="absolute z-10 left-0 right-0 mt-1 card p-1 shadow-pop max-h-56 overflow-y-auto">
-                {resultados.map((p) => (
-                  <button key={p.id} onClick={() => agregarPieza(p)} className="w-full flex items-center gap-2 p-1.5 rounded-lg hover:bg-surface-sunken text-left">
-                    <span className="w-8 h-8 rounded bg-surface-sunken overflow-hidden flex-shrink-0">
-                      {p.foto ? <img src={p.foto} alt="" className="w-full h-full object-cover" /> : <Package className="w-4 h-4 m-2 text-fg-subtle" />}
-                    </span>
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-[12px] font-medium truncate">{p.nombre}</span>
-                      <span className="block text-[10px] text-fg-subtle">{disp[p.id] ?? 0} disponibles</span>
-                    </span>
-                    <Plus className="w-4 h-4 text-brand" />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {piezas.length === 0 ? (
-            <div className="text-[11px] text-fg-subtle py-6 text-center border border-dashed border-border rounded-lg">
-              Aún sin piezas. Búscalas arriba y agrégalas.
-            </div>
-          ) : (
-            <ul className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
-              {piezas.map((p) => {
-                const d = disp[p.productoId] ?? 0;
-                const falta = d < p.cantidad;
-                return (
-                  <li key={p.productoId} className="flex items-center gap-2 card p-2">
-                    <span className="w-9 h-9 rounded bg-surface-sunken overflow-hidden flex-shrink-0">
-                      {p.foto ? <img src={p.foto} alt="" className="w-full h-full object-cover" /> : <Package className="w-4 h-4 m-2.5 text-fg-subtle" />}
-                    </span>
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-[12px] font-medium truncate">{p.nombre}</span>
-                      <span className={`block text-[10px] ${falta ? 'text-red-500' : 'text-fg-subtle'}`}>{d} disponibles</span>
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => cambiarCant(p.productoId, -1)} className="w-6 h-6 rounded border border-border flex items-center justify-center hover:bg-surface-sunken"><Minus className="w-3 h-3" /></button>
-                      <span className="w-7 text-center text-[12px] font-bold tabular-nums">{p.cantidad}</span>
-                      <button onClick={() => cambiarCant(p.productoId, 1)} className="w-6 h-6 rounded border border-border flex items-center justify-center hover:bg-surface-sunken"><Plus className="w-3 h-3" /></button>
-                    </div>
-                    <button onClick={() => quitarPieza(p.productoId)} className="text-fg-subtle hover:text-red-500"><X className="w-4 h-4" /></button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      </div>
+      <SetFields
+        form={form} setForm={setForm}
+        piezas={piezas} setPiezas={setPiezas}
+        productos={productos} categorias={categorias} disp={disp}
+      />
     </Modal>
-  );
-}
-
-function Campo({ label, children }) {
-  return (
-    <div>
-      <label className="block text-[11px] font-semibold text-fg-muted mb-1">{label}</label>
-      {children}
-    </div>
   );
 }
