@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { AlertCircle, CheckCircle2, ChevronRight, Eye, EyeOff, KeyRound, Loader2, Mail, Sparkles } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronRight, Eye, EyeOff, KeyRound, Loader2, Mail, Sparkles, UserPlus } from 'lucide-react';
 import { Avatar } from '../shared/Avatar.jsx';
 import { LogoDecolounge } from '../shared/LogoDecolounge.jsx';
 import { Modal } from '../shared/Modal.jsx';
+import { RegistroCliente } from './RegistroCliente.jsx';
 import { supabaseEnabled } from '../../data/supabase.js';
 import { pedirResetPassword } from '../../data/clienteAcciones.js';
 
@@ -24,6 +25,7 @@ export function Login({ onLogin }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showReset, setShowReset] = useState(false);
+  const [showRegistro, setShowRegistro] = useState(false);
 
   const handleSubmit = async () => {
     if (!email || !password) return;
@@ -122,6 +124,19 @@ export function Login({ onLogin }) {
               </button>
             )}
           </div>
+
+          {supabaseEnabled && (
+            <div className="mt-5 pt-4 border-t border-border text-center">
+              <p className="text-[11px] text-fg-muted mb-2">¿Eres cliente nuevo?</p>
+              <button
+                type="button"
+                onClick={() => setShowRegistro(true)}
+                className="btn-ghost w-full text-[12px]"
+              >
+                <UserPlus className="w-4 h-4" /> Crear cuenta
+              </button>
+            </div>
+          )}
         </div>
 
         <ModalOlvideContrasena
@@ -129,6 +144,8 @@ export function Login({ onLogin }) {
           onClose={() => setShowReset(false)}
           emailInicial={email}
         />
+
+        <RegistroCliente open={showRegistro} onClose={() => setShowRegistro(false)} />
 
         {!supabaseEnabled && (
           <div className="mt-5 card overflow-hidden">

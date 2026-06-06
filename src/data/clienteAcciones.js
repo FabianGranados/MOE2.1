@@ -131,3 +131,64 @@ export async function pedirResetPassword(email) {
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
+
+// Mensajes legibles para los códigos que devuelve la edge function.
+const ERRORES_REGISTRO = {
+  FALTAN_DATOS: 'Faltan datos obligatorios.',
+  EMAIL_INVALIDO: 'El correo no es válido.',
+  TIPO_DOC_INVALIDO: 'Tipo de documento no válido.',
+  POLITICA_NO_ACEPTADA: 'Debes aceptar la política de tratamiento de datos.',
+  EMAIL_YA_REGISTRADO: 'Este correo ya tiene una cuenta.',
+  USUARIO_NO_VALIDO: 'No se pudo validar el registro. Intenta de nuevo.',
+  EMAIL_NO_COINCIDE: 'El correo no coincide. Intenta de nuevo.',
+  REGISTRO_EXPIRADO: 'El registro expiró. Intenta de nuevo.'
+};
+
+/**
+ * Autorregistro de un cliente desde el portal.
+ *  1. supabase.auth.signUp → crea el auth.user SIN confirmar y dispara el
+ *     correo de confirmación nativo (anti clientes falsos).
+ *  2. edge function `registro-cliente` → crea el prospecto en `clientes`
+ *     y el perfil rol cliente, con rollback si algo falla.
+ *
+ * El cliente NO puede entrar hasta confirmar su correo.
+ */
+export async function registrarClienteSelfService(form) {
+  if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
+  const email = (form.email || '').trim().toLowerCase();
+
+  // 1. Crear el login + disparar correo de confirmación
+  const { data: signData, error: signErr } = await supabase.auth.signUp({
+    email,
+    password: form.password,
+    options: {
+      emailRedirectTo: typeof window !== 'undefined' ? `${window.location.origin}/` : undefined,
+      data: { nombre: form.nombre, tipo_doc: form.tipoDoc, numero_doc: form.numeroDoc }
+    }
+  });
+  if (signErr) {
+    const msg = /registered|already|exists/i.test(signErr.message)
+      ? 'Este correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña.'
+      : signErr.message;
+    return { ok: false, error: msg };
+  }
+  const userId = signData?.user?.id;
+  if (!userId) return { ok: false, error: 'No se pudo crear la cuenta. Intenta de nuevo.' };
+
+  // 2. Crear prospecto + perfil (privilegiado, server-side)
+  const { data, error } = await supabase.functions.invoke('registro-cliente', {
+    body: {
+      user_id: userId,
+      email,
+      nombre: form.nombre,
+      tipo_doc: form.tipoDoc,
+      numero_doc: form.numeroDoc,
+      razon_social: form.razonSocial,
+      telefono: form.telefono,
+      politica_aceptada: form.politicaAceptada === true
+    }
+  });
+  if (error) return { ok: false, error: error.message || 'No se pudo completar el registro.' };
+  if (!data?.ok) return { ok: false, error: ERRORES_REGISTRO[data?.error] || data?.error || 'No se pudo completar el registro.' };
+  return { ok: true, requiereConfirmacion: true };
+}
