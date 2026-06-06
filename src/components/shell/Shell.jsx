@@ -38,6 +38,7 @@ import { useTheme } from '../../hooks/useTheme.js';
 import { useDirtyGuard } from '../../hooks/useDirtyGuard.jsx';
 import { newEvent, nextNumero, diffDatos } from '../../utils/eventos.js';
 import { nextNumeroFromDb } from '../../data/cotizaciones.js';
+import { fetchByEmail as fetchClientePorEmail } from '../../data/clientes.js';
 import { supabaseEnabled } from '../../data/supabase.js';
 import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 
@@ -179,6 +180,39 @@ export function Shell({
         precioManual: null
       };
     });
+    // Autollenar la identidad desde la ficha del cliente (registro), para no
+    // volver a pedir razón social / NIT / tipo de cliente.
+    try {
+      const cli = await fetchClientePorEmail(pedido.clienteEmail);
+      if (cli) {
+        if (cli.razonSocial) seed.razonSocial = cli.razonSocial;
+        if (cli.tipoDoc) seed.tipoDocId = cli.tipoDoc;
+        if (cli.numeroDoc) seed.numeroDocId = cli.dv ? `${cli.numeroDoc}-${cli.dv}` : cli.numeroDoc;
+        if (cli.tipoCliente) seed.tipoCliente = cli.tipoCliente;
+        seed.tipoPersona = cli.tipoDoc === 'NIT' ? 'JURIDICA' : 'NATURAL';
+        if (!seed.contactoNombre && cli.contactoPrincipalNombre) seed.contactoNombre = cli.contactoPrincipalNombre;
+        if (cli.contactoPrincipalTelefono) seed.contactoTelefono = cli.contactoPrincipalTelefono;
+      }
+    } catch { /* si falla, el comercial llena a mano */ }
+
+    // Horarios de montaje/desmontaje que pidió el cliente
+    if (pedido.montaje) {
+      seed.montaje = {
+        fecha: pedido.montaje.fecha || '',
+        tipo: pedido.montaje.tipo || 'abierto',
+        franja: pedido.montaje.franja || 'manana',
+        hora: pedido.montaje.hora || ''
+      };
+    }
+    if (pedido.desmontaje) {
+      seed.desmontaje = {
+        fecha: pedido.desmontaje.fecha || '',
+        tipo: pedido.desmontaje.tipo || 'abierto',
+        franja: pedido.desmontaje.franja || 'tarde',
+        hora: pedido.desmontaje.hora || ''
+      };
+    }
+
     setNewEventDraft(seed);
     setConvertingPedidoId(pedido.id);
 

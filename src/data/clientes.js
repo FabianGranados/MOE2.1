@@ -115,6 +115,24 @@ export async function fetchByNumeroDoc(numeroDoc) {
   return rowToCliente(data);
 }
 
+// Busca un cliente por el correo de su contacto principal (para autollenar la
+// cotización a partir del pedido del cliente). Case-insensitive.
+export async function fetchByEmail(email) {
+  if (!supabase || !email) return null;
+  const e = String(email).trim().toLowerCase();
+  const { data, error } = await supabase
+    .from('clientes')
+    .select('*')
+    .ilike('contacto_principal_email', e)
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.warn('[clientes.fetchByEmail]', error.message);
+    return null;
+  }
+  return rowToCliente(data);
+}
+
 // ---------------------------------------------------------------------
 // crearCliente
 // ---------------------------------------------------------------------
