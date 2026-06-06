@@ -132,6 +132,8 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
   const enviar = async () => {
     if (!carrito.length) return;
     if (!form.fechaEvento) { toast.error('Indica la fecha tentativa del evento'); return; }
+    if (!form.direccion.trim()) { toast.error('Indica la dirección del evento (la necesitamos para el transporte)'); return; }
+    if (!form.ciudad.trim()) { toast.error('Indica la ciudad del evento'); return; }
     setEnviando(true);
     const armarHorario = (fecha, opcion, hora) => {
       if (!fecha && !opcion) return null;
@@ -311,11 +313,11 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
                 <Fld label="Tipo de evento">
                   <input value={form.tipoEvento} onChange={(e) => set({ tipoEvento: e.target.value })} placeholder="Boda, corporativo..." className="input" />
                 </Fld>
-                <Fld label="Ciudad">
+                <Fld label="Ciudad" required>
                   <input value={form.ciudad} onChange={(e) => set({ ciudad: e.target.value })} placeholder="Bogotá" className="input" />
                 </Fld>
               </div>
-              <Fld label="Dirección / lugar">
+              <Fld label="Dirección / lugar" required hint="La necesitamos para el transporte">
                 <input value={form.direccion} onChange={(e) => set({ direccion: e.target.value })} placeholder="Dónde sería el montaje" className="input" />
               </Fld>
 
