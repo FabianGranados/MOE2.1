@@ -14,7 +14,7 @@ export const calcItemTotal = (it) =>
   it.precioManual != null ? Number(it.precioManual) : calcItemAuto(it);
 
 export const esNoComisionable = (it) =>
-  it.categoria === 'Servicios' && /transporte|montaje|desmontaje/i.test(it.nombre || '');
+  it.categoria === 'Servicios' && /transporte|montaje|desmontaje|hora[s]? *extra/i.test(it.nombre || '');
 
 export const calcProductos = (ev) =>
   (ev.items || [])

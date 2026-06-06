@@ -239,6 +239,8 @@ export function EventForm({
                 events={allEvents || []}
                 fechaEvento={ev.fechaEvento}
                 evId={ev.id}
+                montaje={ev.montaje}
+                desmontaje={ev.desmontaje}
               />
             </fieldset>
           )}

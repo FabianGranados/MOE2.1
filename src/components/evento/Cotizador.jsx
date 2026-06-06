@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertCircle, Package, Plus, Search, Trash2, XCircle } from 'lucide-react';
+import { AlertCircle, Clock, Package, Plus, Search, Trash2, Truck, XCircle } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { ModalManual } from './ModalManual.jsx';
@@ -7,11 +7,22 @@ import { money } from '../../utils/format.js';
 import { calcItemAuto, calcItemTotal, esNoComisionable } from '../../utils/calculos.js';
 import { unidadesReservadas, verificarDisponibilidad } from '../../utils/eventos.js';
 
-export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, events = [], fechaEvento, evId }) {
+export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, events = [], fechaEvento, evId, montaje, desmontaje }) {
   const [showSel, setShowSel] = useState(false);
   const [showManual, setShowManual] = useState(false);
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState('TODAS');
+
+  // Agrega una línea de servicio (transporte / horas extras) en $0 para que
+  // el comercial le ponga el valor. Va como 'Servicios' → no comisiona.
+  const addServicio = (nombre) =>
+    addItem({ codigo: 'SERVICIO', nombre, categoria: 'Servicios', precio: 0, foto: '' });
+
+  // ¿El cliente pidió hora exacta (horario cerrado)? → recordar el adicional.
+  const cerrados = [
+    montaje?.tipo === 'cerrado' ? { que: 'Montaje', ...montaje } : null,
+    desmontaje?.tipo === 'cerrado' ? { que: 'Desmontaje', ...desmontaje } : null
+  ].filter(Boolean);
 
   // Colecciones reales presentes en el catálogo (para el filtro del selector)
   const categorias = useMemo(
@@ -51,7 +62,13 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
             {items.length} producto{items.length !== 1 ? 's' : ''} · Precios auto (editables)
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={() => addServicio('Transporte')} className="btn-ghost" title="Agregar línea de transporte">
+            <Truck className="w-3.5 h-3.5" /> Transporte
+          </button>
+          <button onClick={() => addServicio('Horas extras (montaje/desmontaje)')} className="btn-ghost" title="Agregar horas extras">
+            <Clock className="w-3.5 h-3.5" /> Horas extras
+          </button>
           <button onClick={() => setShowManual(true)} className="btn-ghost">
             <Plus className="w-3.5 h-3.5" /> Manual
           </button>
@@ -60,6 +77,25 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
           </button>
         </div>
       </div>
+
+      {cerrados.length > 0 && (
+        <div className="mb-3 bg-amber-50 dark:bg-amber-500/10 border-2 border-amber-300 dark:border-amber-500/40 rounded-xl p-3">
+          <div className="flex items-center gap-2 mb-1">
+            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+            <strong className="text-xs text-amber-900 dark:text-amber-300">
+              El cliente pidió HORARIO CERRADO (hora exacta)
+            </strong>
+          </div>
+          <div className="text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5 ml-6">
+            {cerrados.map((c) => (
+              <div key={c.que}>• <strong>{c.que}:</strong> hora exacta {c.hora ? `${c.hora} h` : ''}{c.fecha ? ` · ${c.fecha}` : ''}</div>
+            ))}
+          </div>
+          <div className="text-[10px] text-amber-700 dark:text-amber-400/80 mt-2 ml-6">
+            💡 Recuerda cotizar el adicional por horario cerrado y/o las horas extras según el personal necesario.
+          </div>
+        </div>
+      )}
 
       {alertasStock.length > 0 && (
         <div className="mb-3 bg-red-50 dark:bg-red-500/10 border-2 border-red-200 dark:border-red-500/30 rounded-xl p-3">
