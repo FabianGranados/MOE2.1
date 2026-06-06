@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Trash2, UserCheck } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Clock, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Truck, Trash2, UserCheck } from 'lucide-react';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
@@ -33,6 +33,7 @@ const ESTADO_META = {
 
 export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDias, removeFromCart, clearCart, onSeguirComprando }) {
   const [form, setForm] = useState({ fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '' });
+  const [avisoAbierto, setAvisoAbierto] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [pedidos, setPedidos] = useState([]);
   const [cargandoPedidos, setCargandoPedidos] = useState(true);
@@ -101,6 +102,60 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
           Revisa tu selección y envíala. Tu comercial confirma disponibilidad y el valor de transporte/montaje.
         </p>
       </div>
+
+      {carrito.length > 0 && (
+        <div className="card overflow-hidden border-brand/30">
+          <button
+            onClick={() => setAvisoAbierto((v) => !v)}
+            className="w-full flex items-center justify-between gap-2 p-3 text-left"
+          >
+            <span className="flex items-center gap-2 text-[13px] font-semibold text-fg">
+              <Info className="w-4 h-4 text-brand" /> Antes de enviar, ten en cuenta
+            </span>
+            <ChevronDown className={`w-4 h-4 text-fg-muted transition-transform ${avisoAbierto ? 'rotate-180' : ''}`} />
+          </button>
+          {avisoAbierto && (
+            <div className="px-3 pb-3 space-y-3 text-[12px] text-fg-muted border-t border-border pt-3">
+              <p>
+                El valor que ves es <strong>referencial y solo de los productos</strong>. Tu cotización
+                final puede incluir además:
+              </p>
+
+              <div className="flex gap-2.5">
+                <Clock className="w-4 h-4 flex-shrink-0 mt-0.5 text-brand" />
+                <div>
+                  <strong className="text-fg">Horario de montaje</strong>
+                  <ul className="mt-0.5 space-y-0.5">
+                    <li><strong>Abierto</strong> (incluido): montamos dentro de una franja de horas (mañana o tarde), sin hora exacta.</li>
+                    <li><strong>Cerrado</strong> (costo adicional): si necesitas una hora exacta de montaje o desmontaje —por ejemplo porque el lugar solo abre a cierta hora— tiene un recargo.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div className="flex gap-2.5">
+                <Truck className="w-4 h-4 flex-shrink-0 mt-0.5 text-brand" />
+                <div>
+                  <strong className="text-fg">Transporte</strong><br />
+                  No está incluido en este estimado. Depende de la ciudad y el lugar del evento; tu comercial lo calcula.
+                </div>
+              </div>
+
+              <div className="flex gap-2.5">
+                <Clock className="w-4 h-4 flex-shrink-0 mt-0.5 text-brand" />
+                <div>
+                  <strong className="text-fg">Horas extras</strong><br />
+                  Si el evento se extiende más de lo previsto, las horas adicionales se cobran aparte.
+                </div>
+              </div>
+
+              <p className="pt-1">
+                Si ya sabes que necesitas <strong>horario cerrado</strong> o tienes alguna duda, déjalo en
+                la nota para tu comercial más abajo.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       {carrito.length === 0 ? (
         <EmptyState
