@@ -192,3 +192,18 @@ export async function registrarClienteSelfService(form) {
   if (!data?.ok) return { ok: false, error: ERRORES_REGISTRO[data?.error] || data?.error || 'No se pudo completar el registro.' };
   return { ok: true, requiereConfirmacion: true };
 }
+
+/**
+ * Cambiar la contraseña del usuario que está logueado (portal cliente).
+ * Usa supabase.auth.updateUser, que aplica al usuario de la sesión actual —
+ * no requiere correo ni intervención de Decolounge.
+ */
+export async function cambiarPasswordPropia(nuevaPassword) {
+  if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
+  if (!nuevaPassword || nuevaPassword.length < 8) {
+    return { ok: false, error: 'La contraseña debe tener al menos 8 caracteres.' };
+  }
+  const { error } = await supabase.auth.updateUser({ password: nuevaPassword });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}

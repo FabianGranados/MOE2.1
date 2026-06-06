@@ -1,10 +1,28 @@
 import { useEffect, useState } from 'react';
-import { Building2, Mail, Phone, User } from 'lucide-react';
+import { toast } from 'sonner';
+import { Building2, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Mail, Phone, User } from 'lucide-react';
 import { supabase } from '../../data/supabase.js';
+import { cambiarPasswordPropia } from '../../data/clienteAcciones.js';
 
 export function MiCuentaView({ currentUser }) {
   const [cliente, setCliente] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [cambiando, setCambiando] = useState(false);
+  const [pwd, setPwd] = useState('');
+  const [pwd2, setPwd2] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
+  const [busyPwd, setBusyPwd] = useState(false);
+
+  const guardarPassword = async () => {
+    if (pwd.length < 8) { toast.error('La contraseña debe tener al menos 8 caracteres'); return; }
+    if (pwd !== pwd2) { toast.error('Las contraseñas no coinciden'); return; }
+    setBusyPwd(true);
+    const res = await cambiarPasswordPropia(pwd);
+    setBusyPwd(false);
+    if (!res.ok) { toast.error('No se pudo cambiar', { description: res.error }); return; }
+    toast.success('Contraseña actualizada');
+    setCambiando(false); setPwd(''); setPwd2(''); setShowPwd(false);
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -106,9 +124,60 @@ export function MiCuentaView({ currentUser }) {
           Acceso al portal
         </div>
         <div className="text-[12px]">{currentUser.email}</div>
-        <p className="mt-2 text-[11px] text-fg-subtle">
-          Si necesitas cambiar tu contraseña, contacta a Decolounge.
-        </p>
+
+        {!cambiando ? (
+          <button
+            onClick={() => setCambiando(true)}
+            className="btn-ghost text-[12px] mt-3"
+          >
+            <KeyRound className="w-3.5 h-3.5" /> Cambiar contraseña
+          </button>
+        ) : (
+          <div className="mt-3 space-y-2 max-w-xs">
+            <div className="relative">
+              <input
+                type={showPwd ? 'text' : 'password'}
+                value={pwd}
+                onChange={(e) => setPwd(e.target.value)}
+                placeholder="Nueva contraseña (mín. 8)"
+                autoComplete="new-password"
+                className="input pr-10"
+                disabled={busyPwd}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPwd((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg"
+                aria-label={showPwd ? 'Ocultar' : 'Mostrar'}
+              >
+                {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <input
+              type={showPwd ? 'text' : 'password'}
+              value={pwd2}
+              onChange={(e) => setPwd2(e.target.value)}
+              placeholder="Repite la contraseña"
+              autoComplete="new-password"
+              className="input"
+              disabled={busyPwd}
+              onKeyDown={(e) => e.key === 'Enter' && guardarPassword()}
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => { setCambiando(false); setPwd(''); setPwd2(''); setShowPwd(false); }}
+                className="btn-ghost flex-1 text-[12px]"
+                disabled={busyPwd}
+              >
+                Cancelar
+              </button>
+              <button onClick={guardarPassword} className="btn-primary flex-1 text-[12px]" disabled={busyPwd}>
+                {busyPwd ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                Guardar
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
