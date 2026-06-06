@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { usePersistedState } from '../../hooks/usePersistedState.js';
 import { toast } from 'sonner';
 import { AlertTriangle, CheckCircle2, ChevronDown, Clock, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Truck, Trash2, UserCheck } from 'lucide-react';
 import { EmptyState } from '../shared/EmptyState.jsx';
@@ -81,13 +82,17 @@ const ESTADO_META = {
   rechazado:   { label: 'No disponible',                         cls: 'bg-red-100 text-red-800 border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30' }
 };
 
+const FORM_VACIO = {
+  fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '',
+  // opcion: '' | 'manana' | 'tarde' | 'cerrado'
+  montajeFecha: '', montajeOpcion: '', montajeHora: '',
+  desmontajeFecha: '', desmontajeOpcion: '', desmontajeHora: ''
+};
+
 export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDias, removeFromCart, clearCart, onSeguirComprando }) {
-  const [form, setForm] = useState({
-    fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '',
-    // opcion: '' | 'manana' | 'tarde' | 'cerrado'
-    montajeFecha: '', montajeOpcion: '', montajeHora: '',
-    desmontajeFecha: '', desmontajeOpcion: '', desmontajeHora: ''
-  });
+  // Borrador autoguardado en el navegador (sobrevive a salir a agregar
+  // productos, recargas e internet lento). Por usuario, para no mezclar.
+  const [form, setForm] = usePersistedState(`pedido-borrador-${currentUser?.email || 'anon'}`, FORM_VACIO);
   const [avisoAbierto, setAvisoAbierto] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [pedidos, setPedidos] = useState([]);
@@ -98,7 +103,7 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
   const [comerciales, setComerciales] = useState([]);
   const [comercialElegido, setComercialElegido] = useState('');
 
-  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const set = (patch) => setForm({ ...form, ...patch });
   const subtotal = carrito.reduce((s, linea) => s + estimarLinea(linea), 0);
 
   const cargarPedidos = async () => {
@@ -157,11 +162,7 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
     }
     toast.success('¡Pedido enviado! Tu comercial lo revisará pronto.');
     clearCart();
-    setForm({
-      fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '',
-      montajeFecha: '', montajeOpcion: '', montajeHora: '',
-      desmontajeFecha: '', desmontajeOpcion: '', desmontajeHora: ''
-    });
+    setForm(FORM_VACIO); // limpia el borrador guardado
     cargarPedidos();
   };
 
