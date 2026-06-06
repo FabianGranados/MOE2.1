@@ -23,6 +23,37 @@ const tituloDoc  = (ev) => (esRemision(ev) ? 'REMISIÓN' : 'COTIZACIÓN');
 const cargarJsPDF = () =>
   import('jspdf').then((m) => ({ jsPDF: m.jsPDF || m.default.jsPDF }));
 
+// Dibuja un furgón lineal (vector) dentro de la casilla de la foto, para las
+// líneas de servicio (transporte) que no tienen imagen.
+function dibujarFurgon(doc, x, y, s) {
+  doc.setFillColor(245, 245, 244);
+  doc.roundedRect(x, y, s, s, 1, 1, 'F');
+  doc.setDrawColor(226, 0, 205);
+  doc.setLineWidth(0.5);
+  const cx = x + s * 0.5;
+  const baseY = y + s * 0.64;
+  const totalW = s * 0.74;
+  const left = cx - totalW / 2;
+  const bodyH = s * 0.26;
+  const top = baseY - bodyH;
+  const cargoW = totalW * 0.6;
+  // caja de carga
+  doc.roundedRect(left, top, cargoW, bodyH, 0.5, 0.5, 'S');
+  // cabina (frente) con techo inclinado
+  const cabX = left + cargoW;
+  const cabW = totalW - cargoW;
+  const cabTop = top + bodyH * 0.4;
+  doc.line(cabX, top, cabX + cabW * 0.5, cabTop);
+  doc.line(cabX + cabW * 0.5, cabTop, cabX + cabW, cabTop);
+  doc.line(cabX + cabW, cabTop, cabX + cabW, baseY);
+  doc.line(left, baseY, cabX + cabW, baseY);
+  // ruedas
+  const r = s * 0.085;
+  doc.setFillColor(226, 0, 205);
+  doc.circle(left + cargoW * 0.35, baseY, r, 'F');
+  doc.circle(cabX + cabW * 0.45, baseY, r, 'F');
+}
+
 export async function descargarCotizacionPDF(ev) {
   try {
     const { jsPDF } = await cargarJsPDF();
@@ -177,8 +208,13 @@ export async function descargarCotizacionPDF(ev) {
         }
       }
       if (!fotoOk) {
-        doc.setFillColor(245, 245, 244);
-        doc.roundedRect(fotoX, fotoY, FOTO_S, FOTO_S, 1, 1, 'F');
+        const esServicio = it.categoria === 'Servicios' || it.codigo === 'SERVICIO' || /transporte/i.test(it.nombre || '');
+        if (esServicio) {
+          dibujarFurgon(doc, fotoX, fotoY, FOTO_S);
+          fotoOk = true;
+        }
+      }
+      if (!fotoOk) {
         doc.setDrawColor(226, 0, 205);
         doc.setLineWidth(0.2);
         doc.roundedRect(fotoX, fotoY, FOTO_S, FOTO_S, 1, 1, 'S');
@@ -223,6 +259,7 @@ export async function descargarCotizacionPDF(ev) {
     const llevaIva = aplicaIva(ev);
     const llevaTransp = calcTransporte(ev) > 0;
     const totalesAlto = 14 + (llevaTransp ? 6 : 0) + (llevaIva ? 6 : 0) + 8;
+    ensureSpace(totalesAlto + 8);
     doc.setFillColor(245, 245, 244);
     doc.roundedRect(pageW - 90, y, 75, totalesAlto, 2, 2, 'F');
     let ty = y + 6;
@@ -264,10 +301,11 @@ export async function descargarCotizacionPDF(ev) {
     y += totalesAlto + 6;
 
     if (esRemision(ev)) {
+      const rHeight = 16;
+      ensureSpace(rHeight + 4);
       doc.setFillColor(255, 251, 235);
       doc.setDrawColor(245, 158, 11);
       doc.setLineWidth(0.3);
-      const rHeight = 16;
       doc.roundedRect(margin, y, pageW - margin * 2, rHeight, 2, 2, 'FD');
       doc.setFontSize(7);
       doc.setFont('helvetica', 'bold');
@@ -281,19 +319,23 @@ export async function descargarCotizacionPDF(ev) {
     }
 
     if (ev.comentarios) {
+      const coment = doc.splitTextToSize(ev.comentarios, pageW - margin * 2 - 6);
+      const lineH = 4;
+      const boxH = 9 + coment.length * lineH + 2;
+      ensureSpace(boxH + 4);
       doc.setFillColor(255, 251, 235);
       doc.setDrawColor(245, 158, 11);
       doc.setLineWidth(0.3);
-      doc.roundedRect(margin, y, pageW - margin * 2, 20, 2, 2, 'FD');
+      doc.roundedRect(margin, y, pageW - margin * 2, boxH, 2, 2, 'FD');
       doc.setFontSize(8);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(146, 64, 14);
-      doc.text('OBSERVACIONES', margin + 3, y + 5);
+      doc.text('OBSERVACIONES', margin + 3, y + 5.5);
       doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
       doc.setTextColor(41, 37, 36);
-      const coment = doc.splitTextToSize(ev.comentarios, pageW - margin * 2 - 6);
-      doc.text(coment.slice(0, 3), margin + 3, y + 10);
-      y += 24;
+      doc.text(coment, margin + 3, y + 11, { lineHeightFactor: 1.3 });
+      y += boxH + 4;
     }
 
     // POLÍTICAS Y CONDICIONES (sólo en cotización; la remisión tiene su propio texto legal)
@@ -325,11 +367,22 @@ export async function descargarCotizacionPDF(ev) {
       });
     }
 
-    doc.setFontSize(7);
-    doc.setTextColor(120, 113, 108);
-    doc.text('Decolounge · Bogotá, Colombia · Cotización válida por 15 días · Precios por día de alquiler', pageW / 2, pageH - 8, { align: 'center' });
-    doc.setFont('helvetica', 'bold');
-    doc.text('Gracias por confiar en nosotros', pageW / 2, pageH - 4, { align: 'center' });
+    // Barra de marca + pie + número en TODAS las páginas (consistencia).
+    const totalPaginas = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= totalPaginas; i++) {
+      doc.setPage(i);
+      doc.setFillColor(226, 0, 205);
+      doc.rect(0, 0, pageW, 8, 'F');
+      doc.setFontSize(7);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(120, 113, 108);
+      doc.text('Decolounge · Bogotá, Colombia · Cotización válida por 15 días · Precios por día de alquiler', pageW / 2, pageH - 8, { align: 'center' });
+      doc.setFont('helvetica', 'bold');
+      doc.text('Gracias por confiar en nosotros', pageW / 2, pageH - 4, { align: 'center' });
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(150, 145, 140);
+      doc.text(`Página ${i} de ${totalPaginas}`, pageW - margin, pageH - 4, { align: 'right' });
+    }
 
     const fileName = `Cotizacion_${ev.numeroEvento}-${ev.version}_${(ev.razonSocial || 'cliente').replace(/[^a-zA-Z0-9]/g, '_').slice(0, 30)}.pdf`;
     doc.save(fileName);
