@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { Check, Copy, ExternalLink, KeyRound, Loader2, Mail, MessageCircle, UserPlus } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
+import { CamposDocumento } from '../shared/CamposDocumento.jsx';
 import { invitarClienteAlPortal } from '../../data/clienteAcciones.js';
 
 /**
@@ -16,6 +17,7 @@ export function ModalInvitarPortal({ open, onClose, cliente, onInvitado }) {
   const [email, setEmail] = useState(cliente?.contactoPrincipalEmail || '');
   const [nombre, setNombre] = useState(cliente?.contactoPrincipalNombre || '');
   const [razonSocial, setRazonSocial] = useState('');
+  const [tipoDoc, setTipoDoc] = useState('NIT');
   const [numeroDoc, setNumeroDoc] = useState('');
   const [telefono, setTelefono] = useState('');
   const [busy, setBusy] = useState(false);
@@ -26,6 +28,7 @@ export function ModalInvitarPortal({ open, onClose, cliente, onInvitado }) {
     setEmail(cliente?.contactoPrincipalEmail || '');
     setNombre(cliente?.contactoPrincipalNombre || '');
     setRazonSocial('');
+    setTipoDoc('NIT');
     setNumeroDoc('');
     setTelefono('');
     setBusy(false);
@@ -58,7 +61,7 @@ export function ModalInvitarPortal({ open, onClose, cliente, onInvitado }) {
       nombre: nombre.trim(),
       clienteId: cliente?.id,
       nuevoCliente: modoRapido
-        ? { razonSocial: razonSocial.trim(), numeroDoc: numeroDoc.trim(), telefono: telefono.trim() }
+        ? { razonSocial: razonSocial.trim(), tipoDoc, numeroDoc: numeroDoc.trim(), telefono: telefono.trim() }
         : undefined
     });
     setBusy(false);
@@ -124,23 +127,22 @@ export function ModalInvitarPortal({ open, onClose, cliente, onInvitado }) {
 
           {modoRapido && (
             <>
-              <Fld label="Empresa / Razón social" hint="Cómo se llama el cliente">
-                <input
-                  type="text"
-                  value={razonSocial}
-                  onChange={(e) => setRazonSocial(e.target.value)}
-                  placeholder="Eventos Bogotá S.A.S"
-                  className="input"
-                  disabled={busy}
-                />
-              </Fld>
+              <CamposDocumento
+                tipoDoc={tipoDoc}
+                numeroDoc={numeroDoc}
+                onChange={(patch) => {
+                  if (patch.tipoDoc !== undefined) setTipoDoc(patch.tipoDoc);
+                  if (patch.numeroDoc !== undefined) setNumeroDoc(patch.numeroDoc);
+                }}
+                disabled={busy}
+              />
               <div className="grid grid-cols-2 gap-2">
-                <Fld label="NIT / Documento (opcional)">
+                <Fld label={tipoDoc === 'NIT' ? 'Razón social' : 'Nombre completo'} hint="Cómo se llama el cliente">
                   <input
                     type="text"
-                    value={numeroDoc}
-                    onChange={(e) => setNumeroDoc(e.target.value)}
-                    placeholder="900123456-7"
+                    value={razonSocial}
+                    onChange={(e) => setRazonSocial(e.target.value)}
+                    placeholder={tipoDoc === 'NIT' ? 'Eventos Bogotá S.A.S' : 'Nombre y apellidos'}
                     className="input"
                     disabled={busy}
                   />

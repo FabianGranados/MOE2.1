@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Check, ChevronDown, Package, Plus, Search, ShoppingCart, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Package, Plus, Search, ShoppingCart, Sparkles, X, ZoomIn } from 'lucide-react';
 import { money } from '../../utils/format.js';
 import { usePromociones } from '../../hooks/usePromociones.js';
 import { promoVigente } from '../../data/promociones.js';
@@ -253,6 +253,7 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
 
 function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
   const [verIncluye, setVerIncluye] = useState(false);
+  const [verDetalle, setVerDetalle] = useState(false);
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -260,7 +261,12 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
       transition={{ delay: Math.min(idx * 0.02, 0.3), duration: 0.2 }}
       className="group relative rounded-2xl overflow-hidden bg-white ring-1 ring-stone-200 hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col"
     >
-      <div className="aspect-square relative overflow-hidden bg-stone-100">
+      <button
+        type="button"
+        onClick={() => setVerDetalle(true)}
+        title="Ver más grande"
+        className="aspect-square relative overflow-hidden bg-stone-100 cursor-zoom-in block w-full"
+      >
         {p.foto ? (
           <img src={p.foto} alt={p.nombre} className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
         ) : (
@@ -280,17 +286,22 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
           </span>
         )}
 
-        {/* Botón + (agregar) */}
-        <button
-          onClick={onAdd}
-          disabled={enCarrito}
-          title={enCarrito ? 'Ya está en tu pedido' : 'Agregar al pedido'}
-          className="absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md transition active:scale-90 disabled:cursor-default"
-          style={{ background: enCarrito ? '#10b981' : ACENTO }}
-        >
-          {enCarrito ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-        </button>
-      </div>
+        {/* Hint de ampliar (aparece al pasar el mouse) */}
+        <span className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-black/55 backdrop-blur text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+          <ZoomIn className="w-3.5 h-3.5" />
+        </span>
+      </button>
+
+      {/* Botón + (agregar) — fuera del botón-imagen para no anidar botones */}
+      <button
+        onClick={onAdd}
+        disabled={enCarrito}
+        title={enCarrito ? 'Ya está en tu pedido' : 'Agregar al pedido'}
+        className="absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md transition active:scale-90 disabled:cursor-default z-10"
+        style={{ background: enCarrito ? '#10b981' : ACENTO }}
+      >
+        {enCarrito ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+      </button>
 
       <div className="p-3 flex flex-col flex-1">
         <div className="text-[9px] uppercase tracking-[0.18em] font-semibold mb-1" style={{ color: ACENTO }}>
@@ -332,6 +343,64 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
           )}
         </div>
       </div>
+
+      {/* Detalle ampliado · en la misma página (sin navegar) */}
+      {verDetalle && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+          onClick={() => setVerDetalle(false)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.18 }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl overflow-hidden max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl"
+          >
+            <div className="relative bg-stone-100">
+              <div className="aspect-square">
+                {p.foto ? (
+                  <img src={p.foto} alt={p.nombre} className="w-full h-full object-contain" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-stone-300"><Package className="w-12 h-12" /></div>
+                )}
+              </div>
+              <button
+                onClick={() => setVerDetalle(false)}
+                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black/75 transition"
+                aria-label="Cerrar"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4">
+              <div className="text-[10px] uppercase tracking-[0.18em] font-semibold" style={{ color: ACENTO }}>
+                {p.coleccionNombre || 'Mobiliario'}
+              </div>
+              <h3 className="font-serif text-xl leading-tight text-stone-800 mt-1">{p.nombre}</h3>
+              {p.incluye && (
+                <div className="mt-3">
+                  <div className="text-[10px] uppercase tracking-wider font-semibold text-stone-400 mb-1">Incluye</div>
+                  <div className="text-[12px] text-stone-600 bg-stone-50 rounded-lg p-3 whitespace-pre-line leading-relaxed">{p.incluye}</div>
+                </div>
+              )}
+              <div className="flex items-center justify-between mt-4">
+                <span className="text-lg font-bold text-stone-900">
+                  {p.precio > 0 ? money(p.precio) : <span className="text-stone-400 text-sm font-normal">A cotizar</span>}
+                </span>
+                <button
+                  onClick={() => { if (!enCarrito) onAdd(); setVerDetalle(false); }}
+                  disabled={enCarrito}
+                  className="px-4 py-2 rounded-full text-white font-semibold text-sm transition active:scale-95 disabled:opacity-90"
+                  style={{ background: enCarrito ? '#10b981' : ACENTO }}
+                >
+                  {enCarrito ? 'Ya está en tu pedido ✓' : 'Agregar al pedido'}
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </motion.div>
   );
 }
