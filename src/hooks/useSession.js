@@ -45,7 +45,7 @@ export function useSession() {
   const fetchProfileFromDb = useCallback(async (authUser) => {
     const fetchPromise = supabase
       .from('usuarios')
-      .select('id,email,nombre,alias,role_id,activo')
+      .select('id,email,nombre,alias,role_id,cliente_id,activo')
       .eq('id', authUser.id)
       .maybeSingle();
     const timeoutPromise = new Promise((resolve) =>
@@ -65,7 +65,7 @@ export function useSession() {
       // Refresh en background (no awaited, no bloquea)
       fetchProfileFromDb(authUser).then(({ data, error }) => {
         if (!error?.message && data) {
-          const fresh = { id: data.id, email: data.email, nombre: data.nombre, alias: data.alias, rol: data.role_id };
+          const fresh = { id: data.id, email: data.email, nombre: data.nombre, alias: data.alias, rol: data.role_id, clienteId: data.cliente_id };
           writeCachedProfile(fresh);
           setCurrentUser((curr) => (curr?.id === fresh.id ? fresh : curr));
         }
@@ -114,7 +114,8 @@ export function useSession() {
       email: data.email,
       nombre: data.nombre,
       alias: data.alias,
-      rol: data.role_id
+      rol: data.role_id,
+      clienteId: data.cliente_id
     };
     writeCachedProfile(profile);
     return profile;

@@ -9,11 +9,11 @@ export function MiCuentaView({ currentUser }) {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      if (!supabase) { setLoading(false); return; }
+      if (!supabase || !currentUser?.clienteId) { setLoading(false); return; }
       const { data, error } = await supabase
         .from('clientes')
         .select('*')
-        .limit(1)
+        .eq('id', currentUser.clienteId)
         .maybeSingle();
       if (mounted) {
         if (error) console.warn('[MiCuenta] error:', error.message);
@@ -22,7 +22,7 @@ export function MiCuentaView({ currentUser }) {
       }
     })();
     return () => { mounted = false; };
-  }, []);
+  }, [currentUser?.clienteId]);
 
   return (
     <div className="max-w-3xl mx-auto space-y-4">
