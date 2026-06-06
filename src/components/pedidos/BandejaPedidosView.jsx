@@ -1,13 +1,23 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { ArrowRight, CalendarDays, Inbox, MapPin, Package, User, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock, Inbox, MapPin, Package, User, X } from 'lucide-react';
 import { PageHeader } from '../shared/PageHeader.jsx';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { money, fmtFechaCorta } from '../../utils/format.js';
 import { multiplicadorDias } from '../../utils/calculos.js';
+
+// Formatea el horario pedido por el cliente: { fecha, hora, tipo }
+function fmtHorarioPedido(h) {
+  if (!h) return '—';
+  const partes = [];
+  if (h.fecha) partes.push(fmtFechaCorta(h.fecha));
+  if (h.hora) partes.push(h.hora);
+  partes.push(h.tipo === 'cerrado' ? 'hora exacta (cerrado · posible recargo)' : 'flexible (abierto)');
+  return partes.join(' · ');
+}
 
 const TABS = [
   { key: 'pendientes', label: 'Pendientes' },
@@ -153,6 +163,21 @@ function PedidoCard({ pedido: ped, idx, currentUser, onConvertir, onRechazar }) 
           </tbody>
         </table>
       </div>
+
+      {(ped.montaje || ped.desmontaje) && (
+        <div className="mt-2 text-[11px] bg-surface-sunken rounded-lg p-2 flex flex-col gap-1">
+          {ped.montaje && (
+            <span className="inline-flex items-center gap-1.5 text-fg-muted">
+              <Clock className="w-3 h-3 text-brand" /> <strong className="text-fg">Montaje:</strong> {fmtHorarioPedido(ped.montaje)}
+            </span>
+          )}
+          {ped.desmontaje && (
+            <span className="inline-flex items-center gap-1.5 text-fg-muted">
+              <Clock className="w-3 h-3 text-brand" /> <strong className="text-fg">Desmontaje:</strong> {fmtHorarioPedido(ped.desmontaje)}
+            </span>
+          )}
+        </div>
+      )}
 
       {ped.notas && (
         <div className="mt-2 text-[11px] text-fg-muted bg-surface-sunken rounded-lg p-2">

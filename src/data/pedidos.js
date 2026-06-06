@@ -19,6 +19,8 @@ function rowToPedido(r, items = []) {
     ciudad: r.ciudad || '',
     direccion: r.direccion || '',
     notas: r.notas || '',
+    montaje: r.montaje || null,
+    desmontaje: r.desmontaje || null,
     totalEstimado: Number(r.total_estimado) || 0,
     estado: r.estado || 'enviado',
     comercialId: r.comercial_id || null,
@@ -70,6 +72,8 @@ export async function crearPedido(datos, carrito) {
       ciudad: datos.ciudad?.trim() || null,
       direccion: datos.direccion?.trim() || null,
       notas: datos.notas?.trim() || null,
+      montaje: datos.montaje || null,
+      desmontaje: datos.desmontaje || null,
       // Comercial elegido por el cliente (sólo aplica si no tiene cabecera;
       // si la tiene, un trigger lo fuerza a su comercial a cargo).
       comercial_id: datos.comercialId || null,

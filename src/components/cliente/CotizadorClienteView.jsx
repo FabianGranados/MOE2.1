@@ -32,7 +32,11 @@ const ESTADO_META = {
 };
 
 export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDias, removeFromCart, clearCart, onSeguirComprando }) {
-  const [form, setForm] = useState({ fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '' });
+  const [form, setForm] = useState({
+    fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '',
+    montajeFecha: '', montajeHora: '', montajeCerrado: false,
+    desmontajeFecha: '', desmontajeHora: '', desmontajeCerrado: false
+  });
   const [avisoAbierto, setAvisoAbierto] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [pedidos, setPedidos] = useState([]);
@@ -73,13 +77,21 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
     if (!carrito.length) return;
     if (!form.fechaEvento) { toast.error('Indica la fecha tentativa del evento'); return; }
     setEnviando(true);
+    const armarHorario = (fecha, hora, cerrado) =>
+      (fecha || hora) ? { fecha: fecha || null, hora: hora || null, tipo: cerrado ? 'cerrado' : 'abierto' } : null;
     const res = await crearPedido(
       {
         clienteEmail: currentUser.email,
         clienteNombre: currentUser.nombre || currentUser.email,
         // Si tiene cabecera, el servidor la fuerza; si no, va su elección.
         comercialId: cabecera ? undefined : (comercialElegido || null),
-        ...form
+        fechaEvento: form.fechaEvento,
+        tipoEvento: form.tipoEvento,
+        ciudad: form.ciudad,
+        direccion: form.direccion,
+        notas: form.notas,
+        montaje: armarHorario(form.montajeFecha, form.montajeHora, form.montajeCerrado),
+        desmontaje: armarHorario(form.desmontajeFecha, form.desmontajeHora, form.desmontajeCerrado)
       },
       carrito
     );
@@ -90,7 +102,11 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
     }
     toast.success('¡Pedido enviado! Tu comercial lo revisará pronto.');
     clearCart();
-    setForm({ fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '' });
+    setForm({
+      fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '',
+      montajeFecha: '', montajeHora: '', montajeCerrado: false,
+      desmontajeFecha: '', desmontajeHora: '', desmontajeCerrado: false
+    });
     cargarPedidos();
   };
 
@@ -246,6 +262,38 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
               <Fld label="Dirección / lugar">
                 <input value={form.direccion} onChange={(e) => set({ direccion: e.target.value })} placeholder="Dónde sería el montaje" className="input" />
               </Fld>
+
+              {/* Horarios de montaje y desmontaje — para que el comercial sepa cómo cotizar */}
+              <div className="rounded-lg border border-border p-2.5 space-y-2.5">
+                <div className="text-[10px] uppercase tracking-wider font-bold text-fg-muted flex items-center gap-1">
+                  <Clock className="w-3 h-3" /> Horarios
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-semibold text-fg mb-1">Montaje (cuándo armamos)</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input type="date" min={hoy()} value={form.montajeFecha} onChange={(e) => set({ montajeFecha: e.target.value })} className="input" />
+                    <input type="time" value={form.montajeHora} onChange={(e) => set({ montajeHora: e.target.value })} className="input" />
+                  </div>
+                  <label className="flex items-center gap-1.5 text-[11px] text-fg-muted mt-1 cursor-pointer">
+                    <input type="checkbox" checked={form.montajeCerrado} onChange={(e) => set({ montajeCerrado: e.target.checked })} />
+                    Necesito hora exacta (horario cerrado · puede tener recargo)
+                  </label>
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-semibold text-fg mb-1">Desmontaje (cuándo recogemos)</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input type="date" min={hoy()} value={form.desmontajeFecha} onChange={(e) => set({ desmontajeFecha: e.target.value })} className="input" />
+                    <input type="time" value={form.desmontajeHora} onChange={(e) => set({ desmontajeHora: e.target.value })} className="input" />
+                  </div>
+                  <label className="flex items-center gap-1.5 text-[11px] text-fg-muted mt-1 cursor-pointer">
+                    <input type="checkbox" checked={form.desmontajeCerrado} onChange={(e) => set({ desmontajeCerrado: e.target.checked })} />
+                    Necesito hora exacta (horario cerrado · puede tener recargo)
+                  </label>
+                </div>
+              </div>
+
               <Fld label="Nota para tu comercial (opcional)">
                 <textarea value={form.notas} onChange={(e) => set({ notas: e.target.value })} rows={2} className="input resize-none" placeholder="Cualquier detalle que debamos saber" />
               </Fld>
