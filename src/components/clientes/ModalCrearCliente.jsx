@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Building2 } from 'lucide-react';
+import { Building2, CheckCircle2, Copy, KeyRound } from 'lucide-react';
+import { toast } from 'sonner';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
+import { CamposDocumento } from '../shared/CamposDocumento.jsx';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { InputTel, InputEmail } from '../shared/Inputs.jsx';
 import { TIPOS_CLIENTE } from '../../constants.js';
+import { invitarClienteAlPortal } from '../../data/clienteAcciones.js';
 
 const ESTADOS_CREDITO = [
   { key: 'sin_credito', label: 'Sin crédito (contado)' },
@@ -27,12 +30,11 @@ const QUIENES_APRUEBAN = [
   { key: 'Admin Financiera',  label: 'Administración Financiera' }
 ];
 
-const TIPOS_DOC = ['NIT', 'CC', 'CE', 'PASAPORTE'];
-
-export function ModalCrearCliente({ onCancel, onCrear }) {
+export function ModalCrearCliente({ onCancel, onCrear, puedeInvitar = false }) {
   const [datos, setDatos] = useState({
     tipoDoc: 'NIT',
     numeroDoc: '',
+    dv: '',
     razonSocial: '',
     nombreComercial: '',
     tipoCliente: '',
@@ -55,60 +57,113 @@ export function ModalCrearCliente({ onCancel, onCrear }) {
   });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // Acceso al portal (opcional, solo comercial/dir/gerencia)
+  const [darAcceso, setDarAcceso] = useState(false);
+  const [portalEmail, setPortalEmail] = useState('');
+  const [credenciales, setCredenciales] = useState(null); // {email, password, url}
 
   const set = (patch) => setDatos((p) => ({ ...p, ...patch }));
 
   const submit = async () => {
     setErr('');
-    if (!datos.numeroDoc.trim()) return setErr('Falta el número de documento');
+    if (!datos.tipoDoc) return setErr('Elige el tipo de documento');
+    if (!String(datos.numeroDoc).replace(/\D/g, '')) return setErr('Falta el número de documento');
     if (!datos.razonSocial.trim()) return setErr('Falta la razón social');
     if (datos.estadoCredito === 'al_dia' && !datos.montoAprobado) {
       return setErr('Si el crédito está al día, debes indicar el monto aprobado');
     }
+    const email = portalEmail.trim().toLowerCase();
+    if (darAcceso && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return setErr('Para dar acceso al portal, indica un correo válido');
+    }
     setBusy(true);
     const res = await onCrear(datos);
-    setBusy(false);
     if (!res.ok) {
-      if ((res.error || '').includes('duplicate')) {
-        setErr('Ya existe un cliente con ese número de documento');
-      } else {
-        setErr(res.error || 'No se pudo crear el cliente');
-      }
+      setBusy(false);
+      if ((res.error || '').includes('duplicate')) setErr('Ya existe un cliente con ese número de documento');
+      else setErr(res.error || 'No se pudo crear el cliente');
+      return;
     }
+    // Cliente creado. ¿Además le damos acceso al portal?
+    if (darAcceso) {
+      const inv = await invitarClienteAlPortal({
+        email,
+        nombre: datos.contactoPrincipalNombre?.trim() || datos.razonSocial.trim(),
+        clienteId: res.data.id
+      });
+      setBusy(false);
+      if (!inv.ok) {
+        setErr(`El cliente se creó, pero no se pudo crear el acceso al portal: ${inv.error || ''}`);
+        return;
+      }
+      setCredenciales({ email: inv.email, password: inv.password, url: inv.url });
+      return; // mostramos las credenciales; el usuario cierra al terminar
+    }
+    setBusy(false);
+    onCancel(); // sin acceso → solo ficha, cerramos
   };
+
+  const copiar = (txt) => {
+    navigator.clipboard?.writeText(txt).then(
+      () => toast.success('Copiado'),
+      () => toast.error('No se pudo copiar')
+    );
+  };
+
+  if (credenciales) {
+    return (
+      <Modal open onClose={onCancel} title="Cliente creado con acceso al portal" wide>
+        <div className="space-y-3 p-1">
+          <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+            <CheckCircle2 className="w-5 h-5" />
+            <strong className="text-sm">Listo. Comparte estos datos con el cliente:</strong>
+          </div>
+          <p className="text-[12px] text-fg-muted">
+            Estas credenciales solo se muestran ahora. Envíaselas por WhatsApp o correo.
+          </p>
+          {[
+            { label: 'Enlace', val: credenciales.url },
+            { label: 'Usuario (correo)', val: credenciales.email },
+            { label: 'Contraseña', val: credenciales.password }
+          ].map((c) => (
+            <div key={c.label} className="flex items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <div className="text-[10px] uppercase tracking-wider font-semibold text-fg-muted">{c.label}</div>
+                <div className="text-[13px] font-mono truncate">{c.val}</div>
+              </div>
+              <button onClick={() => copiar(c.val)} className="btn-ghost text-[11px]" title="Copiar">
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+          <button onClick={onCancel} className="btn-primary w-full mt-2">Listo</button>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal open onClose={onCancel} title="Nuevo cliente" subtitle="Registra al cliente y sus condiciones de crédito" wide>
       <div className="space-y-5">
         {/* Identidad */}
         <Section title="Identidad">
-          <div className="grid sm:grid-cols-3 gap-3">
-            <Fld label="Tipo de documento" required>
-              <select value={datos.tipoDoc} onChange={(e) => set({ tipoDoc: e.target.value })} className="input">
-                {TIPOS_DOC.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+          <CamposDocumento
+            tipoDoc={datos.tipoDoc}
+            numeroDoc={datos.numeroDoc}
+            onChange={set}
+          />
+          <div className="grid sm:grid-cols-3 gap-3 mt-3">
+            <Fld label="Razón social" required hint={datos.tipoDoc === 'NIT' ? 'Tal cual el RUT/Cámara' : 'Nombre completo'}>
+              <input value={datos.razonSocial} onChange={(e) => set({ razonSocial: e.target.value })} className="input" />
             </Fld>
-            <Fld label="Número de documento" required>
-              <input
-                value={datos.numeroDoc}
-                onChange={(e) => set({ numeroDoc: e.target.value })}
-                placeholder="900.123.456-7"
-                className="input"
-              />
+            <Fld label="Nombre comercial" hint="Opcional">
+              <input value={datos.nombreComercial} onChange={(e) => set({ nombreComercial: e.target.value })} className="input" />
             </Fld>
             <Fld label="Tipo de cliente">
               <select value={datos.tipoCliente} onChange={(e) => set({ tipoCliente: e.target.value })} className="input">
                 <option value="">—</option>
                 {TIPOS_CLIENTE.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
-            </Fld>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-3 mt-3">
-            <Fld label="Razón social" required>
-              <input value={datos.razonSocial} onChange={(e) => set({ razonSocial: e.target.value })} className="input" />
-            </Fld>
-            <Fld label="Nombre comercial" hint="Opcional · cómo se conoce comercialmente">
-              <input value={datos.nombreComercial} onChange={(e) => set({ nombreComercial: e.target.value })} className="input" />
             </Fld>
           </div>
         </Section>
@@ -192,6 +247,28 @@ export function ModalCrearCliente({ onCancel, onCrear }) {
         <Fld label="Comentarios">
           <textarea value={datos.comentarios} onChange={(e) => set({ comentarios: e.target.value })} rows={2} className="input resize-none" />
         </Fld>
+
+        {/* Acceso al portal (opcional) */}
+        {puedeInvitar && (
+          <Section title="Acceso al portal" hint="Opcional · para que el cliente vea catálogo y cotizaciones">
+            <label className="flex items-center gap-2 text-sm cursor-pointer mb-2">
+              <input
+                type="checkbox"
+                checked={darAcceso}
+                onChange={(e) => {
+                  setDarAcceso(e.target.checked);
+                  if (e.target.checked && !portalEmail) setPortalEmail(datos.contactoPrincipalEmail || '');
+                }}
+              />
+              <span className="flex items-center gap-1.5"><KeyRound className="w-3.5 h-3.5 text-brand" /> Crear acceso al portal para este cliente</span>
+            </label>
+            {darAcceso && (
+              <Fld label="Correo para el acceso" hint="A este correo se asocia el usuario">
+                <InputEmail value={portalEmail} onChange={setPortalEmail} />
+              </Fld>
+            )}
+          </Section>
+        )}
 
         {err && (
           <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-lg p-3 text-xs text-red-800 dark:text-red-300">

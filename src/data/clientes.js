@@ -3,6 +3,7 @@
 // =====================================================================
 
 import { supabase } from './supabase.js';
+import { calcularDV } from '../utils/nit.js';
 
 // ---------------------------------------------------------------------
 // rowToCliente · normaliza a camelCase para la UI
@@ -12,6 +13,7 @@ function rowToCliente(r) {
   return {
     id: r.id,
     numeroDoc: r.numero_doc,
+    dv: r.dv || '',
     tipoDoc: r.tipo_doc || 'NIT',
     razonSocial: r.razon_social,
     nombreComercial: r.nombre_comercial || '',
@@ -45,9 +47,14 @@ function rowToCliente(r) {
 // clienteToRow · de camelCase a snake_case para la BD
 // ---------------------------------------------------------------------
 function clienteToRow(c) {
+  const tipoDoc = c.tipoDoc || 'NIT';
+  // El número se guarda SOLO con dígitos (base); el DV va aparte. Así nunca se
+  // duplica un cliente por escribir "901473603" vs "901473603-9".
+  const numeroBase = String(c.numeroDoc || '').replace(/\D/g, '');
   return {
-    numero_doc: String(c.numeroDoc || '').trim(),
-    tipo_doc: c.tipoDoc || 'NIT',
+    numero_doc: numeroBase,
+    dv: tipoDoc === 'NIT' ? (c.dv || calcularDV(numeroBase) || null) : null,
+    tipo_doc: tipoDoc,
     razon_social: c.razonSocial?.trim() || null,
     nombre_comercial: c.nombreComercial?.trim() || null,
     tipo_cliente: c.tipoCliente || null,
@@ -93,7 +100,9 @@ export async function fetchAll() {
 // ---------------------------------------------------------------------
 export async function fetchByNumeroDoc(numeroDoc) {
   if (!supabase || !numeroDoc) return null;
-  const limpio = String(numeroDoc).trim();
+  // Normaliza a solo dígitos para que coincida sin importar el formato
+  // ("901473603-9", "901.473.603", etc.) → todos buscan "901473603".
+  const limpio = String(numeroDoc).replace(/\D/g, '');
   const { data, error } = await supabase
     .from('clientes')
     .select('*')

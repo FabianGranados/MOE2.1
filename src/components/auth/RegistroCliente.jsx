@@ -1,18 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle2, Loader2, MailCheck, UserPlus } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
-import { calcularDV } from '../../utils/nit.js';
+import { CamposDocumento } from '../shared/CamposDocumento.jsx';
 import { registrarClienteSelfService } from '../../data/clienteAcciones.js';
-
-const TIPOS_DOC = [
-  'NIT',
-  'Cédula de ciudadanía',
-  'Cédula de extranjería',
-  'Pasaporte',
-  'PPT'
-];
 
 const VACIO = {
   tipoDoc: '',
@@ -32,7 +24,6 @@ export function RegistroCliente({ open, onClose }) {
   const [listo, setListo] = useState(false);
 
   const esNIT = f.tipoDoc === 'NIT';
-  const dv = useMemo(() => (esNIT ? calcularDV(f.numeroDoc) : ''), [esNIT, f.numeroDoc]);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
   const cerrar = () => {
@@ -101,55 +92,15 @@ export function RegistroCliente({ open, onClose }) {
             básicos y un correo válido.
           </p>
 
-          <Fld label="Tipo de documento">
-            <select
-              value={f.tipoDoc}
-              onChange={(e) => set('tipoDoc', e.target.value)}
-              className="input"
-              disabled={busy}
-            >
-              <option value="">Selecciona…</option>
-              {TIPOS_DOC.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </Fld>
+          <CamposDocumento
+            tipoDoc={f.tipoDoc}
+            numeroDoc={f.numeroDoc}
+            onChange={(patch) => setF((p) => ({ ...p, ...patch }))}
+            disabled={busy}
+          />
 
           {f.tipoDoc && (
             <>
-              {esNIT ? (
-                <div className="flex gap-2">
-                  <Fld label="NIT" className="flex-1">
-                    <input
-                      value={f.numeroDoc}
-                      onChange={(e) => set('numeroDoc', e.target.value)}
-                      placeholder="901473603"
-                      inputMode="numeric"
-                      className="input"
-                      disabled={busy}
-                    />
-                  </Fld>
-                  <Fld label="DV">
-                    <input
-                      value={dv}
-                      readOnly
-                      tabIndex={-1}
-                      placeholder="—"
-                      className="input w-16 text-center bg-surface-sunken font-mono font-semibold"
-                      title="Dígito de verificación (calculado automáticamente)"
-                    />
-                  </Fld>
-                </div>
-              ) : (
-                <Fld label="Número de documento">
-                  <input
-                    value={f.numeroDoc}
-                    onChange={(e) => set('numeroDoc', e.target.value)}
-                    placeholder="Número"
-                    className="input"
-                    disabled={busy}
-                  />
-                </Fld>
-              )}
-
               {esNIT && (
                 <Fld label="Razón social">
                   <input

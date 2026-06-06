@@ -52,6 +52,17 @@ export const TIPOS_DOCUMENTO_ID = {
 
 export const TIPOS_CLIENTE = ['Hotel', 'Agencia de Eventos', 'Planeador', 'Cliente Final'];
 
+// Tipos de documento — lista ÚNICA usada tanto en el autorregistro del cliente
+// como en el registro que hace el comercial. NIT = empresa (lleva dígito de
+// verificación, que se calcula solo); el resto = persona natural (adultos).
+export const TIPOS_DOCUMENTO = [
+  'NIT',
+  'Cédula de ciudadanía',
+  'Cédula de extranjería',
+  'Pasaporte',
+  'PPT'
+];
+
 export const TEXTO_LEGAL_REMISION =
   'Documento no válido como factura. El precio aquí expresado NO incluye IVA ni retenciones. En caso de requerir cuenta de cobro, los impuestos se cobrarán aparte.';
 

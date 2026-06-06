@@ -184,12 +184,9 @@ export function ClientesView({ clientesApi, currentUser }) {
 
       {showCrear && (
         <ModalCrearCliente
-          onCancel={() => setShowCrear(false)}
-          onCrear={async (datos) => {
-            const res = await crear(datos, currentUser);
-            if (res.ok) setShowCrear(false);
-            return res;
-          }}
+          puedeInvitar={puedeInvitar}
+          onCancel={() => { setShowCrear(false); refresh?.(); }}
+          onCrear={async (datos) => crear(datos, currentUser)}
         />
       )}
 
