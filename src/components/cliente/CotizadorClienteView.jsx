@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, ChevronDown, Clock, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Truck, Trash2, UserCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Clock, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Truck, Trash2, UserCheck } from 'lucide-react';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
@@ -24,6 +24,56 @@ function Stepper({ label, value, onDec, onInc }) {
   );
 }
 
+// Selector de horario: franja (incluido) como opción natural; "hora exacta"
+// (cerrado) como secundaria, con aviso de que cuesta más.
+function BloqueHorario({ titulo, sub, fecha, opcion, hora, set }) {
+  const OPCIONES = [
+    { key: 'manana', label: 'Mañana', detail: '9am-12pm' },
+    { key: 'tarde', label: 'Tarde', detail: '1pm-4pm' },
+    { key: 'cerrado', label: 'Hora exacta', detail: 'cuesta +' }
+  ];
+  return (
+    <div>
+      <div className="text-[11px] font-semibold text-fg mb-1">{titulo} <span className="text-fg-subtle font-normal">· {sub}</span></div>
+      <input type="date" min={hoy()} value={fecha} onChange={(e) => set({ fecha: e.target.value })} className="input mb-1.5" />
+      <div className="grid grid-cols-3 gap-1.5">
+        {OPCIONES.map((o) => {
+          const activo = opcion === o.key;
+          const esCerrado = o.key === 'cerrado';
+          return (
+            <button
+              key={o.key}
+              type="button"
+              onClick={() => set({ opcion: activo ? '' : o.key })}
+              className={`rounded-lg border px-1.5 py-1.5 text-center transition ${
+                activo
+                  ? (esCerrado ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/10' : 'border-brand bg-brand/10')
+                  : 'border-border hover:border-fg-subtle'
+              }`}
+            >
+              <div className={`text-[11px] font-semibold ${activo ? 'text-fg' : 'text-fg-muted'}`}>{o.label}</div>
+              <div className="text-[9px] text-fg-subtle">{o.detail}</div>
+            </button>
+          );
+        })}
+      </div>
+      {opcion === 'cerrado' && (
+        <div className="mt-1.5 space-y-1.5">
+          <input type="time" value={hora} onChange={(e) => set({ hora: e.target.value })} className="input" />
+          <div className="text-[10px] text-amber-700 dark:text-amber-400 flex gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+            <span>
+              El <strong>horario cerrado</strong> (hora exacta) tiene un <strong>costo adicional</strong> que
+              confirma tu comercial, según el personal que requiera. Si te sirve un rango (mañana o tarde),
+              va <strong>incluido</strong>.
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const ESTADO_META = {
   enviado:     { label: 'Enviado · en espera de tu comercial', cls: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' },
   en_revision: { label: 'En revisión',                          cls: 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30' },
@@ -34,8 +84,9 @@ const ESTADO_META = {
 export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDias, removeFromCart, clearCart, onSeguirComprando }) {
   const [form, setForm] = useState({
     fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '',
-    montajeFecha: '', montajeHora: '', montajeCerrado: false,
-    desmontajeFecha: '', desmontajeHora: '', desmontajeCerrado: false
+    // opcion: '' | 'manana' | 'tarde' | 'cerrado'
+    montajeFecha: '', montajeOpcion: '', montajeHora: '',
+    desmontajeFecha: '', desmontajeOpcion: '', desmontajeHora: ''
   });
   const [avisoAbierto, setAvisoAbierto] = useState(true);
   const [enviando, setEnviando] = useState(false);
@@ -77,8 +128,12 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
     if (!carrito.length) return;
     if (!form.fechaEvento) { toast.error('Indica la fecha tentativa del evento'); return; }
     setEnviando(true);
-    const armarHorario = (fecha, hora, cerrado) =>
-      (fecha || hora) ? { fecha: fecha || null, hora: hora || null, tipo: cerrado ? 'cerrado' : 'abierto' } : null;
+    const armarHorario = (fecha, opcion, hora) => {
+      if (!fecha && !opcion) return null;
+      if (opcion === 'cerrado') return { fecha: fecha || null, tipo: 'cerrado', hora: hora || null, franja: null };
+      if (opcion === 'manana' || opcion === 'tarde') return { fecha: fecha || null, tipo: 'abierto', franja: opcion, hora: null };
+      return fecha ? { fecha, tipo: 'abierto', franja: null, hora: null } : null;
+    };
     const res = await crearPedido(
       {
         clienteEmail: currentUser.email,
@@ -90,8 +145,8 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
         ciudad: form.ciudad,
         direccion: form.direccion,
         notas: form.notas,
-        montaje: armarHorario(form.montajeFecha, form.montajeHora, form.montajeCerrado),
-        desmontaje: armarHorario(form.desmontajeFecha, form.desmontajeHora, form.desmontajeCerrado)
+        montaje: armarHorario(form.montajeFecha, form.montajeOpcion, form.montajeHora),
+        desmontaje: armarHorario(form.desmontajeFecha, form.desmontajeOpcion, form.desmontajeHora)
       },
       carrito
     );
@@ -104,8 +159,8 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
     clearCart();
     setForm({
       fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '',
-      montajeFecha: '', montajeHora: '', montajeCerrado: false,
-      desmontajeFecha: '', desmontajeHora: '', desmontajeCerrado: false
+      montajeFecha: '', montajeOpcion: '', montajeHora: '',
+      desmontajeFecha: '', desmontajeOpcion: '', desmontajeHora: ''
     });
     cargarPedidos();
   };
@@ -264,34 +319,20 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
               </Fld>
 
               {/* Horarios de montaje y desmontaje — para que el comercial sepa cómo cotizar */}
-              <div className="rounded-lg border border-border p-2.5 space-y-2.5">
+              <div className="rounded-lg border border-border p-2.5 space-y-3">
                 <div className="text-[10px] uppercase tracking-wider font-bold text-fg-muted flex items-center gap-1">
                   <Clock className="w-3 h-3" /> Horarios
                 </div>
-
-                <div>
-                  <div className="text-[11px] font-semibold text-fg mb-1">Montaje (cuándo armamos)</div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input type="date" min={hoy()} value={form.montajeFecha} onChange={(e) => set({ montajeFecha: e.target.value })} className="input" />
-                    <input type="time" value={form.montajeHora} onChange={(e) => set({ montajeHora: e.target.value })} className="input" />
-                  </div>
-                  <label className="flex items-center gap-1.5 text-[11px] text-fg-muted mt-1 cursor-pointer">
-                    <input type="checkbox" checked={form.montajeCerrado} onChange={(e) => set({ montajeCerrado: e.target.checked })} />
-                    Necesito hora exacta (horario cerrado · puede tener recargo)
-                  </label>
-                </div>
-
-                <div>
-                  <div className="text-[11px] font-semibold text-fg mb-1">Desmontaje (cuándo recogemos)</div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input type="date" min={hoy()} value={form.desmontajeFecha} onChange={(e) => set({ desmontajeFecha: e.target.value })} className="input" />
-                    <input type="time" value={form.desmontajeHora} onChange={(e) => set({ desmontajeHora: e.target.value })} className="input" />
-                  </div>
-                  <label className="flex items-center gap-1.5 text-[11px] text-fg-muted mt-1 cursor-pointer">
-                    <input type="checkbox" checked={form.desmontajeCerrado} onChange={(e) => set({ desmontajeCerrado: e.target.checked })} />
-                    Necesito hora exacta (horario cerrado · puede tener recargo)
-                  </label>
-                </div>
+                <BloqueHorario
+                  titulo="Montaje" sub="cuándo armamos"
+                  fecha={form.montajeFecha} opcion={form.montajeOpcion} hora={form.montajeHora}
+                  set={(patch) => set({ montajeFecha: patch.fecha ?? form.montajeFecha, montajeOpcion: patch.opcion ?? form.montajeOpcion, montajeHora: patch.hora ?? form.montajeHora })}
+                />
+                <BloqueHorario
+                  titulo="Desmontaje" sub="cuándo recogemos"
+                  fecha={form.desmontajeFecha} opcion={form.desmontajeOpcion} hora={form.desmontajeHora}
+                  set={(patch) => set({ desmontajeFecha: patch.fecha ?? form.desmontajeFecha, desmontajeOpcion: patch.opcion ?? form.desmontajeOpcion, desmontajeHora: patch.hora ?? form.desmontajeHora })}
+                />
               </div>
 
               <Fld label="Nota para tu comercial (opcional)">

@@ -14,8 +14,12 @@ function fmtHorarioPedido(h) {
   if (!h) return '—';
   const partes = [];
   if (h.fecha) partes.push(fmtFechaCorta(h.fecha));
-  if (h.hora) partes.push(h.hora);
-  partes.push(h.tipo === 'cerrado' ? 'hora exacta (cerrado · posible recargo)' : 'flexible (abierto)');
+  if (h.tipo === 'cerrado') {
+    if (h.hora) partes.push(h.hora);
+    partes.push('hora exacta (CERRADO · cobrar adicional)');
+  } else {
+    partes.push(h.franja === 'manana' ? 'Mañana (9-12)' : h.franja === 'tarde' ? 'Tarde (1-4)' : 'flexible');
+  }
   return partes.join(' · ');
 }
 
