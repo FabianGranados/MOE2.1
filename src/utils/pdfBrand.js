@@ -35,6 +35,34 @@ export async function cargarLogoDecolounge() {
   return _logoCache;
 }
 
+// Carga una imagen (URL http o data URL) como data URL base64 para embeberla
+// en un PDF. jsPDF no puede meter URLs directamente, necesita el base64.
+// Cachea por URL. Si falla (p.ej. CORS), devuelve null y el PDF usa el
+// placeholder con el nombre del producto.
+const _imgCache = new Map();
+export async function cargarImagenComoDataURL(url) {
+  if (!url || typeof url !== 'string') return null;
+  if (url.startsWith('data:image')) return url;
+  if (_imgCache.has(url)) return _imgCache.get(url);
+  let result = null;
+  try {
+    const res = await fetch(url, { mode: 'cors' });
+    if (res.ok) {
+      const blob = await res.blob();
+      result = await new Promise((resolve) => {
+        const r = new FileReader();
+        r.onloadend = () => resolve(r.result);
+        r.onerror = () => resolve(null);
+        r.readAsDataURL(blob);
+      });
+    }
+  } catch {
+    result = null;
+  }
+  _imgCache.set(url, result);
+  return result;
+}
+
 // Dibuja el logo oficial en (x, y). Si no cargó, cae a un cuadro magenta
 // con la "D" para no dejar el encabezado vacío.
 export function dibujarLogoMarca(doc, logo, x, y, size = 16) {

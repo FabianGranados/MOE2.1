@@ -5,6 +5,29 @@ import MOEApp from './MOEApp.jsx';
 import { FirmaOSPublica } from './components/os/FirmaOSPublica.jsx';
 import './index.css';
 
+// Tras un nuevo deploy, una pestaña vieja puede pedir un chunk JS que ya no
+// existe (cambió de hash) → "Failed to fetch dynamically imported module".
+// Recargamos UNA vez para traer la versión nueva. El guard evita bucles.
+function recargarPorChunkViejo() {
+  const KEY = 'moe-chunk-reload';
+  if (sessionStorage.getItem(KEY)) return; // ya recargamos una vez
+  sessionStorage.setItem(KEY, '1');
+  window.location.reload();
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', recargarPorChunkViejo);
+  window.addEventListener('error', (e) => {
+    const msg = e?.message || '';
+    if (/dynamically imported module|Importing a module script failed|error loading dynamically imported/i.test(msg)) {
+      recargarPorChunkViejo();
+    }
+  });
+  // Si la app carga bien, limpiamos el guard para permitir futuras recargas.
+  window.addEventListener('load', () => {
+    setTimeout(() => sessionStorage.removeItem('moe-chunk-reload'), 4000);
+  });
+}
+
 // Ruta pública del magic link de firma de OS · NO requiere login.
 // Se evalúa antes de montar MOEApp para evitar cargar la sesión y
 // hooks del app interno cuando un cliente externo abre el link.

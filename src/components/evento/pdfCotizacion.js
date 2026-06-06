@@ -8,7 +8,7 @@
 import { aplicaIva, calcIva, calcItemTotal, calcProductos, calcTotal, calcTransporte } from '../../utils/calculos.js';
 import { fmtFecha, fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
 import { FRANJAS, POLITICAS_COTIZACION, TEXTO_LEGAL_REMISION, TIPOS_DOCUMENTO_ID } from '../../constants.js';
-import { cargarLogoDecolounge, dibujarLogoMarca } from '../../utils/pdfBrand.js';
+import { cargarLogoDecolounge, dibujarLogoMarca, cargarImagenComoDataURL } from '../../utils/pdfBrand.js';
 
 const resumenHorario = (h) => {
   if (!h) return '—';
@@ -27,6 +27,10 @@ export async function descargarCotizacionPDF(ev) {
   try {
     const { jsPDF } = await cargarJsPDF();
     const logo = await cargarLogoDecolounge();
+    // Precarga las fotos de los productos como base64 (jsPDF no embebe URLs).
+    const urlsFotos = [...new Set((ev.items || []).map((it) => it.foto).filter(Boolean))];
+    const fotoMap = {};
+    await Promise.all(urlsFotos.map(async (u) => { fotoMap[u] = await cargarImagenComoDataURL(u); }));
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
@@ -162,10 +166,11 @@ export async function descargarCotizacionPDF(ev) {
       const fotoX = margin + 2;
       const fotoY = y + 2;
       let fotoOk = false;
-      if (it.foto && typeof it.foto === 'string' && it.foto.startsWith('data:image')) {
+      const fotoData = it.foto ? fotoMap[it.foto] : null;
+      if (fotoData && typeof fotoData === 'string' && fotoData.startsWith('data:image')) {
         try {
-          const fmt = it.foto.includes('png') ? 'PNG' : 'JPEG';
-          doc.addImage(it.foto, fmt, fotoX, fotoY, FOTO_S, FOTO_S, undefined, 'FAST');
+          const fmt = fotoData.includes('image/png') ? 'PNG' : 'JPEG';
+          doc.addImage(fotoData, fmt, fotoX, fotoY, FOTO_S, FOTO_S, undefined, 'FAST');
           fotoOk = true;
         } catch {
           fotoOk = false;
