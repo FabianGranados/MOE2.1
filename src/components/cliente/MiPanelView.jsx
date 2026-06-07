@@ -34,6 +34,12 @@ function pagadoValidado(ev) {
     .reduce((a, p) => a + (Number(p.monto) || 0), 0);
 }
 
+function pagadoPendiente(ev) {
+  return (ev.pagos || [])
+    .filter((p) => (p.estado || (p.validado ? 'validado' : 'pendiente')) === 'pendiente')
+    .reduce((a, p) => a + (Number(p.monto) || 0), 0);
+}
+
 // Fetch en una sola query del estado de la OS de todas las cotizaciones
 // del cliente. Devuelve un map cotizacionId → { estado, id, firmadoEn }
 function useOSMap(events) {
@@ -180,6 +186,7 @@ function CardEvento({ evento, os, onOpen, onFirmarOS, onSubirPago, reloadEvents,
   const total = calcTotal(evento);
   const pagado = pagadoValidado(evento);
   const saldo = Math.max(0, total - pagado);
+  const pendiente = pagadoPendiente(evento);
   const dias = diasHasta(evento.fechaEvento);
   const proximidad =
     dias !== null && dias >= 0 && dias <= 60
@@ -270,9 +277,16 @@ function CardEvento({ evento, os, onOpen, onFirmarOS, onSubirPago, reloadEvents,
           <div className="text-base font-bold tabular-nums">{money(total)}</div>
           {evento.estado === 'VENDIDO' && total > 0 && (
             saldo > 0 ? (
-              <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
-                Saldo {money(saldo)}
-              </div>
+              <>
+                <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
+                  Saldo {money(saldo)}
+                </div>
+                {pendiente > 0 && (
+                  <div className="text-[10px] text-amber-600/90 dark:text-amber-400/90 inline-flex items-center gap-1">
+                    <Clock className="w-2.5 h-2.5" /> {money(pendiente)} en revisión
+                  </div>
+                )}
+              </>
             ) : (
               <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
                 Pagado 100%
@@ -328,10 +342,10 @@ function CardEvento({ evento, os, onOpen, onFirmarOS, onSubirPago, reloadEvents,
               {saldo > 0 && (
                 <button
                   onClick={handleSubirPago}
-                  className={`${os?.estado === 'pendiente_llenar' ? 'btn-ghost' : 'btn-primary flex-1 min-w-[140px] justify-center'}`}
+                  className={`${(os?.estado === 'pendiente_llenar' || pendiente > 0) ? 'btn-ghost' : 'btn-primary flex-1 min-w-[140px] justify-center'}`}
                 >
                   <Upload className="w-4 h-4" />
-                  Subir pago
+                  {pendiente > 0 ? 'Subir otro pago' : 'Subir pago'}
                 </button>
               )}
 

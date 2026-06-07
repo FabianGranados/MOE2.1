@@ -43,6 +43,9 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onSubirPago, 
     .filter((p) => pagoEstado(p) === 'validado')
     .reduce((a, p) => a + (Number(p.monto) || 0), 0);
   const saldo = Math.max(0, total - pagadoValidado);
+  const pagadoPendiente = pagos
+    .filter((p) => pagoEstado(p) === 'pendiente')
+    .reduce((a, p) => a + (Number(p.monto) || 0), 0);
 
   useEffect(() => {
     let mounted = true;
@@ -272,14 +275,25 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onSubirPago, 
             <Kpi label="Saldo" valor={money(saldo)} acento={saldo > 0 ? 'amber' : 'emerald'} />
           </div>
 
+          {/* Pago en revisión: avisa que ya hay un comprobante esperando validación */}
+          {evento.estado === 'VENDIDO' && pagadoPendiente > 0 && (
+            <div className="mb-3 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 p-3 text-[12px] text-amber-900 dark:text-amber-300 flex gap-2">
+              <Clock className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span>
+                Ya enviaste un pago de <strong>{money(pagadoPendiente)}</strong> que está <strong>en revisión</strong>.
+                Contabilidad lo está verificando contra el banco; el saldo se actualizará cuando lo apruebe.
+              </span>
+            </div>
+          )}
+
           {/* Botón subir comprobante — sólo si está confirmado y hay saldo */}
           {evento.estado === 'VENDIDO' && saldo > 0 && onSubirPago && (
             <button
               onClick={() => onSubirPago(evento.id)}
-              className="btn-primary w-full justify-center mb-3"
+              className={`w-full justify-center mb-3 ${pagadoPendiente > 0 ? 'btn-ghost' : 'btn-primary'}`}
             >
               <FileText className="w-4 h-4" />
-              Subir comprobante de pago
+              {pagadoPendiente > 0 ? 'Subir otro comprobante' : 'Subir comprobante de pago'}
             </button>
           )}
 
