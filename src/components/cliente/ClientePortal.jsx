@@ -158,6 +158,8 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
                   catalogoApi={catalogoApi}
                   carrito={carrito}
                   addToCart={addToCart}
+                  updateQty={updateQty}
+                  removeFromCart={removeFromCart}
                   onGoToCart={() => navigateTo('pedido')}
                 />
               )}

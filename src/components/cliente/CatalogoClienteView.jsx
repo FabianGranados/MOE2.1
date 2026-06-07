@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Check, ChevronDown, Package, Plus, Search, ShoppingCart, Sparkles, X, ZoomIn } from 'lucide-react';
+import { Check, ChevronDown, Minus, Package, Plus, Search, ShoppingCart, Sparkles, Trash2, X, ZoomIn } from 'lucide-react';
 import { money } from '../../utils/format.js';
 import { usePromociones } from '../../hooks/usePromociones.js';
 import { promoVigente } from '../../data/promociones.js';
@@ -18,14 +18,16 @@ const TIPOS = [
   { key: 'sets', label: 'Sets' }, { key: 'otros', label: 'Otros' }
 ];
 
-export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCart }) {
+export function CatalogoClienteView({ catalogoApi, carrito, addToCart, updateQty, removeFromCart, onGoToCart }) {
   const { catalogo, colecciones, sets, hydrated } = catalogoApi;
   const { promos } = usePromociones();
   const [search, setSearch] = useState('');
   const [colFiltro, setColFiltro] = useState('TODAS');
   const [tipoFiltro, setTipoFiltro] = useState('TODOS');
+  const [promosOpen, setPromosOpen] = useState(false);
 
-  const enCarrito = useMemo(() => new Set(carrito.map((c) => c.producto.id)), [carrito]);
+  // Cantidad por producto en el carrito (0 si no está).
+  const cartMap = useMemo(() => new Map(carrito.map((c) => [c.producto.id, c.cantidad])), [carrito]);
   // El cliente ve lo publicado: SETS (combos) primero + piezas sueltas con precio.
   const activos = useMemo(() => {
     const prods = catalogo.filter((p) => p.activo && p.publicado !== false);
@@ -102,6 +104,9 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
     : (colecciones.find((c) => c.id === colFiltro)?.nombre || 'Productos');
 
   const totalCarrito = carrito.reduce((s, c) => s + c.cantidad, 0);
+  // Valor aproximado de lo que llevan (solo piezas con precio; el cotizador
+  // calcula el total real con días e IVA).
+  const totalValor = carrito.reduce((s, c) => s + (c.producto.precio > 0 ? c.producto.precio * c.cantidad : 0), 0);
 
   return (
     <div className="pb-24 -mx-4 md:-mx-8 -mt-4 md:-mt-8 bg-stone-100 min-h-screen">
@@ -191,10 +196,27 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
                   )}
                 </div>
 
-                {/* Promo destacada arriba (solo móvil/tablet, donde no hay rail) */}
-                {promosVigentes[0] && (
+                {/* Promos en móvil/tablet: barra delgada y desplegable para que
+                    los productos no pierdan protagonismo. */}
+                {promosVigentes.length > 0 && (
                   <div className="lg:hidden mb-4">
-                    <PromoBanner promo={{ ...promosVigentes[0], tamano: 'normal' }} compact />
+                    <button
+                      onClick={() => setPromosOpen((o) => !o)}
+                      className="w-full flex items-center justify-between gap-2 rounded-full bg-white border border-stone-200 px-4 py-2 text-[12px] font-semibold text-stone-700"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" style={{ color: ACENTO }} />
+                        {promosVigentes.length} promoci{promosVigentes.length !== 1 ? 'ones' : 'ón'} para ti
+                      </span>
+                      <ChevronDown className={`w-4 h-4 transition-transform ${promosOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {promosOpen && (
+                      <div className="mt-2 space-y-2">
+                        {promosVigentes.map((promo) => (
+                          <PromoBanner key={promo.id} promo={{ ...promo, tamano: 'normal' }} compact />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -209,8 +231,10 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
                         key={p.id}
                         producto={p}
                         idx={idx}
-                        enCarrito={enCarrito.has(p.id)}
+                        cantidad={cartMap.get(p.id) || 0}
                         onAdd={() => addToCart(p)}
+                        onQty={(n) => updateQty(p.id, n)}
+                        onRemove={() => removeFromCart(p.id)}
                       />
                     ))}
                   </div>
@@ -243,7 +267,10 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
           style={{ background: ACENTO, boxShadow: `0 10px 30px -8px ${ACENTO}` }}
         >
           <ShoppingCart className="w-4 h-4" />
-          Ver mi pedido
+          <span className="flex flex-col items-start leading-tight">
+            <span>Ver mi pedido</span>
+            {totalValor > 0 && <span className="text-[10px] font-normal opacity-90">{money(totalValor)}</span>}
+          </span>
           <span className="ml-1 bg-black/20 rounded-full px-2 py-0.5 text-[11px] font-bold">{totalCarrito}</span>
         </motion.button>
       )}
@@ -251,9 +278,10 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, onGoToCar
   );
 }
 
-function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
+function ProductoCard({ producto: p, idx, cantidad, onAdd, onQty, onRemove }) {
   const [verIncluye, setVerIncluye] = useState(false);
   const [verDetalle, setVerDetalle] = useState(false);
+  const enCarrito = cantidad > 0;
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -326,20 +354,50 @@ function ProductoCard({ producto: p, idx, enCarrito, onAdd }) {
           </div>
         )}
 
-        <div className="flex items-center justify-between mt-auto pt-2.5 border-t border-stone-100">
-          <span className="text-sm font-bold text-stone-900">{p.precio > 0 ? money(p.precio) : <span className="text-stone-400 text-xs font-normal">A cotizar</span>}</span>
-          {enCarrito ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
-              <Check className="w-3.5 h-3.5" /> Agregado
-            </span>
-          ) : (
+        <div className="mt-auto pt-2.5 border-t border-stone-100">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-bold text-stone-900">{p.precio > 0 ? money(p.precio) : <span className="text-stone-400 text-xs font-normal">A cotizar</span>}</span>
+            {enCarrito && p.precio > 0 && (
+              <span className="text-[11px] font-semibold text-stone-400">{money(p.precio * cantidad)}</span>
+            )}
+          </div>
+
+          {!enCarrito ? (
             <button
               onClick={onAdd}
-              className="inline-flex items-center gap-1 text-[11px] font-bold hover:gap-1.5 transition-all"
-              style={{ color: ACENTO }}
+              className="w-full inline-flex items-center justify-center gap-1 rounded-full py-1.5 text-[12px] font-bold text-white transition active:scale-95"
+              style={{ background: ACENTO }}
             >
-              Agregar <ArrowRight className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5" /> Agregar
             </button>
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center rounded-full border border-stone-200 overflow-hidden">
+                <button
+                  onClick={() => onQty(cantidad - 1)}
+                  className="w-7 h-7 flex items-center justify-center text-stone-600 hover:bg-stone-100 transition"
+                  title={cantidad === 1 ? 'Quitar' : 'Restar'}
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-7 text-center text-[13px] font-bold text-stone-800">{cantidad}</span>
+                <button
+                  onClick={() => onQty(cantidad + 1)}
+                  className="w-7 h-7 flex items-center justify-center text-white transition active:scale-90"
+                  style={{ background: ACENTO }}
+                  title="Sumar"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <button
+                onClick={onRemove}
+                title="Quitar del pedido"
+                className="w-7 h-7 rounded-full flex items-center justify-center text-stone-400 hover:text-red-500 hover:bg-red-50 transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
           )}
         </div>
       </div>
