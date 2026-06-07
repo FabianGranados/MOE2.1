@@ -71,9 +71,12 @@ export function EventoDetalleCliente({ evento, currentUser, onBack, onFirmarOS, 
       return;
     }
     toast.success('¡Cotización confirmada!', {
-      description: 'Ya puedes firmar la Orden de Servicio y registrar tu pago.'
+      description: 'Completa los últimos datos y firma tu Orden de Servicio.'
     });
     if (onReloadEvents) await onReloadEvents();
+    // La aceptación ya creó la OS (servidor); llevamos al cliente a llenarla
+    // y firmarla en el mismo paso.
+    if (onFirmarOS) onFirmarOS(evento.id);
   };
 
   const handleDescargarPdf = async () => {
