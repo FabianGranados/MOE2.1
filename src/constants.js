@@ -17,7 +17,7 @@ export const ROLES = {
 // visibles en la pantalla de login.
 export const USUARIOS = [
   { id: 'u1', nombre: 'Fabian Granados', email: 'admin@decolounge.com.co',          password: 'demo1234', rol: 'gerencia_general',    alias: 'FABIAN' },
-  { id: 'u2', nombre: 'Johanna Ruiz',    email: 'cordicomercial@decolounge.com.co', password: 'demo1234', rol: 'direccion_comercial', alias: 'JOHANNA' },
+  { id: 'u2', nombre: 'Johanna Lugo',    email: 'johanna.lugo.pinzon@gmail.com',    password: 'demo1234', rol: 'direccion_comercial', alias: 'JOHANNA' },
   { id: 'u3', nombre: 'Ammy Castro',     email: 'asesor1@decolounge.com.co',        password: 'demo1234', rol: 'asesor_comercial',    alias: 'AMMY' }
 ];
 
