@@ -14,6 +14,7 @@ import { aceptarCotizacion } from '../../data/clienteAcciones.js';
 import { descargarCotizacionPDF } from '../evento/pdfCotizacion.js';
 import { Confirm } from '../shared/Confirm.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
+import { ChatEvento } from '../shared/ChatEvento.jsx';
 
 const ESTADO_PAGO = {
   validado:   { label: 'Validado',    color: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
@@ -25,7 +26,7 @@ function pagoEstado(p) {
   return p.estado || (p.validado ? 'validado' : 'pendiente');
 }
 
-export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onSubirPago, onReloadEvents }) {
+export function EventoDetalleCliente({ evento, currentUser, onBack, onFirmarOS, onSubirPago, onReloadEvents }) {
   const [remision, setRemision] = useState(null);
   const [os, setOs] = useState(null);
   const [confirmandoVenta, setConfirmandoVenta] = useState(false);
@@ -333,6 +334,15 @@ export function EventoDetalleCliente({ evento, onBack, onFirmarOS, onSubirPago, 
           </p>
         </Bloque>
       )}
+
+      {/* Chat con el comercial (opcional para el cliente) */}
+      <ChatEvento
+        cotizacionId={evento.id}
+        currentUser={currentUser}
+        canal="cliente"
+        titulo="Mensajes con tu comercial"
+        placeholder="Escríbele a tu comercial…"
+      />
 
       {/* Logística cuando hay remisión */}
       {evento.estado === 'VENDIDO' && (

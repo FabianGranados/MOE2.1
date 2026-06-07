@@ -146,6 +146,7 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
               {section === 'panel' && !firmandoEv && activeEv && (
                 <EventoDetalleCliente
                   evento={activeEv}
+                  currentUser={currentUser}
                   onBack={goBack}
                   onFirmarOS={onFirmarOS}
                   onSubirPago={onSubirPago}
@@ -183,6 +184,7 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
         open={!!subirPagoEv}
         onClose={() => setSubirPagoId(null)}
         evento={subirPagoEv}
+        currentUser={currentUser}
         onPagoRegistrado={reloadEvents}
       />
     </div>

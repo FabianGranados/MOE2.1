@@ -7,6 +7,7 @@ import {
 import { Confirm } from '../shared/Confirm.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { Stepper } from '../shared/Stepper.jsx';
+import { ChatEvento } from '../shared/ChatEvento.jsx';
 import { InputTel, InputEmail } from '../shared/Inputs.jsx';
 import { HorarioBloque, HorarioHora } from './HorarioBloque.jsx';
 import { useDirtyGuard } from '../../hooks/useDirtyGuard.jsx';
@@ -313,6 +314,18 @@ export function EventForm({
           )}
         </div>
       </div>
+
+      {!isNew && ev.id && (
+        <div className="mt-4">
+          <ChatEvento
+            cotizacionId={ev.id}
+            currentUser={currentUser}
+            canal="cliente"
+            titulo="Mensajes con el cliente"
+            placeholder="Escríbele al cliente…"
+          />
+        </div>
+      )}
 
       <Confirm
         open={showConfirmFinalize}

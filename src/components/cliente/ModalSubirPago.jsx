@@ -9,6 +9,7 @@ import { money } from '../../utils/format.js';
 import { calcTotal } from '../../utils/calculos.js';
 import { METODOS_PAGO } from '../../constants.js';
 import { registrarPagoComoCliente } from '../../data/clienteAcciones.js';
+import { enviarMensaje } from '../../data/mensajes.js';
 
 const TIPOS_PAGO = [
   { value: 'ANTICIPO',     label: 'Anticipo (50% inicial)' },
@@ -19,7 +20,7 @@ const TIPOS_PAGO = [
 
 const HOY = new Date().toISOString().slice(0, 10);
 
-export function ModalSubirPago({ open, onClose, evento, onPagoRegistrado }) {
+export function ModalSubirPago({ open, onClose, evento, currentUser, onPagoRegistrado }) {
   const total = useMemo(() => (evento ? calcTotal(evento) : 0), [evento]);
   const pagadoValidado = useMemo(
     () => (evento?.pagos || [])
@@ -96,6 +97,14 @@ export function ModalSubirPago({ open, onClose, evento, onPagoRegistrado }) {
     toast.success('¡Comprobante enviado!', {
       description: 'Contabilidad lo validará pronto y verás el estado actualizado.'
     });
+    // Avisa al comercial por el chat del evento (best-effort, no bloquea).
+    if (currentUser) {
+      enviarMensaje({
+        cotizacionId: evento.id,
+        canal: 'cliente',
+        texto: `Acabo de subir un comprobante de pago por $${Number(datos.monto || 0).toLocaleString('es-CO')}.`
+      }, currentUser).catch(() => {});
+    }
     if (onPagoRegistrado) await onPagoRegistrado();
     handleClose();
   };

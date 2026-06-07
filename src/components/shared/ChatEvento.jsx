@@ -1,0 +1,107 @@
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { Loader2, MessageCircle, Send } from 'lucide-react';
+import { fetchMensajes, enviarMensaje, marcarLeidos, suscribirMensajes } from '../../data/mensajes.js';
+
+function horaCorta(iso) {
+  try {
+    return new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  } catch { return ''; }
+}
+
+/**
+ * Chat estilo soporte anclado a un evento/cotización.
+ *  - canal 'cliente': conversación cliente ↔ comercial
+ *  - canal 'interno': solo personal (se usará después)
+ * En vivo vía Supabase Realtime. Marca leídos al abrir.
+ */
+export function ChatEvento({ cotizacionId, currentUser, canal = 'cliente', placeholder, titulo = 'Mensajes' }) {
+  const [mensajes, setMensajes] = useState([]);
+  const [texto, setTexto] = useState('');
+  const [cargando, setCargando] = useState(true);
+  const [enviando, setEnviando] = useState(false);
+  const finRef = useRef(null);
+
+  const scrollAbajo = () => setTimeout(() => finRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 50);
+
+  useEffect(() => {
+    if (!cotizacionId) return undefined;
+    let vivo = true;
+    setCargando(true);
+    fetchMensajes(cotizacionId, canal).then((m) => {
+      if (!vivo) return;
+      setMensajes(m);
+      setCargando(false);
+      marcarLeidos(cotizacionId, canal, currentUser);
+      scrollAbajo();
+    });
+    const off = suscribirMensajes(cotizacionId, canal, (nuevo) => {
+      setMensajes((prev) => (prev.some((x) => x.id === nuevo.id) ? prev : [...prev, nuevo]));
+      if (nuevo.autorId !== currentUser?.id) marcarLeidos(cotizacionId, canal, currentUser);
+      scrollAbajo();
+    });
+    return () => { vivo = false; off(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cotizacionId, canal]);
+
+  const enviar = async () => {
+    const t = texto.trim();
+    if (!t || enviando) return;
+    setEnviando(true);
+    const res = await enviarMensaje({ cotizacionId, canal, texto: t }, currentUser);
+    setEnviando(false);
+    if (!res.ok) { toast.error('No se pudo enviar', { description: res.error }); return; }
+    setTexto('');
+    setMensajes((prev) => (prev.some((x) => x.id === res.data.id) ? prev : [...prev, res.data]));
+    scrollAbajo();
+  };
+
+  return (
+    <div className="flex flex-col border border-border rounded-xl overflow-hidden bg-surface">
+      <div className="px-3 py-2 border-b border-border flex items-center gap-2 bg-surface-sunken/50">
+        <MessageCircle className="w-4 h-4 text-brand" />
+        <span className="text-[12px] font-semibold">{titulo}</span>
+      </div>
+
+      <div className="p-3 space-y-2 overflow-y-auto" style={{ maxHeight: 300, minHeight: 120 }}>
+        {cargando ? (
+          <div className="text-center text-[11px] text-fg-muted py-6">Cargando…</div>
+        ) : mensajes.length === 0 ? (
+          <div className="text-center text-[11px] text-fg-muted py-6">
+            Aún no hay mensajes. Escribe el primero 👇
+          </div>
+        ) : (
+          mensajes.map((m) => {
+            const mio = m.autorId === currentUser?.id;
+            return (
+              <div key={m.id} className={`flex ${mio ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[80%] rounded-2xl px-3 py-1.5 ${mio ? 'bg-brand text-white rounded-br-sm' : 'bg-surface-sunken text-fg rounded-bl-sm'}`}>
+                  {!mio && m.autorNombre && (
+                    <div className="text-[10px] font-semibold opacity-70 mb-0.5">{m.autorNombre}</div>
+                  )}
+                  <div className="text-[12.5px] whitespace-pre-wrap break-words">{m.texto}</div>
+                  <div className={`text-[9px] mt-0.5 text-right ${mio ? 'text-white/70' : 'text-fg-subtle'}`}>{horaCorta(m.creadoEn)}</div>
+                </div>
+              </div>
+            );
+          })
+        )}
+        <div ref={finRef} />
+      </div>
+
+      <div className="p-2 border-t border-border flex items-end gap-2">
+        <textarea
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } }}
+          placeholder={placeholder || 'Escribe un mensaje…'}
+          rows={1}
+          className="input resize-none flex-1 text-[13px] py-2"
+        />
+        <button onClick={enviar} disabled={enviando || !texto.trim()} className="btn-primary px-3 py-2">
+          {enviando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+        </button>
+      </div>
+    </div>
+  );
+}
