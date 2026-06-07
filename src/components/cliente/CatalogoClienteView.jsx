@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, ChevronDown, Minus, Package, Plus, Search, ShoppingCart, Sparkles, Trash2, X, ZoomIn } from 'lucide-react';
+import { Check, ChevronDown, Minus, Package, Plus, Search, ShoppingCart, Sparkles, X, ZoomIn } from 'lucide-react';
 import { money } from '../../utils/format.js';
 import { usePromociones } from '../../hooks/usePromociones.js';
 import { promoVigente } from '../../data/promociones.js';
@@ -320,15 +320,22 @@ function ProductoCard({ producto: p, idx, cantidad, onAdd, onQty, onRemove }) {
         </span>
       </button>
 
-      {/* Botón + (agregar) — fuera del botón-imagen para no anidar botones */}
+      {/* Botón superior: agregar si no está; si ya está, tócalo para quitar.
+          Muestra chulo verde y al pasar/tocar revela la X (afordancia de quitar). */}
       <button
-        onClick={onAdd}
-        disabled={enCarrito}
-        title={enCarrito ? 'Ya está en tu pedido' : 'Agregar al pedido'}
-        className="absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md transition active:scale-90 disabled:cursor-default z-10"
+        onClick={enCarrito ? onRemove : onAdd}
+        title={enCarrito ? 'Quitar del pedido' : 'Agregar al pedido'}
+        className="group/btn absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md transition active:scale-90 z-10"
         style={{ background: enCarrito ? '#10b981' : ACENTO }}
       >
-        {enCarrito ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+        {enCarrito ? (
+          <>
+            <Check className="w-4 h-4 group-hover/btn:hidden" />
+            <X className="w-4 h-4 hidden group-hover/btn:block" />
+          </>
+        ) : (
+          <Plus className="w-4 h-4" />
+        )}
       </button>
 
       <div className="p-3 flex flex-col flex-1">
@@ -371,31 +378,22 @@ function ProductoCard({ producto: p, idx, cantidad, onAdd, onQty, onRemove }) {
               <Plus className="w-3.5 h-3.5" /> Agregar
             </button>
           ) : (
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center rounded-full border border-stone-200 overflow-hidden">
-                <button
-                  onClick={() => onQty(cantidad - 1)}
-                  className="w-7 h-7 flex items-center justify-center text-stone-600 hover:bg-stone-100 transition"
-                  title={cantidad === 1 ? 'Quitar' : 'Restar'}
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <span className="w-7 text-center text-[13px] font-bold text-stone-800">{cantidad}</span>
-                <button
-                  onClick={() => onQty(cantidad + 1)}
-                  className="w-7 h-7 flex items-center justify-center text-white transition active:scale-90"
-                  style={{ background: ACENTO }}
-                  title="Sumar"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
+            <div className="flex items-center rounded-full border border-stone-200 overflow-hidden w-fit">
               <button
-                onClick={onRemove}
-                title="Quitar del pedido"
-                className="w-7 h-7 rounded-full flex items-center justify-center text-stone-400 hover:text-red-500 hover:bg-red-50 transition"
+                onClick={() => onQty(cantidad - 1)}
+                className="w-8 h-7 flex items-center justify-center text-stone-600 hover:bg-stone-100 transition"
+                title={cantidad === 1 ? 'Quitar' : 'Restar'}
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <span className="w-8 text-center text-[13px] font-bold text-stone-800">{cantidad}</span>
+              <button
+                onClick={() => onQty(cantidad + 1)}
+                className="w-8 h-7 flex items-center justify-center text-white transition active:scale-90"
+                style={{ background: ACENTO }}
+                title="Sumar"
+              >
+                <Plus className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
