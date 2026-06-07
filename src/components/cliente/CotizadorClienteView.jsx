@@ -8,7 +8,7 @@ import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { money, hoy, fmtFechaCorta } from '../../utils/format.js';
 import { crearPedido, fetchMisPedidos, fetchMiCabecera, fetchComercialesDisponibles, estimarLinea } from '../../data/pedidos.js';
 
-function Stepper({ label, value, onDec, onInc }) {
+function Stepper({ label, value, onDec, onInc, onSet }) {
   return (
     <div>
       <div className="text-[9px] text-fg-muted uppercase font-bold mb-1">{label}</div>
@@ -16,7 +16,20 @@ function Stepper({ label, value, onDec, onInc }) {
         <button onClick={onDec} className="p-1.5 rounded-lg border border-border hover:bg-surface-sunken text-fg-muted">
           <Minus className="w-3 h-3" />
         </button>
-        <span className="w-7 text-center text-sm font-mono font-semibold">{value}</span>
+        {onSet ? (
+          <input
+            type="number"
+            min={1}
+            inputMode="numeric"
+            value={value}
+            onChange={(e) => { const n = parseInt(e.target.value, 10); if (!Number.isNaN(n) && n >= 1) onSet(n); }}
+            onFocus={(e) => e.target.select()}
+            className="w-10 text-center text-sm font-mono font-semibold bg-transparent border border-border rounded-lg py-1 focus:outline-none focus:border-brand [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            aria-label={label}
+          />
+        ) : (
+          <span className="w-7 text-center text-sm font-mono font-semibold">{value}</span>
+        )}
         <button onClick={onInc} className="p-1.5 rounded-lg border border-border hover:bg-surface-sunken text-fg-muted">
           <Plus className="w-3 h-3" />
         </button>
@@ -264,7 +277,7 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
                   </div>
                   <div className="flex items-end justify-between gap-3 mt-3 pt-3 border-t border-border flex-wrap">
                     <div className="flex gap-4">
-                      <Stepper label="Unidades" value={cantidad} onDec={() => updateQty(p.id, cantidad - 1)} onInc={() => updateQty(p.id, cantidad + 1)} />
+                      <Stepper label="Unidades" value={cantidad} onDec={() => updateQty(p.id, cantidad - 1)} onInc={() => updateQty(p.id, cantidad + 1)} onSet={(n) => updateQty(p.id, n)} />
                       <Stepper label="Días" value={dias} onDec={() => updateDias(p.id, dias - 1)} onInc={() => updateDias(p.id, dias + 1)} />
                     </div>
                     <div className="text-right">

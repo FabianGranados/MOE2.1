@@ -12,6 +12,7 @@ import { CatalogoClienteView } from './CatalogoClienteView.jsx';
 import { CotizadorClienteView } from './CotizadorClienteView.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
 import { useCatalogo } from '../../hooks/useCatalogo.js';
+import { useBackGuard } from '../../hooks/useBackGuard.js';
 import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 
 export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
@@ -78,6 +79,16 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const onSubirPago = (cotizacionId) => {
     setSubirPagoId(cotizacionId);
   };
+
+  // El botón "atrás" del navegador retrocede por las vistas internas en vez
+  // de sacar al cliente de MOE (cierra modal → firma → detalle → catálogo).
+  useBackGuard(() => {
+    if (menuOpen) setMenuOpen(false);
+    else if (subirPagoId) setSubirPagoId(null);
+    else if (firmandoOSId) setFirmandoOSId(null);
+    else if (activeId) setActiveId(null);
+    else if (section !== 'catalogo') setSection('catalogo');
+  });
 
   const activeEv = useMemo(
     () => (events || []).find((e) => e.id === activeId),

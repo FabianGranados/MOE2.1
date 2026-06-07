@@ -5,6 +5,7 @@ import { money } from '../../utils/format.js';
 import { usePromociones } from '../../hooks/usePromociones.js';
 import { promoVigente } from '../../data/promociones.js';
 import { PromoBanner } from '../shared/PromoBanner.jsx';
+import { ScrollRow } from '../shared/ScrollRow.jsx';
 
 // Acento magenta de marca (legible sobre fondo claro).
 const ACENTO = '#d61f9d';
@@ -142,7 +143,8 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, updateQty
         ) : (
           <>
             {/* Atajos de colección (chips con miniatura) */}
-            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin">
+            <ScrollRow className="pb-2">
+              <div className="flex gap-2">
               {tarjetas.map((t) => {
                 const activa = colFiltro === t.id;
                 return (
@@ -166,7 +168,8 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, updateQty
                   </button>
                 );
               })}
-            </div>
+              </div>
+            </ScrollRow>
 
             {/* Cuerpo: grilla + panel de promos */}
             <div className="flex gap-6 mt-5 items-start">
@@ -176,7 +179,8 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, updateQty
                 <div className="flex items-end justify-between gap-4 flex-wrap mb-4">
                   <h2 className="font-serif text-xl md:text-2xl text-stone-900">{tituloSeccion}</h2>
                   {tiposDisponibles.length > 0 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
+                    <ScrollRow className="pb-1 w-full sm:w-auto sm:max-w-[60%] min-w-0" step={180}>
+                      <div className="flex items-center gap-1.5">
                       {[{ key: 'TODOS', label: 'Todo' }, ...tiposDisponibles].map((t) => {
                         const activa = tipoFiltro === t.key;
                         return (
@@ -192,7 +196,8 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, updateQty
                           </button>
                         );
                       })}
-                    </div>
+                      </div>
+                    </ScrollRow>
                   )}
                 </div>
 
@@ -386,7 +391,19 @@ function ProductoCard({ producto: p, idx, cantidad, onAdd, onQty, onRemove }) {
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
-              <span className="w-8 text-center text-[13px] font-bold text-stone-800">{cantidad}</span>
+              <input
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={cantidad}
+                onChange={(e) => {
+                  const n = parseInt(e.target.value, 10);
+                  if (!Number.isNaN(n) && n >= 1) onQty(n);
+                }}
+                onFocus={(e) => e.target.select()}
+                className="w-10 text-center text-[13px] font-bold text-stone-800 bg-transparent focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                aria-label="Cantidad"
+              />
               <button
                 onClick={() => onQty(cantidad + 1)}
                 className="w-8 h-7 flex items-center justify-center text-white transition active:scale-90"

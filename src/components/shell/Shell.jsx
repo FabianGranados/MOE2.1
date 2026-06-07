@@ -9,6 +9,7 @@ import { Sidebar } from './Sidebar.jsx';
 import { Topbar } from './Topbar.jsx';
 import { MobileNav } from './MobileNav.jsx';
 import { CommandPalette } from './CommandPalette.jsx';
+import { useBackGuard } from '../../hooks/useBackGuard.js';
 import { HoyView } from '../hoy/HoyView.jsx';
 import { DashboardView } from '../dashboard/DashboardView.jsx';
 import { FinanzasView } from '../finanzas/FinanzasView.jsx';
@@ -112,6 +113,17 @@ export function Shell({
     setView('list');
     setActiveId(null);
   };
+
+  // El botón "atrás" del navegador no debe sacar al usuario de MOE. Cierra
+  // overlays y, desde un detalle/formulario, vuelve a la lista respetando el
+  // aviso de cambios sin guardar.
+  useBackGuard(() => {
+    if (cmdOpen) setCmdOpen(false);
+    else if (menuOpen) setMenuOpen(false);
+    else if (view !== 'list') {
+      if (confirmLeave()) { setView('list'); setActiveId(null); setNewEventDraft(null); }
+    }
+  });
   const openNew = async () => {
     if (!confirmLeave()) return;
     setConvertingPedidoId(null);
