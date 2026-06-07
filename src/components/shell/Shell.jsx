@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
   Boxes, Briefcase, Building2, CalendarDays, ChartBarBig, Crown, DollarSign, Banknote, Database, Inbox, LayoutDashboard, Loader2, Package,
-  PackageCheck, PieChart, Receipt, Route, ShieldCheck, ShoppingCart, Sun, Truck
+  PackageCheck, PieChart, Receipt, Route, ShieldCheck, ShoppingCart, Sun, Truck, UserCog, FileSearch
 } from 'lucide-react';
 import { Sidebar } from './Sidebar.jsx';
 import { Topbar } from './Topbar.jsx';
@@ -29,6 +29,8 @@ import { BandejaPedidosView } from '../pedidos/BandejaPedidosView.jsx';
 import { RemisionesView } from '../remisiones/RemisionesView.jsx';
 import { ValidacionPagosView } from '../pagos/ValidacionPagosView.jsx';
 import { ClientesView } from '../clientes/ClientesView.jsx';
+import { AuditoriaComercialView } from '../auditoria/AuditoriaComercialView.jsx';
+import { UsuariosView } from '../usuarios/UsuariosView.jsx';
 import { EventForm } from '../evento/EventForm.jsx';
 import { audit } from '../../data/audit.js';
 import { useHotkey } from '../../hooks/useHotkey.js';
@@ -61,7 +63,9 @@ const MENU = [
   { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
   { key: 'clientes',   label: 'Clientes',             short: 'Clientes',  icon: Building2,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'asistente_contable', 'contador_externo', 'coord_admin_control', 'coord_admin_financiero'] },
   { key: 'comisiones', label: 'Comisiones',           short: 'Comisión',  icon: DollarSign,      roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_financiero', 'contador_externo'] },
-  { key: 'catalogo',   label: 'Catálogo',             short: 'Catálogo',  icon: Package,         roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_logistica'] }
+  { key: 'catalogo',   label: 'Catálogo',             short: 'Catálogo',  icon: Package,         roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_logistica'] },
+  { key: 'auditoria',  label: 'Auditoría comercial',  short: 'Auditoría', icon: FileSearch,      roles: ['gerencia_general', 'direccion_comercial'] },
+  { key: 'usuarios',   label: 'Usuarios',             short: 'Usuarios',  icon: UserCog,         roles: ['gerencia_general', 'direccion_comercial'] }
 ];
 
 // Sección de arranque según el rol (lo más útil para empezar el día).
@@ -529,6 +533,16 @@ export function Shell({
               )}
               {view === 'list' && section === 'catalogo' && (
                 <CatalogoView catalogoApi={catalogoApi} currentUser={currentUser} />
+              )}
+              {view === 'list' && section === 'auditoria' && (
+                <AuditoriaComercialView
+                  events={events}
+                  currentUser={currentUser}
+                  onOpen={openEvent}
+                />
+              )}
+              {view === 'list' && section === 'usuarios' && (
+                <UsuariosView currentUser={currentUser} />
               )}
               {view === 'list' && section === 'pedidos' && (
                 <BandejaPedidosView pedidosApi={pedidosApi} onConvertir={convertirPedido} currentUser={currentUser} />
