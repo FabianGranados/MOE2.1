@@ -7,7 +7,7 @@ import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { money } from '../../utils/format.js';
 import { calcTotal } from '../../utils/calculos.js';
-import { METODOS_PAGO, BANCOS } from '../../constants.js';
+import { METODOS_PAGO } from '../../constants.js';
 import { registrarPagoComoCliente } from '../../data/clienteAcciones.js';
 
 const TIPOS_PAGO = [
@@ -75,9 +75,6 @@ export function ModalSubirPago({ open, onClose, evento, onPagoRegistrado }) {
     setErr('');
     if (!archivo) { setErr('Sube la foto del comprobante'); return; }
     if (!Number(datos.monto) || Number(datos.monto) <= 0) { setErr('Indica un monto válido'); return; }
-    if (datos.metodo === 'Transferencia' && !datos.banco) {
-      setErr('Selecciona el banco al que transferiste'); return;
-    }
 
     setBusy(true);
     const res = await registrarPagoComoCliente(
@@ -185,7 +182,7 @@ export function ModalSubirPago({ open, onClose, evento, onPagoRegistrado }) {
         <Fld label="Método de pago">
           <select
             value={datos.metodo}
-            onChange={(e) => set({ metodo: e.target.value, banco: '' })}
+            onChange={(e) => set({ metodo: e.target.value })}
             className="input"
           >
             {METODOS_PAGO.map((m) => <option key={m} value={m}>{m}</option>)}
@@ -193,20 +190,6 @@ export function ModalSubirPago({ open, onClose, evento, onPagoRegistrado }) {
             <option value="Daviplata">Daviplata</option>
           </select>
         </Fld>
-
-        {/* Banco / cuenta destino */}
-        {(datos.metodo === 'Transferencia' || datos.metodo === 'Nequi' || datos.metodo === 'Daviplata') && (
-          <Fld label="Banco / cuenta destino" hint="¿A cuál de las cuentas de Decolounge transferiste?">
-            <select
-              value={datos.banco}
-              onChange={(e) => set({ banco: e.target.value })}
-              className="input"
-            >
-              <option value="">— Selecciona —</option>
-              {BANCOS.map((b) => <option key={b} value={b}>{b}</option>)}
-            </select>
-          </Fld>
-        )}
 
         {/* Referencia */}
         <Fld label="Referencia / número de operación" hint="Opcional">
