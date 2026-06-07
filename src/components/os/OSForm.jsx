@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, FileText, Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, FileText, Loader2, ChevronDown } from 'lucide-react';
 import { Fld } from '../shared/Fld.jsx';
 import { fmtFechaLarga, money } from '../../utils/format.js';
 
@@ -109,7 +109,25 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
   const [errores, setErrores] = useState({});
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [verTyc, setVerTyc] = useState(false);
+  // Contrato: se ve corto, el cliente lo despliega y debe deslizarlo hasta el
+  // final para habilitar las casillas de aceptación.
+  const [verContrato, setVerContrato] = useState(false);
+  const [leidoContrato, setLeidoContrato] = useState(!tyc?.texto);
+  const contratoRef = useRef(null);
+
+  const onScrollContrato = (e) => {
+    const el = e.target;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 24) setLeidoContrato(true);
+  };
+
+  // Si el contrato no alcanza a tener scroll (texto corto), se da por leído al
+  // desplegarlo, para no dejar al cliente trabado.
+  useEffect(() => {
+    if (verContrato && contratoRef.current) {
+      const el = contratoRef.current;
+      if (el.scrollHeight - el.clientHeight < 24) setLeidoContrato(true);
+    }
+  }, [verContrato]);
 
   useEffect(() => {
     if (osInicial && !datos.id) {
@@ -341,42 +359,71 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
         )}
       </Seccion>
 
-      <Seccion titulo="Términos y condiciones">
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => setVerTyc((v) => !v)}
-            className="btn-ghost text-sm"
-          >
-            <FileText className="w-4 h-4" />
-            {verTyc ? 'Ocultar' : 'Leer'} términos y condiciones
-            {tyc?.version && <span className="text-fg-subtle text-[10px]">v{tyc.version}</span>}
-          </button>
-          {verTyc && tyc?.texto && (
-            <div className="border border-border rounded-xl p-4 bg-surface-sunken/40 max-h-80 overflow-y-auto text-[12px] leading-relaxed whitespace-pre-wrap">
-              {tyc.texto}
-            </div>
-          )}
-        </div>
+      <Seccion titulo="Contrato de servicio">
+        {tyc?.texto ? (
+          <div className="space-y-2">
+            {!verContrato ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setVerContrato(true)}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-sunken/40 py-3 text-sm font-medium hover:border-border-strong transition"
+                >
+                  <FileText className="w-4 h-4" />
+                  Leer el contrato completo
+                  <ChevronDown className="w-4 h-4" />
+                  {tyc?.version && <span className="text-fg-subtle text-[10px]">v{tyc.version}</span>}
+                </button>
+                <p className="text-[11px] text-fg-muted">
+                  Es un solo documento. Ábrelo, deslízalo hasta el final y luego marca las casillas.
+                </p>
+              </>
+            ) : (
+              <>
+                <div
+                  ref={contratoRef}
+                  onScroll={onScrollContrato}
+                  className="border border-border rounded-xl p-4 bg-surface-sunken/40 max-h-72 overflow-y-auto text-[12px] leading-relaxed whitespace-pre-wrap"
+                >
+                  {tyc.texto}
+                </div>
+                {leidoContrato ? (
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Leíste el contrato. Ya puedes aceptar.
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                    Desliza hasta el final del contrato para habilitar la aceptación.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        ) : (
+          <p className="text-[12px] text-fg-muted">Al firmar aceptas el contrato de servicio vigente.</p>
+        )}
 
-        <div className="space-y-2.5 pt-2">
+        <div className={`space-y-2.5 pt-2 transition ${leidoContrato ? '' : 'opacity-50 pointer-events-none'}`}>
           <Checkbox
             checked={datos.aceptaTyc}
             onChange={(v) => set({ aceptaTyc: v })}
             error={errores.aceptaTyc}
-            label="ACEPTACIÓN DE TÉRMINOS: He leído y acepto los términos y condiciones del servicio, incluyendo la responsabilidad por daños y las condiciones de cancelación."
+            disabled={!leidoContrato}
+            label="Acepto los términos y condiciones del servicio."
           />
           <Checkbox
             checked={datos.aceptaCodeudor}
             onChange={(v) => set({ aceptaCodeudor: v })}
             error={errores.aceptaCodeudor}
-            label="CODEUDOR SOLIDARIO: Acepto constituirme como codeudor solidario a título personal de todas las obligaciones de la empresa que represento, autorizando mi reporte personal en caso de impago."
+            disabled={!leidoContrato}
+            label="Acepto constituirme como codeudor solidario de las obligaciones del contrato."
           />
           <Checkbox
             checked={datos.aceptaDatacredito}
             onChange={(v) => set({ aceptaDatacredito: v })}
             error={errores.aceptaDatacredito}
-            label="AUTORIZACIÓN DE REPORTE (DATACRÉDITO): Autorizo expresamente a SOYEMPRESA S.A.S. para consultar y realizar el reporte negativo ante centrales de riesgo en caso de mora superior a 30 días, previo cumplimiento de la notificación legal de 20 días."
+            disabled={!leidoContrato}
+            label="Autorizo la consulta y el reporte en Datacrédito (centrales de riesgo)."
           />
         </div>
       </Seccion>
@@ -449,9 +496,9 @@ function Seccion({ titulo, children }) {
   );
 }
 
-function Checkbox({ checked, onChange, label, error }) {
+function Checkbox({ checked, onChange, label, error, disabled = false }) {
   return (
-    <label className={`flex items-start gap-2.5 cursor-pointer p-2 rounded-lg border transition ${
+    <label className={`flex items-start gap-2.5 p-2 rounded-lg border transition ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'} ${
       error
         ? 'border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10'
         : checked
@@ -461,6 +508,7 @@ function Checkbox({ checked, onChange, label, error }) {
       <input
         type="checkbox"
         checked={checked}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
         className="mt-0.5 flex-shrink-0"
       />
