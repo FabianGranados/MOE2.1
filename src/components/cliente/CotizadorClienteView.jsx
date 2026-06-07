@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { usePersistedState } from '../../hooks/usePersistedState.js';
 import { toast } from 'sonner';
-import { AlertTriangle, CheckCircle2, ChevronDown, Clock, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Truck, Trash2, UserCheck } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Clock, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Truck, Trash2, UserCheck } from 'lucide-react';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
-import { money, hoy, fmtFechaCorta } from '../../utils/format.js';
+import { money, fmtFechaCorta } from '../../utils/format.js';
 import { crearPedido, fetchMisPedidos, fetchMiCabecera, fetchComercialesDisponibles, estimarLinea } from '../../data/pedidos.js';
+import { PlanificadorEvento, TIPOS_EVENTO } from './PlanificadorEvento.jsx';
 
 function Stepper({ label, value, onDec, onInc, onSet }) {
   return (
@@ -38,56 +39,6 @@ function Stepper({ label, value, onDec, onInc, onSet }) {
   );
 }
 
-// Selector de horario: franja (incluido) como opción natural; "hora exacta"
-// (cerrado) como secundaria, con aviso de que cuesta más.
-function BloqueHorario({ titulo, sub, fecha, opcion, hora, set }) {
-  const OPCIONES = [
-    { key: 'manana', label: 'Mañana', detail: '9am-12pm' },
-    { key: 'tarde', label: 'Tarde', detail: '1pm-4pm' },
-    { key: 'cerrado', label: 'Hora exacta', detail: 'cuesta +' }
-  ];
-  return (
-    <div>
-      <div className="text-[11px] font-semibold text-fg mb-1">{titulo} <span className="text-fg-subtle font-normal">· {sub}</span></div>
-      <input type="date" min={hoy()} value={fecha} onChange={(e) => set({ fecha: e.target.value })} className="input mb-1.5" />
-      <div className="grid grid-cols-3 gap-1.5">
-        {OPCIONES.map((o) => {
-          const activo = opcion === o.key;
-          const esCerrado = o.key === 'cerrado';
-          return (
-            <button
-              key={o.key}
-              type="button"
-              onClick={() => set({ opcion: activo ? '' : o.key })}
-              className={`rounded-lg border px-1.5 py-1.5 text-center transition ${
-                activo
-                  ? (esCerrado ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/10' : 'border-brand bg-brand/10')
-                  : 'border-border hover:border-fg-subtle'
-              }`}
-            >
-              <div className={`text-[11px] font-semibold ${activo ? 'text-fg' : 'text-fg-muted'}`}>{o.label}</div>
-              <div className="text-[9px] text-fg-subtle">{o.detail}</div>
-            </button>
-          );
-        })}
-      </div>
-      {opcion === 'cerrado' && (
-        <div className="mt-1.5 space-y-1.5">
-          <input type="time" value={hora} onChange={(e) => set({ hora: e.target.value })} className="input" />
-          <div className="text-[10px] text-amber-700 dark:text-amber-400 flex gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
-            <span>
-              El <strong>horario cerrado</strong> (hora exacta) tiene un <strong>costo adicional</strong> que
-              confirma tu comercial, según el personal que requiera. Si te sirve un rango (mañana o tarde),
-              va <strong>incluido</strong>.
-            </span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 const ESTADO_META = {
   enviado:     { label: 'Enviado · en espera de tu comercial', cls: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' },
   en_revision: { label: 'En revisión',                          cls: 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30' },
@@ -96,13 +47,13 @@ const ESTADO_META = {
 };
 
 const FORM_VACIO = {
-  fechaEvento: '', tipoEvento: '', ciudad: '', direccion: '', notas: '',
+  fechaEvento: '', diasAlquiler: 1, tipoEvento: '', ciudad: '', direccion: '', notas: '',
   // opcion: '' | 'manana' | 'tarde' | 'cerrado'
   montajeFecha: '', montajeOpcion: '', montajeHora: '',
   desmontajeFecha: '', desmontajeOpcion: '', desmontajeHora: ''
 };
 
-export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDias, removeFromCart, clearCart, onSeguirComprando }) {
+export function CotizadorClienteView({ currentUser, carrito, updateQty, setDiasTodos, removeFromCart, clearCart, onSeguirComprando }) {
   // Borrador autoguardado en el navegador (sobrevive a salir a agregar
   // productos, recargas e internet lento). Por usuario, para no mezclar.
   const [form, setForm] = usePersistedState(`pedido-borrador-${currentUser?.email || 'anon'}`, FORM_VACIO);
@@ -118,6 +69,13 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
 
   const set = (patch) => setForm({ ...form, ...patch });
   const subtotal = carrito.reduce((s, linea) => s + estimarLinea(linea), 0);
+
+  // Días de alquiler: uno solo para todo el pedido. Cuando cambia (o se
+  // agregan/quitan productos), todas las líneas quedan con los mismos días.
+  useEffect(() => {
+    if (carrito.length) setDiasTodos(form.diasAlquiler || 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.diasAlquiler, carrito.length]);
 
   const cargarPedidos = async () => {
     setCargandoPedidos(true);
@@ -276,9 +234,12 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
                     </button>
                   </div>
                   <div className="flex items-end justify-between gap-3 mt-3 pt-3 border-t border-border flex-wrap">
-                    <div className="flex gap-4">
+                    <div className="flex gap-4 items-end">
                       <Stepper label="Unidades" value={cantidad} onDec={() => updateQty(p.id, cantidad - 1)} onInc={() => updateQty(p.id, cantidad + 1)} onSet={(n) => updateQty(p.id, n)} />
-                      <Stepper label="Días" value={dias} onDec={() => updateDias(p.id, dias - 1)} onInc={() => updateDias(p.id, dias + 1)} />
+                      <div>
+                        <div className="text-[9px] text-fg-muted uppercase font-bold mb-1">Días</div>
+                        <div className="text-sm font-mono font-semibold text-fg-muted h-[30px] flex items-center">{dias}</div>
+                      </div>
                     </div>
                     <div className="text-right">
                       <div className="text-[9px] text-fg-muted uppercase font-bold">Subtotal</div>
@@ -319,12 +280,20 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
             )}
 
             <div className="pt-1 space-y-2.5 border-t border-border">
-              <Fld label="Fecha tentativa del evento" required>
-                <input type="date" min={hoy()} value={form.fechaEvento} onChange={(e) => set({ fechaEvento: e.target.value })} className="input" />
-              </Fld>
-              <div className="grid grid-cols-2 gap-2">
+              {/* Calendario + días + montaje/recogida */}
+              <PlanificadorEvento
+                form={form}
+                set={set}
+                dias={form.diasAlquiler || 1}
+                onDias={(n) => set({ diasAlquiler: Math.min(60, Math.max(1, Number(n) || 1)) })}
+              />
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
                 <Fld label="Tipo de evento">
-                  <input value={form.tipoEvento} onChange={(e) => set({ tipoEvento: e.target.value })} placeholder="Boda, corporativo..." className="input" />
+                  <select value={form.tipoEvento} onChange={(e) => set({ tipoEvento: e.target.value })} className="input">
+                    <option value="">Selecciona…</option>
+                    {TIPOS_EVENTO.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
                 </Fld>
                 <Fld label="Ciudad" required>
                   <input value={form.ciudad} onChange={(e) => set({ ciudad: e.target.value })} placeholder="Bogotá" className="input" />
@@ -333,23 +302,6 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, updateDi
               <Fld label="Dirección / lugar" required hint="La necesitamos para el transporte">
                 <input value={form.direccion} onChange={(e) => set({ direccion: e.target.value })} placeholder="Dónde sería el montaje" className="input" />
               </Fld>
-
-              {/* Horarios de montaje y desmontaje — para que el comercial sepa cómo cotizar */}
-              <div className="rounded-lg border border-border p-2.5 space-y-3">
-                <div className="text-[10px] uppercase tracking-wider font-bold text-fg-muted flex items-center gap-1">
-                  <Clock className="w-3 h-3" /> Horarios
-                </div>
-                <BloqueHorario
-                  titulo="Montaje" sub="cuándo armamos"
-                  fecha={form.montajeFecha} opcion={form.montajeOpcion} hora={form.montajeHora}
-                  set={(patch) => set({ montajeFecha: patch.fecha ?? form.montajeFecha, montajeOpcion: patch.opcion ?? form.montajeOpcion, montajeHora: patch.hora ?? form.montajeHora })}
-                />
-                <BloqueHorario
-                  titulo="Desmontaje" sub="cuándo recogemos"
-                  fecha={form.desmontajeFecha} opcion={form.desmontajeOpcion} hora={form.desmontajeHora}
-                  set={(patch) => set({ desmontajeFecha: patch.fecha ?? form.desmontajeFecha, desmontajeOpcion: patch.opcion ?? form.desmontajeOpcion, desmontajeHora: patch.hora ?? form.desmontajeHora })}
-                />
-              </div>
 
               <Fld label="Nota para tu comercial (opcional)">
                 <textarea value={form.notas} onChange={(e) => set({ notas: e.target.value })} rows={2} className="input resize-none" placeholder="Cualquier detalle que debamos saber" />

@@ -37,11 +37,12 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
     if (cantidad < 1) return setCarrito((prev) => prev.filter((c) => c.producto.id !== productoId));
     setCarrito((prev) => prev.map((c) => (c.producto.id === productoId ? { ...c, cantidad } : c)));
   };
-  const updateDias = (productoId, dias) => {
-    const d = Math.min(30, Math.max(1, Number(dias) || 1));
-    setCarrito((prev) => prev.map((c) => (c.producto.id === productoId ? { ...c, dias: d } : c)));
-  };
   const removeFromCart = (productoId) => setCarrito((prev) => prev.filter((c) => c.producto.id !== productoId));
+  // Días de alquiler: uno solo para todo el pedido (todas las líneas igual).
+  const setDiasTodos = (dias) => {
+    const d = Math.min(60, Math.max(1, Number(dias) || 1));
+    setCarrito((prev) => prev.map((c) => ({ ...c, dias: d })));
+  };
   const clearCart = () => setCarrito([]);
   const totalCarrito = carrito.reduce((s, c) => s + c.cantidad, 0);
 
@@ -179,7 +180,7 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
                   currentUser={currentUser}
                   carrito={carrito}
                   updateQty={updateQty}
-                  updateDias={updateDias}
+                  setDiasTodos={setDiasTodos}
                   removeFromCart={removeFromCart}
                   clearCart={clearCart}
                   onSeguirComprando={() => navigateTo('catalogo')}
