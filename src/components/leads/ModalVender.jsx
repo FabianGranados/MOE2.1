@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, DollarSign, Info, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, DollarSign, Info, Lock, ShieldAlert, XCircle } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { useFileDrop } from '../../hooks/useFileDrop.js';
@@ -7,6 +7,8 @@ import { InputMoney } from '../shared/InputMoney.jsx';
 import { AVISO_PAGO_OTRO_BANCO, BANCOS, FRANJAS, METODOS_PAGO } from '../../constants.js';
 import { fmtFechaCorta, fmtFechaLarga, hoy, money } from '../../utils/format.js';
 import { calcTotal } from '../../utils/calculos.js';
+import { fetchByNumeroDoc } from '../../data/clientes.js';
+import { evaluarCreditoVenta, puedeAutorizarCredito } from '../../utils/credito.js';
 
 function resumenHorario(h) {
   if (!h) return 'sin definir';
@@ -25,10 +27,19 @@ const TIPOS_PAGO = [
   { key: 'TOTAL_100',     label: 'Pago 100%', pct: 1.0 }
 ];
 
-export function ModalVender({ open, ev, onCancel, onConfirm }) {
+export function ModalVender({ open, ev, onCancel, onConfirm, currentUser, eventos = [] }) {
   // Las notas operativas para bodega/logística viven en la Remisión de
   // Logística, NO acá. Por eso este modal sólo cierra la venta + el pago.
   const [confirmaHorarios, setConfirmaHorarios] = useState(true);
+
+  // Candado de crédito: si es venta a crédito, buscamos al cliente en el
+  // maestro para revisar su estado/cupo. Solo contabilidad/financiero/gerencia
+  // puede autorizar una excepción; el comercial nunca.
+  const [cliente, setCliente] = useState(null);
+  const [cargandoCredito, setCargandoCredito] = useState(false);
+  const [autorizaExcepcion, setAutorizaExcepcion] = useState(false);
+  const [motivoExcepcion, setMotivoExcepcion] = useState('');
+  const esVentaCredito = ['CREDITO', 'CREDICONTADO'].includes(ev?.formaPago);
 
   // Pago
   const [tipoPago, setTipoPago] = useState('ANTICIPO_50');
@@ -57,8 +68,32 @@ export function ModalVender({ open, ev, onCancel, onConfirm }) {
       setNotasPago('');
       setFoto('');
       setErr('');
+      setAutorizaExcepcion(false);
+      setMotivoExcepcion('');
     }
   }, [open, ev, total]);
+
+  // Buscar al cliente en el maestro solo si la venta es a crédito.
+  useEffect(() => {
+    if (!open || !ev || !esVentaCredito) { setCliente(null); return; }
+    let vivo = true;
+    setCargandoCredito(true);
+    fetchByNumeroDoc(ev.numeroDocId).then((c) => {
+      if (!vivo) return;
+      setCliente(c);
+      setCargandoCredito(false);
+    });
+    return () => { vivo = false; };
+  }, [open, ev, esVentaCredito]);
+
+  const credito = useMemo(
+    () => evaluarCreditoVenta({ ev, cliente, eventos }),
+    [ev, cliente, eventos]
+  );
+  const hayBloqueo = credito.bloqueos.length > 0;
+  const puedeAutorizar = puedeAutorizarCredito(currentUser?.rol);
+  const excepcionLista = puedeAutorizar && autorizaExcepcion && motivoExcepcion.trim().length > 0;
+  const ventaBloqueada = esVentaCredito && (cargandoCredito || (hayBloqueo && !excepcionLista));
 
   // Al cambiar tipo de pago, sugerir el monto
   useEffect(() => {
@@ -81,6 +116,16 @@ export function ModalVender({ open, ev, onCancel, onConfirm }) {
     if (monto > total) return setErr(`El monto no puede superar el total (${money(total)})`);
     if (!foto) return setErr('Debes adjuntar el soporte del pago');
 
+    // Candado de crédito.
+    if (esVentaCredito && hayBloqueo) {
+      if (!puedeAutorizar) {
+        return setErr('Venta frenada por el candado de crédito. Solo contabilidad o gerencia puede autorizarla.');
+      }
+      if (!excepcionLista) {
+        return setErr('Para autorizar la excepción, marca la casilla e indica el motivo.');
+      }
+    }
+
     const pago = {
       id: `pg_${Date.now()}`,
       fecha: fechaPago,
@@ -94,10 +139,21 @@ export function ModalVender({ open, ev, onCancel, onConfirm }) {
       validado: false
     };
 
+    const creditoExcepcion = esVentaCredito && hayBloqueo && excepcionLista
+      ? {
+          por: currentUser?.nombre || currentUser?.email || 'Usuario',
+          rol: currentUser?.rol || '',
+          motivo: motivoExcepcion.trim(),
+          bloqueos: credito.bloqueos,
+          en: new Date().toISOString()
+        }
+      : null;
+
     onConfirm({
       horariosConfirmados: confirmaHorarios,
       fechaConfirmacionVenta: new Date().toISOString(),
-      pagoInicial: pago
+      pagoInicial: pago,
+      creditoExcepcion
     });
   };
 
@@ -124,7 +180,13 @@ export function ModalVender({ open, ev, onCancel, onConfirm }) {
       footer={
         <>
           <button onClick={onCancel} className="btn-ghost">Cancelar</button>
-          <button onClick={submit} className="btn-success">Confirmar venta</button>
+          <button
+            onClick={submit}
+            disabled={ventaBloqueada}
+            className="btn-success disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {ventaBloqueada && !cargandoCredito ? 'Venta bloqueada por crédito' : 'Confirmar venta'}
+          </button>
         </>
       }
     >
@@ -132,6 +194,20 @@ export function ModalVender({ open, ev, onCancel, onConfirm }) {
         <div className="bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-xl p-3 text-[11px] text-emerald-900 dark:text-emerald-300">
           🎉 El cliente aceptó. Confirma los horarios, registra el pago recibido y agrega notas para bodega/logística.
         </div>
+
+        {/* Candado de crédito (solo ventas a crédito) */}
+        {esVentaCredito && (
+          <CreditoPanel
+            cargando={cargandoCredito}
+            credito={credito}
+            cliente={cliente}
+            puedeAutorizar={puedeAutorizar}
+            autorizaExcepcion={autorizaExcepcion}
+            setAutorizaExcepcion={setAutorizaExcepcion}
+            motivoExcepcion={motivoExcepcion}
+            setMotivoExcepcion={setMotivoExcepcion}
+          />
+        )}
 
         {/* Logística */}
         {tieneLogistica ? (
@@ -330,6 +406,102 @@ function Linea({ label, value }) {
     <div className="flex items-start gap-3">
       <span className="text-[10px] uppercase tracking-wider font-bold text-fg-muted w-32 flex-shrink-0 pt-0.5">{label}</span>
       <span className="text-xs text-fg flex-1 min-w-0">{value}</span>
+    </div>
+  );
+}
+
+// Panel del candado de crédito dentro del modal de venta.
+function CreditoPanel({
+  cargando, credito, cliente, puedeAutorizar,
+  autorizaExcepcion, setAutorizaExcepcion, motivoExcepcion, setMotivoExcepcion
+}) {
+  if (cargando) {
+    return (
+      <div className="card p-3 text-[11px] text-fg-muted flex items-center gap-2">
+        <Lock className="w-3.5 h-3.5" /> Verificando crédito del cliente…
+      </div>
+    );
+  }
+
+  const { bloqueos, advertencias, cartera, cupo } = credito;
+  const hayBloqueo = bloqueos.length > 0;
+  const todoOk = !hayBloqueo && advertencias.length === 0;
+
+  return (
+    <div
+      className={`card p-4 ${
+        hayBloqueo
+          ? 'border-red-300 dark:border-red-500/40 bg-red-50/60 dark:bg-red-500/5'
+          : advertencias.length
+          ? 'border-amber-300 dark:border-amber-500/40 bg-amber-50/60 dark:bg-amber-500/5'
+          : 'border-emerald-300 dark:border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-500/5'
+      }`}
+    >
+      <div className="flex items-center gap-2 mb-2">
+        {hayBloqueo ? <Lock className="w-4 h-4 text-red-600 dark:text-red-400" />
+          : <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
+        <h4 className="text-xs font-bold uppercase tracking-wider text-fg">
+          Crédito · venta a crédito
+        </h4>
+      </div>
+
+      {cliente && (
+        <div className="text-[11px] text-fg-muted mb-2">
+          Cliente: <strong className="text-fg">{cliente.razonSocial}</strong> · estado{' '}
+          <strong className="text-fg">{cliente.estadoCredito}</strong>
+          {cupo > 0 && <> · cupo {money(cupo)} · cartera actual {money(cartera)}</>}
+        </div>
+      )}
+
+      {bloqueos.map((b, i) => (
+        <div key={`b${i}`} className="text-[11.5px] text-red-800 dark:text-red-300 flex items-start gap-2 mb-1">
+          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" /><span>{b}</span>
+        </div>
+      ))}
+      {advertencias.map((a, i) => (
+        <div key={`a${i}`} className="text-[11.5px] text-amber-800 dark:text-amber-300 flex items-start gap-2 mb-1">
+          <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" /><span>{a}</span>
+        </div>
+      ))}
+      {todoOk && (
+        <div className="text-[11.5px] text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+          <CheckCircle2 className="w-3.5 h-3.5" /> Crédito en orden para esta venta.
+        </div>
+      )}
+
+      {/* Excepción: solo contabilidad/financiero/gerencia */}
+      {hayBloqueo && (
+        puedeAutorizar ? (
+          <div className="mt-3 pt-3 border-t border-red-200 dark:border-red-500/30">
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autorizaExcepcion}
+                onChange={(e) => setAutorizaExcepcion(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span className="text-[11.5px] font-semibold text-fg">
+                Autorizo esta venta como excepción, bajo mi responsabilidad.
+              </span>
+            </label>
+            {autorizaExcepcion && (
+              <textarea
+                value={motivoExcepcion}
+                onChange={(e) => setMotivoExcepcion(e.target.value)}
+                rows={2}
+                placeholder="Motivo (ej: cliente firmó acuerdo de pago, pago en tránsito verificado, etc.)"
+                className="input resize-none mt-2 text-[12px]"
+              />
+            )}
+            <p className="text-[10px] text-fg-subtle mt-1">Queda registrado en el historial con tu nombre.</p>
+          </div>
+        ) : (
+          <div className="mt-3 pt-3 border-t border-red-200 dark:border-red-500/30 text-[11px] text-red-800 dark:text-red-300">
+            Esta venta no se puede confirmar. <strong>Solo contabilidad o gerencia</strong> puede levantar el candado
+            (corrigiendo el crédito del cliente) o autorizar la excepción.
+          </div>
+        )
+      )}
     </div>
   );
 }

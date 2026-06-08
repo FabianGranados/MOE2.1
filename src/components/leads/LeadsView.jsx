@@ -238,6 +238,8 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
       <ModalVender
         open={accion?.tipo === 'vender'}
         ev={accion?.ev}
+        currentUser={currentUser}
+        eventos={events}
         onCancel={() => setAccion(null)}
         onConfirm={(datos) => {
           onMarcarVendida(accion.ev, datos);

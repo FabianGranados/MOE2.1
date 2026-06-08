@@ -347,7 +347,7 @@ export function Shell({
   };
 
   const marcarVendida = async (ev, datosOp) => {
-    const { pagoInicial, ...otros } = datosOp;
+    const { pagoInicial, creditoExcepcion, ...otros } = datosOp;
     const cambios = diffDatos(ev, { ...ev, ...otros }, currentUser);
     const entradaVenta = {
       id: `h_${Date.now()}_v`,
@@ -360,6 +360,18 @@ export function Shell({
       fecha: new Date().toISOString()
     };
     const historialEventos = [entradaVenta, ...cambios];
+    if (creditoExcepcion) {
+      historialEventos.push({
+        id: `h_${Date.now()}_cred`,
+        campo: '_credito',
+        label: 'Excepción de crédito autorizada',
+        anterior: creditoExcepcion.bloqueos?.join(' | ') || '',
+        nuevo: `${creditoExcepcion.por} (${creditoExcepcion.rol}): ${creditoExcepcion.motivo}`,
+        usuarioId: currentUser.id,
+        usuarioNombre: currentUser.nombre,
+        fecha: new Date().toISOString()
+      });
+    }
     let pagos = ev.pagos || [];
     if (pagoInicial) {
       pagos = [...pagos, pagoInicial];
