@@ -1,8 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, MessageCircle, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, MessageCircle, X } from 'lucide-react';
 import { ChatHilo } from './ChatHilo.jsx';
+import { ErrorBoundary } from './ErrorBoundary.jsx';
 import { fetchConversaciones, suscribirBandejaComercial, suscribirHilo } from '../../data/mensajes.js';
+
+// Si algo falla dentro de la burbuja, mostramos una cajita flotante con el
+// error en vez de tumbar todo el portal (pantalla en blanco).
+function BurbujaError(error) {
+  return (
+    <div className="fixed z-50 right-4 sm:right-5 bottom-20 sm:bottom-5 w-[min(92vw,320px)] bg-surface border border-red-300 dark:border-red-500/40 rounded-2xl shadow-2xl p-4">
+      <div className="flex items-center gap-2 text-red-600 dark:text-red-400 mb-1">
+        <AlertTriangle className="w-4 h-4" />
+        <span className="text-[12px] font-semibold">No se pudo abrir el chat</span>
+      </div>
+      <p className="text-[11px] text-fg-muted break-words">{String(error?.message || error)}</p>
+    </div>
+  );
+}
 
 const norm = (e) => String(e || '').trim().toLowerCase();
 function horaCorta(iso) {
@@ -20,9 +35,13 @@ export function ChatWidget({ currentUser, events = [] }) {
   const esCliente = currentUser?.rol === 'cliente';
   const esComercial = currentUser?.rol === 'asesor_comercial';
   if (!esCliente && !esComercial) return null;
-  return esCliente
-    ? <ChatWidgetCliente currentUser={currentUser} events={events} />
-    : <ChatWidgetComercial currentUser={currentUser} events={events} />;
+  return (
+    <ErrorBoundary fallback={BurbujaError}>
+      {esCliente
+        ? <ChatWidgetCliente currentUser={currentUser} events={events} />
+        : <ChatWidgetComercial currentUser={currentUser} events={events} />}
+    </ErrorBoundary>
+  );
 }
 
 // ---------------------------------------------------------------------
@@ -69,7 +88,7 @@ function ChatWidgetCliente({ currentUser, events }) {
 
   // El comercial del cliente = el de su cotización más reciente con dueño.
   const comercial = useMemo(() => {
-    const conDueno = [...events].filter((e) => e.createdBy);
+    const conDueno = (events || []).filter((e) => e.createdBy);
     if (conDueno.length === 0) return null;
     conDueno.sort((a, b) => new Date(b.fechaConfirmacionVenta || b.fechaCreacion || 0) - new Date(a.fechaConfirmacionVenta || a.fechaCreacion || 0));
     const e = conDueno[0];
@@ -133,7 +152,7 @@ function ChatWidgetComercial({ currentUser, events }) {
 
   // Clientes derivados de mis cotizaciones (uno por correo).
   const clientes = useMemo(() => {
-    const mias = events.filter((e) => e.createdBy === currentUser?.id || e.comercial === currentUser?.alias);
+    const mias = (events || []).filter((e) => e.createdBy === currentUser?.id || e.comercial === currentUser?.alias);
     const map = new Map();
     for (const e of mias) {
       const email = norm(e.contactoEmail);

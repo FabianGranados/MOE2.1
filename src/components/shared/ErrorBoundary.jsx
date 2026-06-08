@@ -19,6 +19,13 @@ export class ErrorBoundary extends Component {
 
   render() {
     if (this.state.error) {
+      // Fallback a medida (función o nodo). Útil para widgets que no deben
+      // ocupar toda la pantalla cuando fallan.
+      if (this.props.fallback) {
+        return typeof this.props.fallback === 'function'
+          ? this.props.fallback(this.state.error, this.reset)
+          : this.props.fallback;
+      }
       return (
         <div className="min-h-[60vh] flex items-center justify-center p-8">
           <div className="max-w-md w-full card p-6 text-center border-red-300 dark:border-red-500/40">
