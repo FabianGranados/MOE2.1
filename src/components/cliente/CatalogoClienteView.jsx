@@ -144,26 +144,26 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, updateQty
           <>
             {/* Atajos de colección (chips con miniatura) */}
             <ScrollRow className="pb-2">
-              <div className="flex gap-2">
+              <div className="flex gap-3">
               {tarjetas.map((t) => {
                 const activa = colFiltro === t.id;
                 return (
                   <button
                     key={t.id}
                     onClick={() => { setColFiltro(t.id); setTipoFiltro('TODOS'); }}
-                    className={`group flex items-center gap-2.5 flex-shrink-0 pl-1.5 pr-4 py-1.5 rounded-full border transition ${
+                    className={`group flex items-center gap-3 flex-shrink-0 pl-2 pr-5 py-2 rounded-full border transition ${
                       activa ? 'bg-white shadow-sm' : 'bg-white/60 border-stone-200 hover:bg-white hover:border-stone-300'
                     }`}
                     style={activa ? { borderColor: ACENTO } : undefined}
                   >
-                    <span className="w-9 h-9 rounded-full overflow-hidden bg-stone-100 flex-shrink-0 ring-1 ring-stone-200">
+                    <span className="w-14 h-14 rounded-full overflow-hidden bg-stone-100 flex-shrink-0 ring-1 ring-stone-200">
                       {t.foto
                         ? <img src={t.foto} alt="" className="w-full h-full object-cover" />
-                        : <span className="w-full h-full flex items-center justify-center text-stone-300"><Package className="w-4 h-4" /></span>}
+                        : <span className="w-full h-full flex items-center justify-center text-stone-300"><Package className="w-6 h-6" /></span>}
                     </span>
                     <span className="text-left">
-                      <span className="block text-[12px] font-semibold leading-tight text-stone-800">{t.nombre}</span>
-                      <span className="block text-[10px] text-stone-400 leading-tight">{t.total} pieza{t.total !== 1 ? 's' : ''}</span>
+                      <span className="block text-[15px] font-semibold leading-tight text-stone-800">{t.nombre}</span>
+                      <span className="block text-[12px] text-stone-400 leading-tight mt-0.5">{t.total} pieza{t.total !== 1 ? 's' : ''}</span>
                     </span>
                   </button>
                 );
@@ -230,7 +230,7 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, updateQty
                     Sin piezas que coincidan con tu búsqueda.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-4">
+                  <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
                     {visibles.map((p, idx) => (
                       <ProductoCard
                         key={p.id}
