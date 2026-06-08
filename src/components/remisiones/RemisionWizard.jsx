@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, FileText, Send, Truck, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, FileText, Send, Truck, User } from 'lucide-react';
 import { Confirm } from '../shared/Confirm.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { Stepper } from '../shared/Stepper.jsx';
@@ -9,8 +9,41 @@ import { PersonasLista } from '../evento/PersonasLista.jsx';
 import { fmtFechaLarga, fmtFechaCorta } from '../../utils/format.js';
 import { audit } from '../../data/audit.js';
 import { toUUID } from '../../data/cotizaciones.js';
+import { fetchByCotizacion as fetchOSByCotizacion } from '../../data/ordenesServicio.js';
 
 const DEFAULT_PERSONAS = [{ nombre: '', celular: '' }, { nombre: '', celular: '' }];
+
+// La OS firmada es el "plano" del evento: el cliente ya declaró quién recibe,
+// quién entrega y las indicaciones de acceso. Esta función arma el patch de
+// pre-llenado de la remisión a partir de esa OS para que el comercial sólo
+// revise (no vuelva a teclear).
+function prefillDesdeOS(os) {
+  const personasMontaje = [
+    { nombre: os.recepcionNombre || '', celular: os.recepcionTelefono1 || '' },
+    { nombre: os.recepcionNombre2 || '', celular: os.recepcionTelefono2 || '' }
+  ];
+  const personasDesmontaje = [
+    { nombre: os.desmontajePersona || '', celular: os.desmontajeTelefono1 || '' },
+    { nombre: os.desmontajePersona2 || '', celular: os.desmontajeTelefono2 || '' }
+  ];
+
+  // Notas operativas: dirección exacta + acceso + piso/ascensor que firmó el
+  // cliente. Es justo lo que necesita logística en un solo bloque.
+  const lineas = [];
+  const dir = [os.direccion, os.barrio].filter(Boolean).join(', ');
+  if (dir) lineas.push(`Dirección (OS): ${dir}`);
+  const ubic = [];
+  if (os.piso) ubic.push(`piso ${os.piso}`);
+  if (os.ascensor != null) ubic.push(os.ascensor ? 'con ascensor' : 'sin ascensor');
+  if (ubic.length) lineas.push(`Acceso: ${ubic.join(', ')}.`);
+  if (os.notasAcceso?.trim()) lineas.push(os.notasAcceso.trim());
+
+  return {
+    personasMontaje,
+    personasDesmontaje,
+    notasOperativas: lineas.join('\n')
+  };
+}
 
 /**
  * Wizard para crear/continuar una remisión de pedido.
@@ -52,6 +85,28 @@ export function RemisionWizard({
   });
 
   const set = (patch) => setRem((p) => ({ ...p, ...patch }));
+
+  // OS firmada por el cliente (el "plano"). La buscamos al montar para
+  // pre-llenar la remisión nueva y para avisar si todavía no está firmada.
+  const [os, setOs] = useState(null);
+  const [osCargada, setOsCargada] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const found = await fetchOSByCotizacion(toUUID(evento.id), evento.version || 1);
+      if (!vivo) return;
+      setOs(found);
+      setOsCargada(true);
+      // Sólo pre-llenamos si es una remisión nueva (sin borrador guardado),
+      // para no pisar lo que el comercial ya hubiera ajustado.
+      if (found && found.estado === 'firmada' && !remisionInicial) {
+        setRem((p) => ({ ...p, ...prefillDesdeOS(found) }));
+      }
+    })();
+    return () => { vivo = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [evento.id, evento.version]);
 
   const validarPersonas = () => {
     // Si el cliente recoge en sede no hay entrega/recogida en el evento.
@@ -154,6 +209,23 @@ export function RemisionWizard({
       <div className="card p-5">
         <Stepper current={step} steps={steps} />
 
+        {osCargada && (
+          os && os.estado === 'firmada' ? (
+            <div className="mb-4 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-xl p-3 text-xs text-emerald-900 dark:text-emerald-300 flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 mt-0.5 flex-shrink-0 text-emerald-600" />
+              <span>
+                Personas y notas se tomaron de la <strong>Orden de Servicio firmada por el cliente</strong>
+                {os.firmadoPorNombre ? ` (${os.firmadoPorNombre})` : ''}
+                {os.firmadoEn ? ` el ${new Date(os.firmadoEn).toLocaleDateString('es-CO')}` : ''}. Revisa que esté todo correcto antes de finalizar.
+              </span>
+            </div>
+          ) : (
+            <div className="mb-4 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 text-xs text-amber-900 dark:text-amber-300">
+              <strong>Este evento aún no tiene Orden de Servicio firmada por el cliente.</strong> Estás llenando la remisión manualmente; cuando el cliente firme, sus datos quedan como el plano oficial.
+            </div>
+          )
+        )}
+
         <motion.div
           key={`rem-step-${step}`}
           initial={{ opacity: 0, x: 10 }}
@@ -161,7 +233,7 @@ export function RemisionWizard({
           transition={{ duration: 0.2 }}
         >
           {step === 0 && (
-            <ResumenEvento evento={evento} />
+            <ResumenEvento evento={evento} entregaEnSede={rem.entregaEnSede} />
           )}
           {step === 1 && (
             <div className="space-y-4">
@@ -277,7 +349,7 @@ function Bloque({ titulo, children }) {
   );
 }
 
-function ResumenEvento({ evento }) {
+function ResumenEvento({ evento, entregaEnSede }) {
   return (
     <div className="space-y-4">
       <div className="bg-surface-sunken/50 border border-border rounded-xl p-4 space-y-2">
@@ -297,13 +369,19 @@ function ResumenEvento({ evento }) {
         {evento.fechaEvento && (
           <div className="text-[11px] text-fg-muted">📅 {fmtFechaLarga(evento.fechaEvento)}</div>
         )}
-        {evento.direccion && (
-          <div className="text-[11px] text-fg-muted">📍 {evento.direccion}{evento.ciudad && ` · ${evento.ciudad}`}</div>
-        )}
-        {evento.mapsUrl && (
-          <a href={evento.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] text-brand hover:underline inline-block">
-            Abrir en Maps ↗
-          </a>
+        {entregaEnSede ? (
+          <div className="text-[11px] text-amber-700 dark:text-amber-400">🏬 Recoge en bodega — sin dirección de entrega</div>
+        ) : (
+          <>
+            {evento.direccion && (
+              <div className="text-[11px] text-fg-muted">📍 {evento.direccion}{evento.ciudad && ` · ${evento.ciudad}`}</div>
+            )}
+            {evento.mapsUrl && (
+              <a href={evento.mapsUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] text-brand hover:underline inline-block">
+                Abrir en Maps ↗
+              </a>
+            )}
+          </>
         )}
       </div>
 

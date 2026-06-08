@@ -36,6 +36,7 @@ function rowToOS(r) {
     estado: r.estado || 'pendiente_llenar',
 
     recepcionNombre: r.recepcion_nombre || '',
+    recepcionNombre2: r.recepcion_nombre2 || '',
     recepcionTelefono1: r.recepcion_telefono1 || '',
     recepcionTelefono2: r.recepcion_telefono2 || '',
     montajeFecha: r.montaje_fecha || '',
@@ -49,8 +50,10 @@ function rowToOS(r) {
     ascensor: r.ascensor == null ? null : !!r.ascensor,
 
     productosTexto: r.productos_texto || '',
+    notasAcceso: r.notas_acceso || '',
 
     desmontajePersona: r.desmontaje_persona || '',
+    desmontajePersona2: r.desmontaje_persona2 || '',
     desmontajeTelefono1: r.desmontaje_telefono1 || '',
     desmontajeTelefono2: r.desmontaje_telefono2 || '',
     desmontajeFecha: r.desmontaje_fecha || '',
@@ -77,6 +80,7 @@ function rowToOS(r) {
 function osToPayload(os) {
   return {
     recepcion_nombre: os.recepcionNombre || null,
+    recepcion_nombre2: os.recepcionNombre2 || null,
     recepcion_telefono1: os.recepcionTelefono1 || null,
     recepcion_telefono2: os.recepcionTelefono2 || null,
     montaje_fecha: os.montajeFecha || null,
@@ -88,7 +92,9 @@ function osToPayload(os) {
     piso: os.piso || null,
     ascensor: os.ascensor == null ? null : !!os.ascensor,
     productos_texto: os.productosTexto || null,
+    notas_acceso: os.notasAcceso || null,
     desmontaje_persona: os.desmontajePersona || null,
+    desmontaje_persona2: os.desmontajePersona2 || null,
     desmontaje_telefono1: os.desmontajeTelefono1 || null,
     desmontaje_telefono2: os.desmontajeTelefono2 || null,
     desmontaje_fecha: os.desmontajeFecha || null,
@@ -209,6 +215,7 @@ export async function firmarComoUsuario(osId, datos, currentUser) {
 
   const row = {
     recepcion_nombre: datos.recepcionNombre || null,
+    recepcion_nombre2: datos.recepcionNombre2 || null,
     recepcion_telefono1: datos.recepcionTelefono1 || null,
     recepcion_telefono2: datos.recepcionTelefono2 || null,
     montaje_fecha: datos.montajeFecha || null,
@@ -220,7 +227,9 @@ export async function firmarComoUsuario(osId, datos, currentUser) {
     piso: datos.piso || null,
     ascensor: datos.ascensor == null ? null : !!datos.ascensor,
     productos_texto: datos.productosTexto || null,
+    notas_acceso: datos.notasAcceso || null,
     desmontaje_persona: datos.desmontajePersona || null,
+    desmontaje_persona2: datos.desmontajePersona2 || null,
     desmontaje_telefono1: datos.desmontajeTelefono1 || null,
     desmontaje_telefono2: datos.desmontajeTelefono2 || null,
     desmontaje_fecha: datos.desmontajeFecha || null,

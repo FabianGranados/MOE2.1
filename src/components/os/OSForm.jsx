@@ -18,6 +18,7 @@ function horarioLabelOS(val, otro) {
 
 const VACIA = {
   recepcionNombre: '',
+  recepcionNombre2: '',
   recepcionTelefono1: '',
   recepcionTelefono2: '',
   montajeFecha: '',
@@ -25,11 +26,12 @@ const VACIA = {
   montajeHorarioOtro: '',
   direccion: '',
   barrio: '',
-  localidad: '',
   piso: '',
   ascensor: null,
   productosTexto: '',
+  notasAcceso: '',
   desmontajePersona: '',
+  desmontajePersona2: '',
   desmontajeTelefono1: '',
   desmontajeTelefono2: '',
   desmontajeFecha: '',
@@ -147,18 +149,20 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
 
   const validar = () => {
     const e = {};
+    // Logística necesita DOS contactos en sitio (por si uno no contesta).
     if (!datos.recepcionNombre?.trim()) e.recepcionNombre = 'Requerido';
     if (!datos.recepcionTelefono1?.trim()) e.recepcionTelefono1 = 'Requerido';
+    if (!datos.recepcionNombre2?.trim()) e.recepcionNombre2 = 'Requerido';
     if (!datos.recepcionTelefono2?.trim()) e.recepcionTelefono2 = 'Requerido';
     // Fecha y horario de montaje vienen FIJOS de la cotización (no se editan).
     if (!datos.direccion?.trim()) e.direccion = 'Requerido';
     if (!datos.barrio?.trim()) e.barrio = 'Requerido';
-    if (!datos.localidad?.trim()) e.localidad = 'Requerido';
     if (datos.ascensor == null) e.ascensor = 'Indique sí o no';
     if (!datos.piso?.trim()) e.piso = 'Requerido';
     if (!datos.productosTexto?.trim()) e.productosTexto = 'Confirme los productos';
     if (!datos.desmontajePersona?.trim()) e.desmontajePersona = 'Requerido';
     if (!datos.desmontajeTelefono1?.trim()) e.desmontajeTelefono1 = 'Requerido';
+    if (!datos.desmontajePersona2?.trim()) e.desmontajePersona2 = 'Requerido';
     if (!datos.desmontajeTelefono2?.trim()) e.desmontajeTelefono2 = 'Requerido';
     // Fecha y horario de desmontaje vienen FIJOS de la cotización (no se editan).
 
@@ -201,17 +205,20 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
         </div>
       )}
 
-      <Seccion titulo="Datos del responsable de recepción (montaje)">
-        <Fld label="Persona responsable" error={errores.recepcionNombre}>
-          <input
-            className="input"
-            value={datos.recepcionNombre}
-            onChange={(e) => set({ recepcionNombre: e.target.value })}
-            placeholder="Quién recibe en sitio"
-          />
-        </Fld>
+      <Seccion titulo="¿Quién recibe en sitio? (montaje)">
+        <p className="text-[11px] text-fg-muted -mt-1">
+          Registra <strong>dos personas</strong> que estarán en el lugar el día del montaje, con su celular. Logística las contacta para coordinar la entrega.
+        </p>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Fld label="Teléfono 1 · WhatsApp" error={errores.recepcionTelefono1}>
+          <Fld label="Persona 1 · nombre" error={errores.recepcionNombre}>
+            <input
+              className="input"
+              value={datos.recepcionNombre}
+              onChange={(e) => set({ recepcionNombre: e.target.value })}
+              placeholder="Nombre y apellido"
+            />
+          </Fld>
+          <Fld label="Persona 1 · celular (WhatsApp)" error={errores.recepcionTelefono1}>
             <input
               className="input"
               value={datos.recepcionTelefono1}
@@ -220,13 +227,21 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
               placeholder="3xx xxx xxxx"
             />
           </Fld>
-          <Fld label="Teléfono 2 · WhatsApp" error={errores.recepcionTelefono2}>
+          <Fld label="Persona 2 · nombre" error={errores.recepcionNombre2}>
+            <input
+              className="input"
+              value={datos.recepcionNombre2}
+              onChange={(e) => set({ recepcionNombre2: e.target.value })}
+              placeholder="Nombre y apellido"
+            />
+          </Fld>
+          <Fld label="Persona 2 · celular (WhatsApp)" error={errores.recepcionTelefono2}>
             <input
               className="input"
               value={datos.recepcionTelefono2}
               onChange={(e) => set({ recepcionTelefono2: e.target.value })}
               inputMode="tel"
-              placeholder="Alterno"
+              placeholder="3xx xxx xxxx"
             />
           </Fld>
         </div>
@@ -248,19 +263,14 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
             onChange={(e) => set({ direccion: e.target.value })}
           />
         </Fld>
-        <div className="grid sm:grid-cols-2 gap-3">
-          <Fld label="Barrio" error={errores.barrio}>
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Fld label="Barrio / sector" error={errores.barrio}>
             <input className="input" value={datos.barrio} onChange={(e) => set({ barrio: e.target.value })} />
           </Fld>
-          <Fld label="Localidad" error={errores.localidad}>
-            <input className="input" value={datos.localidad} onChange={(e) => set({ localidad: e.target.value })} />
-          </Fld>
-        </div>
-        <div className="grid sm:grid-cols-2 gap-3">
           <Fld label="Piso" error={errores.piso} hint="Ej. 1, 3, 7">
             <input className="input" value={datos.piso} onChange={(e) => set({ piso: e.target.value })} />
           </Fld>
-          <Fld label="¿El lugar cuenta con ascensor?" error={errores.ascensor}>
+          <Fld label="¿Hay ascensor?" error={errores.ascensor}>
             <div className="flex gap-3 items-center pt-2">
               <label className="flex items-center gap-1.5 text-sm">
                 <input type="radio" checked={datos.ascensor === true} onChange={() => set({ ascensor: true })} />
@@ -273,6 +283,18 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
             </div>
           </Fld>
         </div>
+        <Fld
+          label="Indicaciones de acceso para logística (opcional)"
+          hint="Parqueo, ascensor de servicio, horarios permitidos por la copropiedad, registro en portería, restricciones, etc."
+        >
+          <textarea
+            rows={3}
+            className="input resize-none"
+            value={datos.notasAcceso}
+            onChange={(e) => set({ notasAcceso: e.target.value })}
+            placeholder="Ej: ingreso por sótano 2, registrar cédula en portería, montaje permitido solo hasta las 8 p.m., usar ascensor de servicio."
+          />
+        </Fld>
       </Seccion>
 
       <Seccion titulo="Productos contratados">
@@ -287,20 +309,32 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
         <NotaRevision texto="¿Quieres agregar o quitar productos? Pídele a tu comercial una nueva cotización; no se modifica aquí." />
       </Seccion>
 
-      <Seccion titulo="Responsable y horario del desmontaje">
-        <Fld label="Persona responsable del desmontaje" error={errores.desmontajePersona}>
-          <input
-            className="input"
-            value={datos.desmontajePersona}
-            onChange={(e) => set({ desmontajePersona: e.target.value })}
-          />
-        </Fld>
+      <Seccion titulo="¿Quién entrega al final? (desmontaje)">
+        <p className="text-[11px] text-fg-muted -mt-1">
+          Dos personas presentes en el desmontaje que firman la devolución del material.
+        </p>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Fld label="Teléfono 1 · WhatsApp" error={errores.desmontajeTelefono1}>
-            <input className="input" value={datos.desmontajeTelefono1} onChange={(e) => set({ desmontajeTelefono1: e.target.value })} inputMode="tel" />
+          <Fld label="Persona 1 · nombre" error={errores.desmontajePersona}>
+            <input
+              className="input"
+              value={datos.desmontajePersona}
+              onChange={(e) => set({ desmontajePersona: e.target.value })}
+              placeholder="Nombre y apellido"
+            />
           </Fld>
-          <Fld label="Teléfono 2 · WhatsApp" error={errores.desmontajeTelefono2}>
-            <input className="input" value={datos.desmontajeTelefono2} onChange={(e) => set({ desmontajeTelefono2: e.target.value })} inputMode="tel" />
+          <Fld label="Persona 1 · celular (WhatsApp)" error={errores.desmontajeTelefono1}>
+            <input className="input" value={datos.desmontajeTelefono1} onChange={(e) => set({ desmontajeTelefono1: e.target.value })} inputMode="tel" placeholder="3xx xxx xxxx" />
+          </Fld>
+          <Fld label="Persona 2 · nombre" error={errores.desmontajePersona2}>
+            <input
+              className="input"
+              value={datos.desmontajePersona2}
+              onChange={(e) => set({ desmontajePersona2: e.target.value })}
+              placeholder="Nombre y apellido"
+            />
+          </Fld>
+          <Fld label="Persona 2 · celular (WhatsApp)" error={errores.desmontajeTelefono2}>
+            <input className="input" value={datos.desmontajeTelefono2} onChange={(e) => set({ desmontajeTelefono2: e.target.value })} inputMode="tel" placeholder="3xx xxx xxxx" />
           </Fld>
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
@@ -504,14 +538,15 @@ function OSResumenFirmada({ datos, cotizacion, tyc }) {
       </div>
       <Header cotizacion={cotizacion} />
       <div className="card p-4 text-[12px] space-y-1">
-        <Linea label="Persona que recibe" valor={datos.recepcionNombre} />
-        <Linea label="Teléfonos recepción" valor={`${datos.recepcionTelefono1} · ${datos.recepcionTelefono2}`} />
+        <Linea label="Recibe en sitio 1" valor={`${datos.recepcionNombre} · ${datos.recepcionTelefono1}`} />
+        <Linea label="Recibe en sitio 2" valor={`${datos.recepcionNombre2} · ${datos.recepcionTelefono2}`} />
         <Linea label="Fecha montaje" valor={datos.montajeFecha} />
         <Linea label="Horario montaje" valor={datos.montajeHorario === 'otro' ? datos.montajeHorarioOtro : datos.montajeHorario} />
-        <Linea label="Dirección" valor={`${datos.direccion} · ${datos.barrio} · ${datos.localidad}`} />
+        <Linea label="Dirección" valor={`${datos.direccion} · ${datos.barrio}`} />
         <Linea label="Piso · Ascensor" valor={`${datos.piso} · ${datos.ascensor ? 'Sí' : 'No'}`} />
-        <Linea label="Persona desmontaje" valor={datos.desmontajePersona} />
-        <Linea label="Teléfonos desmontaje" valor={`${datos.desmontajeTelefono1} · ${datos.desmontajeTelefono2}`} />
+        {datos.notasAcceso && <Linea label="Acceso" valor={datos.notasAcceso} />}
+        <Linea label="Entrega final 1" valor={`${datos.desmontajePersona} · ${datos.desmontajeTelefono1}`} />
+        <Linea label="Entrega final 2" valor={`${datos.desmontajePersona2} · ${datos.desmontajeTelefono2}`} />
         <Linea label="Fecha desmontaje" valor={datos.desmontajeFecha} />
         <Linea label="Horario desmontaje" valor={datos.desmontajeHorario === 'otro' ? datos.desmontajeHorarioOtro : datos.desmontajeHorario} />
         <div className="border-t border-border mt-3 pt-3">
