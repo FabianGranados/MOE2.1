@@ -9,6 +9,7 @@ import {
   fetchCarteraManual, marcarPagadaCarteraManual, eliminarCarteraManual
 } from '../../data/carteraManual.js';
 import { fetchAll as fetchClientes, actualizarCliente } from '../../data/clientes.js';
+import { fetchComercialesDisponibles } from '../../data/pedidos.js';
 import { ModalCarteraManual } from './ModalCarteraManual.jsx';
 import { ModalCreditoCliente } from './ModalCreditoCliente.jsx';
 import { Confirm } from '../shared/Confirm.jsx';
@@ -112,9 +113,16 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
   const [editando, setEditando] = useState(undefined); // undefined=cerrado, null=nuevo, obj=editar
   const [aPagar, setAPagar] = useState(null);
   const [aEliminar, setAEliminar] = useState(null);
+  const [clientesCredito, setClientesCredito] = useState([]);
+  const [comerciales, setComerciales] = useState([]);
 
   const reload = async () => setManuales(await fetchCarteraManual());
-  useEffect(() => { reload(); }, []);
+  useEffect(() => {
+    reload();
+    // Para el formulario: clientes CON crédito (estricto) + comerciales.
+    fetchClientes().then((cs) => setClientesCredito(cs.filter((c) => c.estadoCredito && c.estadoCredito !== 'sin_credito')));
+    fetchComercialesDisponibles().then(setComerciales);
+  }, []);
 
   const cuentas = useMemo(() => manuales.map((m) => {
     const dias = m.fechaVencimiento ? diasHasta(m.fechaVencimiento) : null;
@@ -248,6 +256,8 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
         open={editando !== undefined}
         cuenta={editando || null}
         currentUser={currentUser}
+        clientesCredito={clientesCredito}
+        comerciales={comerciales}
         onClose={() => setEditando(undefined)}
         onGuardado={reload}
       />

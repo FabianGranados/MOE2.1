@@ -11,6 +11,8 @@ import { supabase } from './supabase.js';
 function rowToCuenta(r) {
   return {
     id: r.id,
+    clienteId: r.cliente_id || null,
+    comercialId: r.comercial_id || null,
     clienteNombre: r.cliente_nombre || '',
     numeroDoc: r.numero_doc || '',
     telefono: r.telefono || '',
@@ -32,6 +34,8 @@ function rowToCuenta(r) {
 
 function cuentaToRow(c) {
   return {
+    cliente_id: c.clienteId || null,
+    comercial_id: c.comercialId || null,
     cliente_nombre: c.clienteNombre?.trim() || '',
     numero_doc: c.numeroDoc?.trim() || null,
     telefono: c.telefono?.trim() || null,
