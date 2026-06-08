@@ -10,6 +10,7 @@ import { Stepper } from '../shared/Stepper.jsx';
 import { ChatHilo } from '../shared/ChatHilo.jsx';
 import { InputTel, InputEmail } from '../shared/Inputs.jsx';
 import { HorarioBloque, HorarioHora } from './HorarioBloque.jsx';
+import { PlanificadorEvento } from '../cliente/PlanificadorEvento.jsx';
 import { useDirtyGuard } from '../../hooks/useDirtyGuard.jsx';
 import { Cotizador } from './Cotizador.jsx';
 import { TabPagos } from './TabPagos.jsx';
@@ -724,8 +725,6 @@ function Section({ title, hint, children }) {
 }
 
 function TabLogistica({ ev, set, bloqueado }) {
-  const montaje = ev.montaje || { fecha: '', tipo: 'abierto', franja: 'manana', hora: '' };
-  const desmontaje = ev.desmontaje || { fecha: '', tipo: 'abierto', franja: 'tarde', hora: '' };
   const horarioEvento = ev.horarioEvento || { tipo: 'abierto', franja: 'tarde', hora: '' };
 
   return (
@@ -805,26 +804,56 @@ function TabLogistica({ ev, set, bloqueado }) {
         </div>
       </Section>
 
-      <Section title="🚚 Montaje / Entrega">
-        <HorarioBloque
-          titulo="Fecha y hora"
-          valor={montaje}
-          onChange={(m) => set({ montaje: m })}
-          fechaEvento={ev.fechaEvento}
-        />
-      </Section>
-
-      <Section title="📤 Desmontaje / Recogida">
-        <HorarioBloque
-          titulo="Fecha y hora"
-          valor={desmontaje}
-          onChange={(m) => set({ desmontaje: m })}
-          fechaEvento={ev.fechaEvento}
-          esDesmontaje
-        />
+      <Section title="🚚 Montaje y recogida" hint="La misma vista que usa el cliente">
+        {ev.fechaEvento ? (
+          <PlanificadorLogistica ev={ev} set={set} />
+        ) : (
+          <div className="text-[12px] text-fg-muted bg-surface-sunken rounded-lg p-3">
+            Define primero la <strong>fecha del evento</strong> (pestaña Comercial) para planear montaje y recogida.
+          </div>
+        )}
       </Section>
     </fieldset>
   );
+}
+
+// Reusa el planificador del cliente (mismo look) en la cotización del comercial.
+// Adapta el form plano (montajeFecha/Opcion/Hora) ↔ los objetos anidados del
+// evento (montaje:{fecha,tipo,franja,hora}).
+function opcionDeBloque(b) {
+  if (!b) return '';
+  if (b.tipo === 'cerrado') return 'cerrado';
+  return b.franja || '';
+}
+function armarBloque(fecha, opcion, hora) {
+  if (opcion === 'cerrado') return { fecha: fecha || '', tipo: 'cerrado', franja: null, hora: hora || '' };
+  if (opcion === 'manana' || opcion === 'tarde') return { fecha: fecha || '', tipo: 'abierto', franja: opcion, hora: '' };
+  return { fecha: fecha || '', tipo: 'abierto', franja: null, hora: '' };
+}
+function PlanificadorLogistica({ ev, set }) {
+  const form = {
+    fechaEvento: ev.fechaEvento || '',
+    montajeFecha: ev.montaje?.fecha || '',
+    montajeOpcion: opcionDeBloque(ev.montaje),
+    montajeHora: ev.montaje?.hora || '',
+    desmontajeFecha: ev.desmontaje?.fecha || '',
+    desmontajeOpcion: opcionDeBloque(ev.desmontaje),
+    desmontajeHora: ev.desmontaje?.hora || ''
+  };
+  const adaptSet = (patch) => {
+    const next = { ...form, ...patch };
+    const out = {};
+    if ('fechaEvento' in patch) out.fechaEvento = next.fechaEvento;
+    if ('montajeFecha' in patch || 'montajeOpcion' in patch || 'montajeHora' in patch) {
+      out.montaje = armarBloque(next.montajeFecha, next.montajeOpcion, next.montajeHora);
+    }
+    if ('desmontajeFecha' in patch || 'desmontajeOpcion' in patch || 'desmontajeHora' in patch) {
+      out.desmontaje = armarBloque(next.desmontajeFecha, next.desmontajeOpcion, next.desmontajeHora);
+    }
+    if (Object.keys(out).length) set(out);
+  };
+  // dias=0 → para los defaults: montaje "día antes", desmontaje "día después".
+  return <PlanificadorEvento form={form} set={adaptSet} dias={0} onDias={() => {}} mostrarDias={false} mostrarFecha={false} />;
 }
 
 // Descuento del comercial (0–15%) sobre el subtotal de productos. Al guardar,

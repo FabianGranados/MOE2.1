@@ -215,7 +215,7 @@ function ChipFecha({ activo, onClick, children }) {
  * Escribe sobre los mismos campos del formulario del cotizador, así que el
  * envío al comercial no cambia.
  */
-export function PlanificadorEvento({ form, set, dias, onDias, mostrarDias = true }) {
+export function PlanificadorEvento({ form, set, dias, onDias, mostrarDias = true, mostrarFecha = true }) {
   const inicio = form.fechaEvento;
   const fin = inicio ? addDays(inicio, dias) : '';
   const montajeDefault = inicio ? addDays(inicio, -1) : '';
@@ -243,12 +243,14 @@ export function PlanificadorEvento({ form, set, dias, onDias, mostrarDias = true
   return (
     <div className="space-y-3">
       {/* Día del evento */}
+      {mostrarFecha && (
       <div>
         <div className="text-[11px] font-semibold text-fg mb-1.5 flex items-center gap-1.5">
           <CalendarDays className="w-3.5 h-3.5 text-brand" /> ¿Qué día es tu evento?
         </div>
         <Calendario value={inicio} rangoFin={fin} onPick={(s) => set({ fechaEvento: s })} />
       </div>
+      )}
 
       {/* Días de alquiler */}
       {mostrarDias && (
@@ -281,7 +283,7 @@ export function PlanificadorEvento({ form, set, dias, onDias, mostrarDias = true
       )}
 
       {/* Resumen del rango */}
-      {inicio && (
+      {mostrarFecha && inicio && (
         <div className="rounded-lg bg-brand/5 border border-brand/20 p-2.5 text-[12px] text-fg">
           Tu evento: <strong className="capitalize">{fmtDia(inicio)}</strong>
           {dias > 0 && fin !== inicio && <> → <strong className="capitalize">{fmtDia(fin)}</strong></>}
