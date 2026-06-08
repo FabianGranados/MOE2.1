@@ -1,238 +1,203 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle, Banknote, CheckCircle2, ChevronRight, Clock, Download, MessageCircle,
-  Pencil, Plus, Search, Trash2, TrendingDown, TrendingUp, Users
+  AlertCircle, Banknote, CheckCircle2, Clock, Download, MessageCircle,
+  Pencil, Plus, Search, ShieldCheck, Trash2, TrendingDown, Users, XCircle
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { money, fmtFechaCorta, diasHasta } from '../../utils/format.js';
-import { calcTotal } from '../../utils/calculos.js';
-import { fetchAllNotas } from '../../data/cobranza.js';
 import {
   fetchCarteraManual, marcarPagadaCarteraManual, eliminarCarteraManual
 } from '../../data/carteraManual.js';
-import { ModalDetalleCartera } from './ModalDetalleCartera.jsx';
+import { fetchAll as fetchClientes } from '../../data/clientes.js';
 import { ModalCarteraManual } from './ModalCarteraManual.jsx';
+import { ModalCreditoCliente } from './ModalCreditoCliente.jsx';
 import { Confirm } from '../shared/Confirm.jsx';
-import { toast } from 'sonner';
 
-// Roles que pueden cargar/gestionar la cartera manual.
+// Roles que pueden gestionar (cargar/editar) cartera y crédito.
 const ROLES_GESTIONA = new Set([
   'gerencia_general', 'coord_admin_control', 'coord_admin_financiero',
   'asistente_contable', 'contador_externo'
 ]);
 
-function pagoEstado(p) {
-  return p.estado || (p.validado ? 'validado' : 'pendiente');
-}
-function pagadoValidado(ev) {
-  return (ev.pagos || [])
-    .filter((p) => pagoEstado(p) === 'validado')
-    .reduce((a, p) => a + (Number(p.monto) || 0), 0);
-}
-
-// Semáforo MIRANDO LA FECHA DE PAGO (hacia adelante):
-// dias = días que faltan para el vencimiento. Negativo = ya venció.
+// Semáforo mirando la FECHA DE PAGO (hacia adelante). dias>0 = faltan; <0 = vencida.
 function semaforoPago(dias) {
-  if (dias === null || dias === undefined) {
+  if (dias === null || dias === undefined)
     return { label: 'Sin fecha', dot: 'bg-stone-400', chip: 'bg-stone-100 text-stone-700 dark:bg-stone-700/40 dark:text-stone-300 border-stone-300 dark:border-stone-600' };
-  }
-  if (dias < 0) {
-    const critica = dias < -30;
-    return {
-      label: `Vencida hace ${-dias}d`,
-      critica,
-      dot: critica ? 'bg-red-600' : 'bg-red-500',
-      chip: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300 border-red-200 dark:border-red-500/30'
-    };
-  }
+  if (dias < 0)
+    return { label: `Vencida hace ${-dias}d`, critica: dias < -30, dot: dias < -30 ? 'bg-red-600' : 'bg-red-500', chip: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300 border-red-200 dark:border-red-500/30' };
   if (dias === 0) return { label: 'Vence hoy', dot: 'bg-orange-500', chip: 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300 border-orange-200 dark:border-orange-500/30' };
   if (dias <= 3) return { label: `Faltan ${dias}d`, dot: 'bg-orange-500', chip: 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300 border-orange-200 dark:border-orange-500/30' };
   if (dias <= 15) return { label: `Faltan ${dias}d`, dot: 'bg-amber-500', chip: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 border-amber-200 dark:border-amber-500/30' };
   return { label: `Faltan ${dias}d`, dot: 'bg-emerald-500', chip: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30' };
 }
 
-const FILTROS = [
-  { key: 'todas',   label: 'Todas' },
-  { key: 'mora',    label: 'Vencidas' },
-  { key: 'criticas', label: 'Críticas (+30d)' },
-  { key: 'futuras', label: 'Por vencer' }
+const ESTADO_CREDITO = {
+  al_dia:      { label: 'Al día',      className: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40' },
+  en_proceso:  { label: 'En proceso',  className: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40' },
+  suspendido:  { label: 'Suspendido',  className: 'bg-red-100 text-red-800 border-red-300 dark:bg-red-500/20 dark:text-red-300 dark:border-red-500/40' },
+  sin_credito: { label: 'Sin crédito', className: 'bg-stone-200 text-stone-800 border-stone-300 dark:bg-stone-700 dark:text-stone-300 dark:border-stone-600' }
+};
+
+export function CarteraView({ currentUser }) {
+  const [tab, setTab] = useState('cobrar'); // 'cobrar' | 'clientes'
+  const puedeGestionar = ROLES_GESTIONA.has(currentUser?.rol);
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-serif font-semibold tracking-tight">Cartera</h1>
+        <p className="text-xs text-fg-muted mt-0.5">Gestión de crédito y cobranza</p>
+      </div>
+
+      {/* Pestañas */}
+      <div className="flex gap-2 border-b border-border">
+        <TabBtn activo={tab === 'cobrar'} onClick={() => setTab('cobrar')} icon={Banknote} label="Cuentas por cobrar" />
+        <TabBtn activo={tab === 'clientes'} onClick={() => setTab('clientes')} icon={ShieldCheck} label="Clientes con crédito" />
+      </div>
+
+      {tab === 'cobrar'
+        ? <TabCuentasPorCobrar currentUser={currentUser} puedeGestionar={puedeGestionar} />
+        : <TabClientesCredito currentUser={currentUser} puedeGestionar={puedeGestionar} />}
+    </div>
+  );
+}
+
+function TabBtn({ activo, onClick, icon: Icon, label }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`px-4 py-2 text-sm font-semibold flex items-center gap-2 border-b-2 -mb-px transition ${
+        activo ? 'border-brand text-brand' : 'border-transparent text-fg-muted hover:text-fg'
+      }`}
+    >
+      <Icon className="w-4 h-4" /> {label}
+    </button>
+  );
+}
+
+function KpiCard({ label, valor, Icon, color = 'brand' }) {
+  const cc = {
+    brand:   'from-[#E200CD]/15 to-[#E200CD]/5 text-[#E200CD]',
+    indigo:  'from-[#4D23B8]/15 to-[#4D23B8]/5 text-[#4D23B8] dark:text-purple-300',
+    success: 'from-emerald-500/15 to-emerald-500/5 text-emerald-600 dark:text-emerald-400',
+    warning: 'from-amber-500/15 to-amber-500/5 text-amber-600 dark:text-amber-400',
+    danger:  'from-red-500/15 to-red-500/5 text-red-600 dark:text-red-400'
+  };
+  return (
+    <div className={`card p-4 bg-gradient-to-br ${cc[color]}`}>
+      <div className="flex items-start justify-between mb-2">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-fg-muted">{label}</span>
+        <Icon className={`w-4 h-4 ${cc[color].split(' ').filter((c) => c.startsWith('text-')).join(' ')}`} />
+      </div>
+      <div className="text-2xl font-bold tabular-nums tracking-tight">{valor}</div>
+    </div>
+  );
+}
+
+// =====================================================================
+// PESTAÑA 1 · Cuentas por cobrar (Hoja 2 del Excel)
+// =====================================================================
+const FILTROS_COBRAR = [
+  { key: 'pendientes', label: 'Pendientes' },
+  { key: 'vencidas',   label: 'Vencidas' },
+  { key: 'criticas',   label: 'Críticas (+30d)' },
+  { key: 'porvencer',  label: 'Por vencer' },
+  { key: 'saldadas',   label: 'Saldadas' }
 ];
 
-export function CarteraView({ events, currentUser, onOpenEvento }) {
-  const [notas, setNotas] = useState([]);
+function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
   const [manuales, setManuales] = useState([]);
   const [busqueda, setBusqueda] = useState('');
-  const [filtro, setFiltro] = useState('todas');
-  const [comercialFiltro, setComercialFiltro] = useState('todos');
-  const [carteraSeleccionada, setCarteraSeleccionada] = useState(null); // auto → ModalDetalle
-  const [editandoManual, setEditandoManual] = useState(undefined); // undefined=cerrado, null=nuevo, obj=editar
+  const [filtro, setFiltro] = useState('pendientes');
+  const [editando, setEditando] = useState(undefined); // undefined=cerrado, null=nuevo, obj=editar
   const [aPagar, setAPagar] = useState(null);
   const [aEliminar, setAEliminar] = useState(null);
 
-  const puedeGestionar = ROLES_GESTIONA.has(currentUser?.rol);
+  const reload = async () => setManuales(await fetchCarteraManual());
+  useEffect(() => { reload(); }, []);
 
-  const reloadNotas = async () => setNotas(await fetchAllNotas());
-  const reloadManuales = async () => setManuales(await fetchCarteraManual());
+  const cuentas = useMemo(() => manuales.map((m) => {
+    const dias = m.fechaVencimiento ? diasHasta(m.fechaVencimiento) : null;
+    return { ...m, dias, semaforo: semaforoPago(dias) };
+  }), [manuales]);
 
-  useEffect(() => { reloadNotas(); reloadManuales(); }, []);
+  const pendientes = useMemo(() => cuentas.filter((c) => c.estado === 'pendiente'), [cuentas]);
 
-  // ----- Cuentas automáticas (cotizaciones VENDIDO con saldo) -----
-  const cuentasAuto = useMemo(() => {
-    return (events || [])
-      .filter((e) => e.estado === 'VENDIDO' && e.fuente !== 'import_historico')
-      .map((e) => {
-        const total = calcTotal(e);
-        const pagado = pagadoValidado(e);
-        const saldo = Math.max(0, total - pagado);
-        const fechaPago = e.fechaEvento || null;
-        const dias = fechaPago ? diasHasta(fechaPago) : null;
-        const notasDelCliente = notas.filter((n) => n.cotizacionId === e.id);
-        return {
-          origen: 'auto',
-          id: `auto-${e.id}`,
-          evento: e,
-          clienteNombre: e.razonSocial || 'Sin nombre',
-          contactoNombre: e.contactoNombre || '',
-          telefono: e.contactoTelefono || '',
-          numeroDoc: e.numeroDocId || '',
-          referencia: `${e.numeroEvento}-${e.version}`,
-          comercial: e.comercial || '',
-          subtitulo: `${e.contactoNombre || ''}${e.tipoEvento ? ` · ${e.tipoEvento}` : ''}`,
-          total, pagado, saldo, fechaPago, dias,
-          diasMora: dias === null ? null : -dias, // compat con ModalDetalleCartera
-          semaforo: semaforoPago(dias),
-          notas: notasDelCliente,
-          ultimoContacto: notasDelCliente[0]
-        };
-      })
-      .filter((c) => c.saldo > 0);
-  }, [events, notas]);
-
-  // ----- Cuentas manuales (pendientes) -----
-  const cuentasManual = useMemo(() => {
-    return (manuales || [])
-      .filter((m) => m.estado === 'pendiente' && m.monto > 0)
-      .map((m) => {
-        const dias = m.fechaVencimiento ? diasHasta(m.fechaVencimiento) : null;
-        return {
-          origen: 'manual',
-          id: `man-${m.id}`,
-          manual: m,
-          clienteNombre: m.clienteNombre || 'Sin nombre',
-          contactoNombre: '',
-          telefono: m.telefono || '',
-          numeroDoc: m.numeroDoc || '',
-          referencia: m.concepto || 'Manual',
-          comercial: m.comercial || '',
-          subtitulo: m.concepto || 'Cuenta cargada a mano',
-          total: m.monto, pagado: 0, saldo: m.monto,
-          fechaPago: m.fechaVencimiento, dias,
-          semaforo: semaforoPago(dias)
-        };
-      });
-  }, [manuales]);
-
-  const cuentas = useMemo(() => [...cuentasAuto, ...cuentasManual], [cuentasAuto, cuentasManual]);
-
-  // KPIs
   const kpis = useMemo(() => {
-    const sum = (arr) => arr.reduce((a, c) => a + c.saldo, 0);
-    const vencidas = cuentas.filter((c) => c.dias !== null && c.dias < 0);
-    const porVencer = cuentas.filter((c) => c.dias === null || c.dias >= 0);
-    const criticas = cuentas.filter((c) => c.dias !== null && c.dias < -30);
+    const sum = (arr) => arr.reduce((a, c) => a + c.monto, 0);
     return {
-      total: sum(cuentas), vencida: sum(vencidas), porVencer: sum(porVencer),
-      criticas: sum(criticas), cantidad: cuentas.length, manual: cuentasManual.length
+      total: sum(pendientes),
+      porVencer: sum(pendientes.filter((c) => c.dias === null || c.dias >= 0)),
+      vencida: sum(pendientes.filter((c) => c.dias !== null && c.dias < 0)),
+      criticas: sum(pendientes.filter((c) => c.dias !== null && c.dias < -30))
     };
-  }, [cuentas, cuentasManual]);
-
-  const comerciales = useMemo(() => {
-    const set = new Set();
-    cuentas.forEach((c) => { if (c.comercial) set.add(c.comercial); });
-    return Array.from(set).sort();
-  }, [cuentas]);
+  }, [pendientes]);
 
   const visibles = useMemo(() => {
-    return cuentas
-      .filter((c) => {
-        if (filtro === 'mora' && !(c.dias !== null && c.dias < 0)) return false;
-        if (filtro === 'criticas' && !(c.dias !== null && c.dias < -30)) return false;
-        if (filtro === 'futuras' && c.dias !== null && c.dias < 0) return false;
-        if (comercialFiltro !== 'todos' && c.comercial !== comercialFiltro) return false;
-        if (busqueda) {
-          const q = busqueda.toLowerCase();
-          const t = `${c.clienteNombre} ${c.numeroDoc} ${c.referencia}`.toLowerCase();
-          if (!t.includes(q)) return false;
-        }
-        return true;
-      })
+    const base = filtro === 'saldadas'
+      ? cuentas.filter((c) => c.estado === 'pagada')
+      : pendientes.filter((c) => {
+          if (filtro === 'vencidas') return c.dias !== null && c.dias < 0;
+          if (filtro === 'criticas') return c.dias !== null && c.dias < -30;
+          if (filtro === 'porvencer') return c.dias === null || c.dias >= 0;
+          return true;
+        });
+    const q = busqueda.trim().toLowerCase();
+    return base
+      .filter((c) => !q || `${c.clienteNombre} ${c.numeroDoc} ${c.numeroFactura} ${c.numeroCotizacion}`.toLowerCase().includes(q))
       .sort((a, b) => {
-        // Más urgente primero: menor "dias" (más vencido) arriba. Sin fecha al final.
         const da = a.dias === null ? 99999 : a.dias;
         const db = b.dias === null ? 99999 : b.dias;
-        if (da === db) return b.saldo - a.saldo;
-        return da - db;
+        return da === db ? b.monto - a.monto : da - db;
       });
-  }, [cuentas, filtro, comercialFiltro, busqueda]);
+  }, [cuentas, pendientes, filtro, busqueda]);
 
   const confirmarPago = async () => {
-    if (!aPagar) return;
-    const res = await marcarPagadaCarteraManual(aPagar.manual.id, true);
+    const res = await marcarPagadaCarteraManual(aPagar.id, true);
     setAPagar(null);
     if (!res.ok) return toast.error('No se pudo marcar como pagada', { description: res.error });
-    toast.success('Cuenta marcada como pagada');
-    reloadManuales();
+    toast.success('Cuenta saldada'); reload();
   };
-
   const confirmarEliminar = async () => {
-    if (!aEliminar) return;
-    const res = await eliminarCarteraManual(aEliminar.manual.id);
+    const res = await eliminarCarteraManual(aEliminar.id);
     setAEliminar(null);
     if (!res.ok) return toast.error('No se pudo eliminar', { description: res.error });
-    toast.success('Cuenta eliminada');
-    reloadManuales();
+    toast.success('Cuenta eliminada'); reload();
   };
 
-  const handleExportar = () => {
-    const cols = ['Origen', 'Referencia', 'Cliente', 'Doc', 'Comercial', 'Fecha pago', 'Saldo', 'Dias', 'Estado'];
+  const exportar = () => {
+    const cols = ['Factura', 'Cotizacion', 'Cliente', 'Doc', 'Monto', 'Fecha factura', 'Fecha pago', 'Dias', 'Estado', 'Saldada', 'Comentarios'];
     const rows = visibles.map((c) => [
-      c.origen, c.referencia, c.clienteNombre, c.numeroDoc, c.comercial,
-      c.fechaPago || '', c.saldo,
-      c.dias === null ? '' : c.dias, c.semaforo.label
+      c.numeroFactura, c.numeroCotizacion, c.clienteNombre, c.numeroDoc, c.monto,
+      c.fechaFactura || '', c.fechaVencimiento || '', c.dias ?? '', c.semaforo.label,
+      c.estado === 'pagada' ? 'SI' : 'NO', c.notas
     ]);
     const csv = [cols, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = `cartera_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
+    a.href = url; a.download = `cartera_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     URL.revokeObjectURL(url);
   };
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-xl font-serif font-semibold tracking-tight">Cartera</h1>
-          <p className="text-xs text-fg-muted mt-0.5">
-            Cuentas por cobrar · {kpis.cantidad} {kpis.cantidad === 1 ? 'cuenta abierta' : 'cuentas abiertas'}
-            {kpis.manual > 0 && ` · ${kpis.manual} cargadas a mano`}
-          </p>
-        </div>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <p className="text-xs text-fg-muted">
+          {pendientes.length} {pendientes.length === 1 ? 'cuenta pendiente' : 'cuentas pendientes'}
+        </p>
         <div className="flex items-center gap-2">
           {puedeGestionar && (
-            <button onClick={() => setEditandoManual(null)} className="btn-primary text-[11px]">
+            <button onClick={() => setEditando(null)} className="btn-primary text-[11px]">
               <Plus className="w-3.5 h-3.5" /> Agregar cuenta por cobrar
             </button>
           )}
-          <button onClick={handleExportar} className="btn-ghost text-[11px]" disabled={visibles.length === 0}>
+          <button onClick={exportar} className="btn-ghost text-[11px]" disabled={visibles.length === 0}>
             <Download className="w-3.5 h-3.5" /> Exportar CSV
           </button>
         </div>
       </div>
 
-      {/* KPIs (estilo Finanzas) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiCard label="Total por cobrar" valor={money(kpis.total)} Icon={Banknote} color="brand" />
         <KpiCard label="Por vencer" valor={money(kpis.porVencer)} Icon={Clock} color="indigo" />
@@ -240,195 +205,267 @@ export function CarteraView({ events, currentUser, onOpenEvento }) {
         <KpiCard label="Crítica (+30d)" valor={money(kpis.criticas)} Icon={AlertCircle} color="danger" />
       </div>
 
-      {/* Filtros */}
       <div className="card p-3 flex items-center flex-wrap gap-2">
         <div className="flex gap-1.5 flex-wrap">
-          {FILTROS.map((f) => (
-            <button
-              key={f.key}
-              onClick={() => setFiltro(f.key)}
+          {FILTROS_COBRAR.map((f) => (
+            <button key={f.key} onClick={() => setFiltro(f.key)}
               className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition border ${
-                filtro === f.key ? 'bg-brand text-white border-brand' : 'bg-surface border-border hover:border-border-strong'
-              }`}
-            >
+                filtro === f.key ? 'bg-brand text-white border-brand' : 'bg-surface border-border hover:border-border-strong'}`}>
               {f.label}
             </button>
           ))}
         </div>
-        <div className="w-px h-5 bg-border mx-1 hidden sm:block" />
-        <select
-          value={comercialFiltro}
-          onChange={(e) => setComercialFiltro(e.target.value)}
-          className="text-[11px] px-2.5 py-1.5 rounded-full border border-border bg-surface"
-        >
-          <option value="todos">Todos los comerciales</option>
-          {comerciales.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
         <div className="relative flex-1 min-w-[180px]">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-subtle" />
-          <input
-            type="text"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Cliente, documento o referencia..."
-            className="w-full pl-7 pr-2.5 py-1.5 rounded-full border border-border bg-surface text-[11px]"
-          />
+          <input type="text" value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Cliente, NIT, factura o cotización..."
+            className="w-full pl-7 pr-2.5 py-1.5 rounded-full border border-border bg-surface text-[11px]" />
         </div>
       </div>
 
-      {/* Lista */}
       {visibles.length === 0 ? (
         <div className="card p-10 text-center">
           <Users className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
           <div className="text-sm font-semibold mb-1">
-            {cuentas.length === 0 ? 'Sin cuentas por cobrar' : 'Sin resultados para este filtro'}
+            {manuales.length === 0 ? 'Aún no hay cuentas por cobrar' : 'Sin resultados para este filtro'}
           </div>
           <div className="text-xs text-fg-muted">
-            {cuentas.length === 0
-              ? puedeGestionar
-                ? 'Carga las deudas actuales con “Agregar cuenta por cobrar”, o aparecerán solas con las ventas y pagos reales.'
-                : 'Aún no hay cuentas por cobrar.'
-              : 'Cambia los filtros o la búsqueda para ver más cuentas.'}
+            {manuales.length === 0 && puedeGestionar
+              ? 'Carga las deudas actuales con “Agregar cuenta por cobrar”.'
+              : 'Cambia el filtro o la búsqueda.'}
           </div>
         </div>
       ) : (
         <div className="card divide-y divide-border overflow-hidden">
           {visibles.map((c) => (
-            <FilaCuenta
-              key={c.id}
-              cuenta={c}
-              puedeGestionar={puedeGestionar}
-              onAbrir={() => c.origen === 'auto' ? setCarteraSeleccionada(c) : setEditandoManual(c.manual)}
-              onEditar={() => setEditandoManual(c.manual)}
-              onPagar={() => setAPagar(c)}
-              onEliminar={() => setAEliminar(c)}
-            />
+            <FilaCobrar key={c.id} cuenta={c} puedeGestionar={puedeGestionar}
+              onEditar={() => setEditando(c)} onPagar={() => setAPagar(c)} onEliminar={() => setAEliminar(c)} />
           ))}
         </div>
       )}
 
-      {carteraSeleccionada && (
-        <ModalDetalleCartera
-          open={!!carteraSeleccionada}
-          onClose={() => setCarteraSeleccionada(null)}
-          cuenta={carteraSeleccionada}
-          currentUser={currentUser}
-          onNotaCreada={reloadNotas}
-          onAbrirEvento={(id) => { setCarteraSeleccionada(null); onOpenEvento?.(id); }}
-        />
-      )}
-
       <ModalCarteraManual
-        open={editandoManual !== undefined}
-        cuenta={editandoManual || null}
+        open={editando !== undefined}
+        cuenta={editando || null}
         currentUser={currentUser}
-        onClose={() => setEditandoManual(undefined)}
-        onGuardado={reloadManuales}
+        onClose={() => setEditando(undefined)}
+        onGuardado={reload}
       />
-
-      <Confirm
-        open={!!aPagar}
-        onCancel={() => setAPagar(null)}
-        onConfirm={confirmarPago}
-        title={aPagar ? `¿Marcar como pagada la cuenta de ${aPagar.clienteNombre}?` : ''}
-        description="Saldrá de la cartera. Puedes volver a cargarla si fue un error."
-        confirmLabel="Marcar pagada"
-        tone="success"
-      />
-      <Confirm
-        open={!!aEliminar}
-        onCancel={() => setAEliminar(null)}
-        onConfirm={confirmarEliminar}
+      <Confirm open={!!aPagar} onCancel={() => setAPagar(null)} onConfirm={confirmarPago}
+        title={aPagar ? `¿Marcar como saldada la cuenta de ${aPagar.clienteNombre}?` : ''}
+        description="Saldrá de las pendientes. Quedará registrada como saldada con la fecha de hoy."
+        confirmLabel="Marcar saldada" tone="success" />
+      <Confirm open={!!aEliminar} onCancel={() => setAEliminar(null)} onConfirm={confirmarEliminar}
         title={aEliminar ? `¿Eliminar la cuenta de ${aEliminar.clienteNombre}?` : ''}
-        description="Esta acción no se puede deshacer. Solo aplica a cuentas cargadas a mano."
-        confirmLabel="Eliminar"
-        tone="danger"
-      />
+        description="Esta acción no se puede deshacer." confirmLabel="Eliminar" tone="danger" />
     </div>
   );
 }
 
-function KpiCard({ label, valor, Icon, color = 'brand' }) {
-  const colorClasses = {
-    brand:   'from-[#E200CD]/15 to-[#E200CD]/5 text-[#E200CD]',
-    indigo:  'from-[#4D23B8]/15 to-[#4D23B8]/5 text-[#4D23B8] dark:text-purple-300',
-    warning: 'from-amber-500/15 to-amber-500/5 text-amber-600 dark:text-amber-400',
-    danger:  'from-red-500/15 to-red-500/5 text-red-600 dark:text-red-400'
-  };
-  return (
-    <div className={`card p-4 bg-gradient-to-br ${colorClasses[color]}`}>
-      <div className="flex items-start justify-between mb-2">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-fg-muted">{label}</span>
-        <Icon className={`w-4 h-4 ${colorClasses[color].split(' ').filter((c) => c.startsWith('text-')).join(' ')}`} />
-      </div>
-      <div className="text-2xl font-bold tabular-nums tracking-tight">{valor}</div>
-    </div>
-  );
-}
-
-function FilaCuenta({ cuenta, puedeGestionar, onAbrir, onEditar, onPagar, onEliminar }) {
-  const { saldo, total, semaforo: s, fechaPago, origen } = cuenta;
+function FilaCobrar({ cuenta, puedeGestionar, onEditar, onPagar, onEliminar }) {
+  const { semaforo: s, monto, fechaVencimiento, estado } = cuenta;
   const tel = (cuenta.telefono || '').replace(/\D/g, '');
-  const whatsapp = tel
-    ? `https://wa.me/57${tel}?text=${encodeURIComponent(`Hola ${cuenta.contactoNombre || cuenta.clienteNombre}, te escribo de Decolounge sobre tu saldo pendiente.`)}`
-    : null;
+  const whatsapp = tel ? `https://wa.me/57${tel}?text=${encodeURIComponent(`Hola ${cuenta.contactoNombre || cuenta.clienteNombre}, te escribo de Decolounge sobre tu saldo pendiente.`)}` : null;
+  const ref = cuenta.numeroFactura || cuenta.numeroCotizacion || cuenta.concepto || 'Cuenta';
 
   return (
     <div className="p-3 hover:bg-surface-sunken/50 transition flex items-center gap-3 flex-wrap">
       <div className={`w-2.5 h-2.5 rounded-full ${s.dot} flex-shrink-0`} />
-      <button onClick={onAbrir} className="flex-1 min-w-0 text-left">
+      <button onClick={onEditar} className="flex-1 min-w-0 text-left">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-mono text-[10px] px-1.5 py-0.5 bg-surface-sunken border border-border rounded">
-            {cuenta.referencia}
-          </span>
-          {origen === 'manual' && (
-            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-brand/10 text-brand border border-brand/20">
-              Manual
-            </span>
-          )}
-          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${s.chip}`}>
-            {s.label}
-          </span>
+          <span className="font-mono text-[10px] px-1.5 py-0.5 bg-surface-sunken border border-border rounded">{ref}</span>
+          {estado === 'pagada'
+            ? <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30">Saldada</span>
+            : <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${s.chip}`}>{s.label}</span>}
         </div>
         <div className="text-[13px] font-semibold truncate mt-1">{cuenta.clienteNombre}</div>
         <div className="text-[11px] text-fg-muted truncate">
-          {cuenta.subtitulo}{fechaPago ? ` · paga ${fmtFechaCorta(fechaPago)}` : ''}
+          {cuenta.contactoNombre || cuenta.numeroDoc || '—'}{fechaVencimiento ? ` · paga ${fmtFechaCorta(fechaVencimiento)}` : ''}
+          {cuenta.notas ? ` · ${cuenta.notas}` : ''}
         </div>
       </button>
 
       <div className="text-right flex-shrink-0">
         <div className="text-[10px] text-fg-subtle uppercase tracking-wider">Saldo</div>
-        <div className="text-base font-bold tabular-nums text-amber-600 dark:text-amber-400">{money(saldo)}</div>
-        {origen === 'auto' && <div className="text-[10px] text-fg-muted">de {money(total)}</div>}
+        <div className={`text-base font-bold tabular-nums ${estado === 'pagada' ? 'text-fg-muted line-through' : 'text-amber-600 dark:text-amber-400'}`}>{money(monto)}</div>
+      </div>
+
+      <div className="flex items-center gap-1 flex-shrink-0">
+        {whatsapp && estado !== 'pagada' && (
+          <a href={whatsapp} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+            className="btn-icon hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400" title="Cobrar por WhatsApp">
+            <MessageCircle className="w-3.5 h-3.5" />
+          </a>
+        )}
+        {puedeGestionar && (
+          <>
+            {estado !== 'pagada' && (
+              <button onClick={onPagar} className="btn-icon hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400" title="Marcar saldada">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button onClick={onEditar} className="btn-icon" title="Editar / gestión"><Pencil className="w-3.5 h-3.5" /></button>
+            <button onClick={onEliminar} className="btn-icon hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400" title="Eliminar"><Trash2 className="w-3.5 h-3.5" /></button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// =====================================================================
+// PESTAÑA 2 · Clientes con crédito (Hoja 1 del Excel)
+// =====================================================================
+const FILTROS_CRED = [
+  { key: 'todos',      label: 'Todos' },
+  { key: 'al_dia',     label: 'Al día' },
+  { key: 'en_proceso', label: 'En proceso' },
+  { key: 'suspendido', label: 'Suspendidos' }
+];
+
+function TabClientesCredito({ currentUser, puedeGestionar }) {
+  const [clientes, setClientes] = useState([]);
+  const [busqueda, setBusqueda] = useState('');
+  const [filtro, setFiltro] = useState('todos');
+  const [editando, setEditando] = useState(undefined);
+
+  const reload = async () => setClientes(await fetchClientes());
+  useEffect(() => { reload(); }, []);
+
+  // Solo los que tienen crédito (entran automáticamente desde el maestro).
+  const conCredito = useMemo(
+    () => clientes.filter((c) => c.estadoCredito && c.estadoCredito !== 'sin_credito'),
+    [clientes]
+  );
+
+  const kpis = useMemo(() => ({
+    total: conCredito.length,
+    alDia: conCredito.filter((c) => c.estadoCredito === 'al_dia').length,
+    suspendidos: conCredito.filter((c) => c.estadoCredito === 'suspendido').length,
+    cupo: conCredito.filter((c) => c.estadoCredito === 'al_dia').reduce((a, c) => a + (Number(c.montoAprobado) || 0), 0)
+  }), [conCredito]);
+
+  const visibles = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return conCredito
+      .filter((c) => filtro === 'todos' || c.estadoCredito === filtro)
+      .filter((c) => !q || `${c.razonSocial} ${c.numeroDoc}`.toLowerCase().includes(q))
+      .sort((a, b) => (a.razonSocial || '').localeCompare(b.razonSocial || ''));
+  }, [conCredito, filtro, busqueda]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <p className="text-xs text-fg-muted">
+          {conCredito.length} {conCredito.length === 1 ? 'cliente con crédito' : 'clientes con crédito'} · entran solos al crearse con crédito
+        </p>
+        {puedeGestionar && (
+          <button onClick={() => setEditando(null)} className="btn-primary text-[11px]">
+            <Plus className="w-3.5 h-3.5" /> Agregar cliente con crédito
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <KpiCard label="Con crédito" valor={kpis.total} Icon={ShieldCheck} color="brand" />
+        <KpiCard label="Al día" valor={kpis.alDia} Icon={CheckCircle2} color="success" />
+        <KpiCard label="Suspendidos" valor={kpis.suspendidos} Icon={XCircle} color="danger" />
+        <KpiCard label="Cupo aprobado" valor={money(kpis.cupo)} Icon={Banknote} color="indigo" />
+      </div>
+
+      <div className="card p-3 flex items-center flex-wrap gap-2">
+        <div className="flex gap-1.5 flex-wrap">
+          {FILTROS_CRED.map((f) => (
+            <button key={f.key} onClick={() => setFiltro(f.key)}
+              className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition border ${
+                filtro === f.key ? 'bg-brand text-white border-brand' : 'bg-surface border-border hover:border-border-strong'}`}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-subtle" />
+          <input type="text" value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Cliente o NIT..." className="w-full pl-7 pr-2.5 py-1.5 rounded-full border border-border bg-surface text-[11px]" />
+        </div>
+      </div>
+
+      {visibles.length === 0 ? (
+        <div className="card p-10 text-center">
+          <ShieldCheck className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
+          <div className="text-sm font-semibold mb-1">
+            {conCredito.length === 0 ? 'Aún no hay clientes con crédito' : 'Sin resultados para este filtro'}
+          </div>
+          <div className="text-xs text-fg-muted">
+            {conCredito.length === 0 && puedeGestionar
+              ? 'Agrégalos con “Agregar cliente con crédito”, o aparecerán solos al crearse con crédito.'
+              : 'Cambia el filtro o la búsqueda.'}
+          </div>
+        </div>
+      ) : (
+        <div className="card divide-y divide-border overflow-hidden">
+          {visibles.map((c) => (
+            <FilaCredito key={c.id} cliente={c} onEditar={() => puedeGestionar && setEditando(c)} puedeGestionar={puedeGestionar} />
+          ))}
+        </div>
+      )}
+
+      <ModalCreditoCliente
+        open={editando !== undefined}
+        cliente={editando || null}
+        currentUser={currentUser}
+        onClose={() => setEditando(undefined)}
+        onGuardado={reload}
+      />
+    </div>
+  );
+}
+
+function FilaCredito({ cliente: c, onEditar, puedeGestionar }) {
+  const est = ESTADO_CREDITO[c.estadoCredito] || ESTADO_CREDITO.sin_credito;
+  const diasVence = c.fechaVencimientoCredito ? diasHasta(c.fechaVencimientoCredito) : null;
+  const tel = (c.contactoCarteraTelefono || c.contactoPrincipalTelefono || '').replace(/\D/g, '');
+  const whatsapp = tel ? `https://wa.me/57${tel}` : null;
+
+  return (
+    <div className="p-3 hover:bg-surface-sunken/50 transition flex items-center gap-3 flex-wrap">
+      <button onClick={onEditar} className="flex-1 min-w-0 text-left">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${est.className}`}>{est.label}</span>
+          {!c.documentosAlDia && (
+            <span className="text-[10px] px-2 py-0.5 rounded-full border bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 border-amber-200 dark:border-amber-500/30">Docs pendientes</span>
+          )}
+          {diasVence !== null && diasVence < 30 && (
+            <span className={`text-[10px] ${diasVence < 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}`}>
+              {diasVence < 0 ? `crédito vencido hace ${-diasVence}d` : `crédito vence en ${diasVence}d`}
+            </span>
+          )}
+        </div>
+        <div className="text-[13px] font-semibold truncate mt-1">{c.razonSocial || 'Sin nombre'}</div>
+        <div className="text-[11px] text-fg-muted truncate">
+          {c.tipoDoc} {c.numeroDoc}
+          {c.contactoCarteraNombre ? ` · ${c.contactoCarteraNombre}` : ''}
+          {c.nivelRiesgo ? ` · riesgo ${c.nivelRiesgo}` : ''}
+          {c.comentarios ? ` · ${c.comentarios}` : ''}
+        </div>
+      </button>
+
+      <div className="text-right flex-shrink-0">
+        <div className="text-[10px] text-fg-subtle uppercase tracking-wider">Cupo</div>
+        <div className="text-base font-bold tabular-nums text-[#4D23B8] dark:text-purple-300">
+          {c.montoAprobado ? money(c.montoAprobado) : '—'}
+        </div>
       </div>
 
       <div className="flex items-center gap-1 flex-shrink-0">
         {whatsapp && (
-          <a
-            href={whatsapp} target="_blank" rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="btn-icon hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400"
-            title="Contactar por WhatsApp"
-          >
+          <a href={whatsapp} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+            className="btn-icon hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400" title="WhatsApp">
             <MessageCircle className="w-3.5 h-3.5" />
           </a>
         )}
-        {origen === 'manual' && puedeGestionar ? (
-          <>
-            <button onClick={onPagar} className="btn-icon hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400" title="Marcar pagada">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            </button>
-            <button onClick={onEditar} className="btn-icon" title="Editar">
-              <Pencil className="w-3.5 h-3.5" />
-            </button>
-            <button onClick={onEliminar} className="btn-icon hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400" title="Eliminar">
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          </>
-        ) : (
-          <button onClick={onAbrir} className="btn-icon" title="Ver detalle">
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
+        {puedeGestionar && (
+          <button onClick={onEditar} className="btn-icon" title="Gestionar crédito"><Pencil className="w-3.5 h-3.5" /></button>
         )}
       </div>
     </div>

@@ -14,9 +14,15 @@ function rowToCuenta(r) {
     clienteNombre: r.cliente_nombre || '',
     numeroDoc: r.numero_doc || '',
     telefono: r.telefono || '',
+    contactoNombre: r.contacto_nombre || '',
+    email: r.email || '',
+    numeroFactura: r.numero_factura || '',
+    numeroCotizacion: r.numero_cotizacion || '',
     concepto: r.concepto || '',
     monto: Number(r.monto) || 0,
+    fechaFactura: r.fecha_factura || null,
     fechaVencimiento: r.fecha_vencimiento || null,
+    fechaPago: r.fecha_pago || null,
     estado: r.estado || 'pendiente',
     comercial: r.comercial || '',
     notas: r.notas || '',
@@ -29,8 +35,13 @@ function cuentaToRow(c) {
     cliente_nombre: c.clienteNombre?.trim() || '',
     numero_doc: c.numeroDoc?.trim() || null,
     telefono: c.telefono?.trim() || null,
+    contacto_nombre: c.contactoNombre?.trim() || null,
+    email: c.email?.trim() || null,
+    numero_factura: c.numeroFactura?.trim() || null,
+    numero_cotizacion: c.numeroCotizacion?.trim() || null,
     concepto: c.concepto?.trim() || null,
     monto: Number(c.monto) || 0,
+    fecha_factura: c.fechaFactura || null,
     fecha_vencimiento: c.fechaVencimiento || null,
     comercial: c.comercial?.trim() || null,
     notas: c.notas?.trim() || null
@@ -77,7 +88,11 @@ export async function marcarPagadaCarteraManual(id, pagada = true) {
   if (!supabase || !id) return { ok: false, error: 'DATOS_INCOMPLETOS' };
   const { error } = await supabase
     .from('cartera_manual')
-    .update({ estado: pagada ? 'pagada' : 'pendiente', actualizado_en: new Date().toISOString() })
+    .update({
+      estado: pagada ? 'pagada' : 'pendiente',
+      fecha_pago: pagada ? new Date().toISOString().slice(0, 10) : null,
+      actualizado_en: new Date().toISOString()
+    })
     .eq('id', id);
   if (error) return { ok: false, error: error.message };
   return { ok: true };

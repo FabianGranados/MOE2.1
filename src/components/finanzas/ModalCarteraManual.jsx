@@ -7,8 +7,9 @@ import { InputMoney } from '../shared/InputMoney.jsx';
 import { crearCarteraManual, actualizarCarteraManual } from '../../data/carteraManual.js';
 
 const VACIO = {
-  clienteNombre: '', numeroDoc: '', telefono: '', concepto: '',
-  monto: 0, fechaVencimiento: '', comercial: '', notas: ''
+  clienteNombre: '', numeroDoc: '', contactoNombre: '', telefono: '', email: '',
+  numeroFactura: '', numeroCotizacion: '', concepto: '',
+  monto: 0, fechaFactura: '', fechaVencimiento: '', comercial: '', notas: ''
 };
 
 /**
@@ -28,9 +29,14 @@ export function ModalCarteraManual({ open, cuenta, currentUser, onClose, onGuard
     setForm(cuenta ? {
       clienteNombre: cuenta.clienteNombre || '',
       numeroDoc: cuenta.numeroDoc || '',
+      contactoNombre: cuenta.contactoNombre || '',
       telefono: cuenta.telefono || '',
+      email: cuenta.email || '',
+      numeroFactura: cuenta.numeroFactura || '',
+      numeroCotizacion: cuenta.numeroCotizacion || '',
       concepto: cuenta.concepto || '',
       monto: cuenta.monto || 0,
+      fechaFactura: cuenta.fechaFactura || '',
       fechaVencimiento: cuenta.fechaVencimiento || '',
       comercial: cuenta.comercial || '',
       notas: cuenta.notas || ''
@@ -87,10 +93,37 @@ export function ModalCarteraManual({ open, cuenta, currentUser, onClose, onGuard
         </Fld>
 
         <div className="grid sm:grid-cols-2 gap-3">
+          <Fld label="N° de factura">
+            <input
+              value={form.numeroFactura}
+              onChange={(e) => set({ numeroFactura: e.target.value })}
+              placeholder="Ej: FV-2-4932"
+              className="input font-mono"
+            />
+          </Fld>
+          <Fld label="N° de cotización">
+            <input
+              value={form.numeroCotizacion}
+              onChange={(e) => set({ numeroCotizacion: e.target.value })}
+              placeholder="Ej: 255861-3"
+              className="input font-mono"
+            />
+          </Fld>
+        </div>
+
+        <div className="grid sm:grid-cols-3 gap-3">
           <Fld label="Monto que debe" required>
             <InputMoney value={form.monto} onChange={(v) => set({ monto: v })} />
           </Fld>
-          <Fld label="Fecha de pago (vencimiento)" required>
+          <Fld label="Fecha de factura">
+            <input
+              type="date"
+              value={form.fechaFactura}
+              onChange={(e) => set({ fechaFactura: e.target.value })}
+              className="input"
+            />
+          </Fld>
+          <Fld label="Fecha de pago (vence)" required>
             <input
               type="date"
               value={form.fechaVencimiento}
@@ -109,25 +142,6 @@ export function ModalCarteraManual({ open, cuenta, currentUser, onClose, onGuard
               className="input font-mono"
             />
           </Fld>
-          <Fld label="Teléfono">
-            <input
-              value={form.telefono}
-              onChange={(e) => set({ telefono: e.target.value })}
-              placeholder="Para contacto / WhatsApp"
-              className="input"
-            />
-          </Fld>
-        </div>
-
-        <div className="grid sm:grid-cols-2 gap-3">
-          <Fld label="Concepto / referencia">
-            <input
-              value={form.concepto}
-              onChange={(e) => set({ concepto: e.target.value })}
-              placeholder="Ej: Factura 123, evento marzo"
-              className="input"
-            />
-          </Fld>
           <Fld label="Comercial">
             <input
               value={form.comercial}
@@ -138,13 +152,49 @@ export function ModalCarteraManual({ open, cuenta, currentUser, onClose, onGuard
           </Fld>
         </div>
 
-        <Fld label="Notas">
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Fld label="Contacto de cartera">
+            <input
+              value={form.contactoNombre}
+              onChange={(e) => set({ contactoNombre: e.target.value })}
+              placeholder="Nombre"
+              className="input"
+            />
+          </Fld>
+          <Fld label="Teléfono">
+            <input
+              value={form.telefono}
+              onChange={(e) => set({ telefono: e.target.value })}
+              placeholder="Para WhatsApp"
+              className="input"
+            />
+          </Fld>
+          <Fld label="E-mail">
+            <input
+              value={form.email}
+              onChange={(e) => set({ email: e.target.value })}
+              placeholder="correo@cliente.com"
+              className="input"
+            />
+          </Fld>
+        </div>
+
+        <Fld label="Concepto / referencia">
+          <input
+            value={form.concepto}
+            onChange={(e) => set({ concepto: e.target.value })}
+            placeholder="Ej: 50% restante, evento marzo"
+            className="input"
+          />
+        </Fld>
+
+        <Fld label="Comentarios de gestión">
           <textarea
             value={form.notas}
             onChange={(e) => set({ notas: e.target.value })}
-            rows={2}
+            rows={3}
             className="input resize-none"
-            placeholder="Acuerdos de pago, observaciones…"
+            placeholder="Ej: 'Llamé el martes, dijeron que pagan el viernes', acuerdos, excusas…"
           />
         </Fld>
 
