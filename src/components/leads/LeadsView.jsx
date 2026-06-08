@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { FileText, Lock, Plus, Search, Share2, Trash2 } from 'lucide-react';
+import { DollarSign, FileText, Lock, Plus, Search, Share2, Trash2 } from 'lucide-react';
 import { PageHeader } from '../shared/PageHeader.jsx';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { EstadoBadge } from '../shared/Estado.jsx';
@@ -8,6 +8,7 @@ import { ContactActions } from '../shared/ContactActions.jsx';
 import { Confirm } from '../shared/Confirm.jsx';
 import { ModalVender } from './ModalVender.jsx';
 import { ModalPerder } from './ModalPerder.jsx';
+import { ModalSubirPagoComercial } from './ModalSubirPagoComercial.jsx';
 import { ShareModal } from '../evento/ShareModal.jsx';
 import { ESTADOS } from '../../constants.js';
 import { money, fmtFecha } from '../../utils/format.js';
@@ -20,12 +21,13 @@ const ROLES_PUEDE_BORRAR_BORRADOR = new Set([
   'asesor_comercial'
 ]);
 
-export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida, onMarcarPerdida, onNuevaVersion, onEliminar }) {
+export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida, onMarcarPerdida, onNuevaVersion, onEliminar, reloadEvents }) {
   const [search, setSearch] = useState('');
   const [filtro, setFiltro] = useState('TODOS');
   const [accion, setAccion] = useState(null);
   const [borradorAEliminar, setBorradorAEliminar] = useState(null);
   const [compartir, setCompartir] = useState(null);
+  const [pagoEv, setPagoEv] = useState(null);
 
   const filtered = useMemo(() => {
     return events
@@ -195,12 +197,21 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
                         </>
                       )}
                       {e.estado === 'VENDIDO' && (
-                        <button
-                          onClick={() => onNuevaVersion(e)}
-                          className="text-[10px] px-2.5 py-1 border border-border hover:bg-surface-sunken text-fg-muted rounded-full font-medium transition"
-                        >
-                          + Versión
-                        </button>
+                        <>
+                          <button
+                            onClick={() => setPagoEv(e)}
+                            className="text-[10px] px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full font-semibold transition active:scale-95 flex items-center gap-1"
+                            title="Subir un pago de esta cotización"
+                          >
+                            <DollarSign className="w-3 h-3" /> Subir pago
+                          </button>
+                          <button
+                            onClick={() => onNuevaVersion(e)}
+                            className="text-[10px] px-2.5 py-1 border border-border hover:bg-surface-sunken text-fg-muted rounded-full font-medium transition"
+                          >
+                            + Versión
+                          </button>
+                        </>
                       )}
                       {puedeBorrar && (
                         <button
@@ -245,6 +256,13 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
           onMarcarVendida(accion.ev, datos);
           setAccion(null);
         }}
+      />
+      <ModalSubirPagoComercial
+        open={!!pagoEv}
+        evento={pagoEv}
+        currentUser={currentUser}
+        onClose={() => setPagoEv(null)}
+        onSubido={() => { if (reloadEvents) reloadEvents(); }}
       />
       <ModalPerder
         open={accion?.tipo === 'perder'}
