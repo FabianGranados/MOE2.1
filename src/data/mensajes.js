@@ -11,6 +11,14 @@ import { supabase } from './supabase.js';
 
 const norm = (email) => String(email || '').trim().toLowerCase();
 
+// Token único por suscripción. Supabase Realtime falla con
+// "cannot add postgres_changes callbacks ... after subscribe()" si dos
+// canales comparten el mismo nombre (topic). Como la burbuja y el hilo
+// abierto escuchan el MISMO par (comercial, cliente), necesitamos que cada
+// canal tenga un nombre distinto.
+let _chanSeq = 0;
+const chanId = () => `${Date.now().toString(36)}-${(_chanSeq++).toString(36)}`;
+
 function rowToMensaje(r) {
   return {
     id: r.id,
@@ -85,7 +93,7 @@ export function suscribirHilo(comercialId, clienteEmail, canal, onNuevo) {
   if (!supabase || !comercialId || !clienteEmail) return () => {};
   const email = norm(clienteEmail);
   const canalRT = supabase
-    .channel(`mensajes-${comercialId}-${email}-${canal}`)
+    .channel(`mensajes-${comercialId}-${email}-${canal}-${chanId()}`)
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'mensajes', filter: `comercial_id=eq.${comercialId}` },
@@ -128,7 +136,7 @@ export async function fetchConversaciones(comercialId, currentUserId, canal = 'c
 export function suscribirBandejaComercial(comercialId, onCambio) {
   if (!supabase || !comercialId) return () => {};
   const canalRT = supabase
-    .channel(`bandeja-${comercialId}`)
+    .channel(`bandeja-${comercialId}-${chanId()}`)
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'mensajes', filter: `comercial_id=eq.${comercialId}` },
