@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, AlertTriangle, CalendarDays, Truck, Wrench } from 'lucide-react';
+import { ChevronLeft, ChevronRight, AlertTriangle, CalendarDays, CheckCircle2, Truck, Wrench } from 'lucide-react';
 
 // ---------- helpers de fecha (sin líos de zona horaria) ----------
 function parseYMD(s) {
@@ -92,9 +92,9 @@ const FRANJAS = [
   { key: 'manana', label: 'Mañana', detail: '9am – 12m' },
   { key: 'tarde', label: 'Tarde', detail: '1pm – 4pm' }
 ];
-// Horas exactas (cuesta +): de 6am a 9pm.
-const HORAS = Array.from({ length: 16 }, (_, i) => {
-  const h = 6 + i;
+// Horas exactas (cuesta +): las 24 horas. Algunos eventos montan o
+// desmontan de madrugada (2–3 am), así que deben estar todas disponibles.
+const HORAS = Array.from({ length: 24 }, (_, h) => {
   const hh = String(h).padStart(2, '0') + ':00';
   const ampm = h < 12 ? 'am' : 'pm';
   const h12 = h % 12 === 0 ? 12 : h % 12;
@@ -158,7 +158,7 @@ function SelectorHora({ opcion, hora, onChange }) {
 }
 
 // ---------- bloque montaje / desmontaje ----------
-function BloqueLogistica({ Icon, titulo, sub, fecha, opcionFecha, fechaDefault, fechaAlterna, labelDefault, labelAlterna, opcion, hora, onChange }) {
+function BloqueLogistica({ Icon, titulo, sub, fecha, opcionFecha, fechaDefault, fechaAlterna, labelDefault, labelAlterna, opcion, hora, onChange, nota }) {
   const [verCal, setVerCal] = useState(false);
   const esOtra = fecha && fecha !== fechaDefault && fecha !== fechaAlterna;
   return (
@@ -185,6 +185,14 @@ function BloqueLogistica({ Icon, titulo, sub, fecha, opcionFecha, fechaDefault, 
         <input type="date" min={HOY} value={fecha || ''} onChange={(e) => onChange({ fecha: e.target.value })} className="input" />
       )}
       <SelectorHora opcion={opcion} hora={hora} onChange={onChange} />
+      {nota && (
+        <div className={`text-[10px] flex gap-1.5 ${nota.tono === 'warn' ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+          {nota.tono === 'warn'
+            ? <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+            : <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />}
+          <span>{nota.texto}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -207,11 +215,21 @@ function ChipFecha({ activo, onClick, children }) {
  * Escribe sobre los mismos campos del formulario del cotizador, así que el
  * envío al comercial no cambia.
  */
-export function PlanificadorEvento({ form, set, dias, onDias }) {
+export function PlanificadorEvento({ form, set, dias, onDias, mostrarDias = true }) {
   const inicio = form.fechaEvento;
   const fin = inicio ? addDays(inicio, dias) : '';
   const montajeDefault = inicio ? addDays(inicio, -1) : '';
   const desmontajeDefault = fin ? addDays(fin, 1) : '';
+
+  // Aviso sobre el montaje un día antes: la tarde no suele tener costo
+  // (sujeto a disponibilidad); la mañana cuenta como un día más de alquiler.
+  const montajeEsDiaAntes = form.montajeFecha && form.montajeFecha === montajeDefault;
+  const notaMontaje =
+    montajeEsDiaAntes && form.montajeOpcion === 'tarde'
+      ? { tono: 'ok', texto: 'Montar en la tarde del día anterior normalmente no tiene costo extra (sujeto a disponibilidad).' }
+      : montajeEsDiaAntes && form.montajeOpcion === 'manana'
+        ? { tono: 'warn', texto: 'Montar en la mañana del día anterior suele contar como un día adicional de alquiler. Tu comercial lo confirma.' }
+        : null;
 
   // Defaults de montaje/desmontaje cuando ya hay fecha y aún no se han tocado.
   useEffect(() => {
@@ -233,6 +251,7 @@ export function PlanificadorEvento({ form, set, dias, onDias }) {
       </div>
 
       {/* Días de alquiler */}
+      {mostrarDias && (
       <div>
         <div className="text-[11px] font-semibold text-fg mb-1.5">¿Cuántos días lo necesitas?</div>
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -259,6 +278,7 @@ export function PlanificadorEvento({ form, set, dias, onDias }) {
           <span className="text-[11px] text-fg-muted">día{dias !== 1 ? 's' : ''}</span>
         </div>
       </div>
+      )}
 
       {/* Resumen del rango */}
       {inicio && (
@@ -279,6 +299,7 @@ export function PlanificadorEvento({ form, set, dias, onDias }) {
             fecha={form.montajeFecha} fechaDefault={montajeDefault} fechaAlterna={inicio}
             labelDefault="Un día antes" labelAlterna="El mismo día"
             opcion={form.montajeOpcion} hora={form.montajeHora}
+            nota={notaMontaje}
             onChange={(p) => set({
               montajeFecha: p.fecha ?? form.montajeFecha,
               montajeOpcion: p.opcion ?? form.montajeOpcion,

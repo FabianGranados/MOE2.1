@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Calendar, CheckCircle2, ChevronRight, Clock,
-  FileSignature, MapPin, Sparkles, ThumbsUp, Upload, Eye, Loader2
+  FileSignature, MapPin, Sparkles, ThumbsUp, Upload, Eye, Loader2, ShoppingBag
 } from 'lucide-react';
 import { money, fmtFechaLarga, diasHasta } from '../../utils/format.js';
 import { calcTotal } from '../../utils/calculos.js';
@@ -68,7 +68,7 @@ function useOSMap(events) {
   return map;
 }
 
-export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirmarOS, onSubirPago }) {
+export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirmarOS, onSubirPago, onIrCatalogo }) {
   const firstName = (currentUser?.nombre || 'Cliente').split(' ')[0];
   const osMap = useOSMap(events);
 
@@ -83,20 +83,39 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
   const cerradas = useMemo(() => eventos.filter((e) => e.estado === 'PERDIDO'), [eventos]);
   const sinNada = porConfirmar.length === 0 && confirmadas.length === 0 && cerradas.length === 0;
 
+  // Saldo pendiente total de los eventos confirmados (total − pagos validados).
+  const saldoPendiente = useMemo(
+    () => confirmadas.reduce((s, ev) => s + Math.max(0, calcTotal(ev) - pagadoValidado(ev)), 0),
+    [confirmadas]
+  );
+
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Bienvenido, {firstName}</h1>
-        <p className="text-xs text-fg-muted mt-0.5">Este es el resumen de tus eventos con Decolounge.</p>
+        <h1 className="text-xl font-semibold tracking-tight">Mis cotizaciones</h1>
+        <p className="text-xs text-fg-muted mt-0.5">Hola {firstName}, aquí apruebas cotizaciones, firmas tu orden de servicio y subes pagos.</p>
       </div>
+
+      {!sinNada && (
+        <div className="grid grid-cols-3 gap-2.5">
+          <Kpi label="Por aprobar" valor={porConfirmar.length} tono={porConfirmar.length ? 'amber' : 'muted'} />
+          <Kpi label="Confirmados" valor={confirmadas.length} tono={confirmadas.length ? 'emerald' : 'muted'} />
+          <Kpi label="Saldo pendiente" valor={money(saldoPendiente)} tono={saldoPendiente ? 'amber' : 'muted'} pequeno />
+        </div>
+      )}
 
       {sinNada && (
         <div className="card p-10 text-center">
           <Sparkles className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
           <div className="text-sm font-semibold mb-1">Aún no tienes cotizaciones</div>
-          <div className="text-xs text-fg-muted">
-            Cuando Decolounge te envíe una cotización aparecerá acá.
+          <div className="text-xs text-fg-muted mb-4">
+            Arma tu pedido desde el catálogo y tu comercial te enviará la cotización aquí.
           </div>
+          {onIrCatalogo && (
+            <button onClick={onIrCatalogo} className="btn-primary">
+              <ShoppingBag className="w-4 h-4" /> Explorar catálogo
+            </button>
+          )}
         </div>
       )}
 
@@ -160,6 +179,20 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
           </div>
         </details>
       )}
+    </div>
+  );
+}
+
+function Kpi({ label, valor, tono = 'muted', pequeno = false }) {
+  const tonos = {
+    amber: 'text-amber-600 dark:text-amber-400',
+    emerald: 'text-emerald-600 dark:text-emerald-400',
+    muted: 'text-fg'
+  };
+  return (
+    <div className="card p-3 text-center">
+      <div className={`font-bold tabular-nums ${pequeno ? 'text-base' : 'text-2xl'} ${tonos[tono]}`}>{valor}</div>
+      <div className="text-[10px] uppercase tracking-wider text-fg-muted font-semibold mt-0.5">{label}</div>
     </div>
   );
 }

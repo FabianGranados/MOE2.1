@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { LayoutDashboard, ShoppingBag, ShoppingCart, User } from 'lucide-react';
 import { PortalSidebar } from './PortalSidebar.jsx';
+import { PortalBottomNav } from './PortalBottomNav.jsx';
 import { PortalTopbar } from './PortalTopbar.jsx';
 import { MiPanelView } from './MiPanelView.jsx';
 import { EventoDetalleCliente } from './EventoDetalleCliente.jsx';
@@ -18,7 +19,10 @@ import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const { theme, toggle: toggleTheme } = useTheme();
   const catalogoApi = useCatalogo();
-  const [section, setSection] = useState('catalogo');
+  // Arranca en "Mis cotizaciones" si ya tiene alguna; si no, en el catálogo.
+  const [section, setSection] = useState(() =>
+    (events || []).some((e) => e.finalizado !== false) ? 'panel' : 'catalogo'
+  );
   const [activeId, setActiveId] = useState(null);
   const [firmandoOSId, setFirmandoOSId] = useState(null);
   const [subirPagoId, setSubirPagoId] = useState(null);
@@ -46,12 +50,18 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const clearCart = () => setCarrito([]);
   const totalCarrito = carrito.reduce((s, c) => s + c.cantidad, 0);
 
+  // Cotizaciones esperando la confirmación del cliente (para el badge).
+  const porAprobar = useMemo(
+    () => (events || []).filter((e) => e.finalizado !== false && e.estado === 'EN ESPERA').length,
+    [events]
+  );
+
   const MENU = useMemo(() => [
-    { key: 'catalogo',  label: 'Catálogo',  icon: ShoppingBag },
-    { key: 'panel',     label: 'Mi panel',  icon: LayoutDashboard },
-    { key: 'pedido',    label: 'Mi pedido', icon: ShoppingCart, badge: totalCarrito || undefined },
-    { key: 'cuenta',    label: 'Mi cuenta', icon: User }
-  ], [totalCarrito]);
+    { key: 'panel',     label: 'Mis cotizaciones', short: 'Cotizaciones', icon: LayoutDashboard, badge: porAprobar || undefined },
+    { key: 'catalogo',  label: 'Catálogo',         short: 'Catálogo',     icon: ShoppingBag },
+    { key: 'pedido',    label: 'Mi pedido',        short: 'Pedido',       icon: ShoppingCart, badge: totalCarrito || undefined },
+    { key: 'cuenta',    label: 'Mi cuenta',        short: 'Cuenta',       icon: User }
+  ], [totalCarrito, porAprobar]);
 
   const navigateTo = (k) => {
     setSection(k);
@@ -124,7 +134,6 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
         <PortalTopbar
           currentUser={currentUser}
           onLogout={onLogout}
-          onOpenMenu={() => setMenuOpen(true)}
           theme={theme}
           onToggleTheme={toggleTheme}
         />
@@ -153,6 +162,7 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
                   onOpen={openEvento}
                   onFirmarOS={onFirmarOS}
                   onSubirPago={onSubirPago}
+                  onIrCatalogo={() => navigateTo('catalogo')}
                 />
               )}
               {section === 'panel' && !firmandoEv && activeEv && (
@@ -193,6 +203,8 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
           </ErrorBoundary>
         </main>
       </div>
+
+      <PortalBottomNav menu={MENU} section={section} onNavigate={navigateTo} />
 
       <ModalSubirPago
         open={!!subirPagoEv}

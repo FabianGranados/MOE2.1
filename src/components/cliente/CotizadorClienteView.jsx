@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { usePersistedState } from '../../hooks/usePersistedState.js';
 import { toast } from 'sonner';
-import { CheckCircle2, ChevronDown, Clock, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Truck, Trash2, UserCheck } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ChevronDown, Clock, Info, Loader2, Minus, Package, Plus, Send, ShoppingCart, Truck, Trash2, UserCheck } from 'lucide-react';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
@@ -202,6 +202,43 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, setDiasT
         </div>
       )}
 
+      {carrito.length > 0 && (
+        <div className="card p-4 border-brand/40 space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="w-7 h-7 rounded-full bg-brand/15 text-brand flex items-center justify-center flex-shrink-0">
+              <CalendarDays className="w-4 h-4" />
+            </span>
+            <span className="text-[15px] font-bold text-fg">¿Cuántos días necesitas el mobiliario?</span>
+          </div>
+          <p className="text-[12px] text-fg-muted">Aplica a todo tu pedido. El alquiler se cobra por día; si es solo para el evento, deja 1.</p>
+          <div className="flex items-center gap-2 flex-wrap pt-1">
+            {[1, 2, 3, 4, 5].map((n) => {
+              const activo = (form.diasAlquiler || 1) === n;
+              return (
+                <button
+                  key={n}
+                  onClick={() => set({ diasAlquiler: n })}
+                  className={`w-12 h-12 rounded-xl text-base font-bold border transition active:scale-95 ${activo ? 'border-brand bg-brand text-white shadow-sm' : 'border-border text-fg-muted hover:border-fg-subtle'}`}
+                >
+                  {n}
+                </button>
+              );
+            })}
+            <input
+              type="number"
+              min={1}
+              inputMode="numeric"
+              value={form.diasAlquiler || 1}
+              onChange={(e) => { const v = parseInt(e.target.value, 10); if (!Number.isNaN(v) && v >= 1) set({ diasAlquiler: Math.min(60, v) }); }}
+              onFocus={(e) => e.target.select()}
+              className="w-16 h-12 text-center text-base font-bold border border-border rounded-xl bg-transparent focus:outline-none focus:border-brand [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              aria-label="Días de alquiler"
+            />
+            <span className="text-[12px] text-fg-muted">día{(form.diasAlquiler || 1) !== 1 ? 's' : ''}</span>
+          </div>
+        </div>
+      )}
+
       {carrito.length === 0 ? (
         <EmptyState
           icon={ShoppingCart}
@@ -286,6 +323,7 @@ export function CotizadorClienteView({ currentUser, carrito, updateQty, setDiasT
                 set={set}
                 dias={form.diasAlquiler || 1}
                 onDias={(n) => set({ diasAlquiler: Math.min(60, Math.max(1, Number(n) || 1)) })}
+                mostrarDias={false}
               />
 
               <div className="grid grid-cols-2 gap-2 pt-1">

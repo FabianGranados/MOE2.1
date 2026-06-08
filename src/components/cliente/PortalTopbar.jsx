@@ -1,17 +1,10 @@
-import { LogOut, Menu, Moon, Sun } from 'lucide-react';
+import { LogOut, Moon, Sun } from 'lucide-react';
 
-export function PortalTopbar({ currentUser, onLogout, onOpenMenu, theme, onToggleTheme }) {
+export function PortalTopbar({ currentUser, onLogout, theme, onToggleTheme }) {
   const firstName = (currentUser.nombre || currentUser.email || 'Cliente').split(' ')[0];
   return (
     <header className="sticky top-0 z-20 h-16 bg-surface/80 backdrop-blur-xl border-b border-border px-4 md:px-8 flex items-center justify-between">
       <div className="flex items-center gap-3 min-w-0">
-        <button
-          onClick={onOpenMenu}
-          className="md:hidden btn-icon"
-          aria-label="Abrir menú"
-        >
-          <Menu className="w-5 h-5 text-fg" />
-        </button>
         <div className="min-w-0">
           <div className="text-[11px] text-fg-muted">Bienvenido,</div>
           <div className="text-sm font-semibold text-fg tracking-tight truncate">
