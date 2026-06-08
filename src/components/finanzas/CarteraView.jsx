@@ -8,7 +8,7 @@ import { money, fmtFechaCorta, diasHasta } from '../../utils/format.js';
 import {
   fetchCarteraManual, marcarPagadaCarteraManual, eliminarCarteraManual
 } from '../../data/carteraManual.js';
-import { fetchAll as fetchClientes } from '../../data/clientes.js';
+import { fetchAll as fetchClientes, actualizarCliente } from '../../data/clientes.js';
 import { ModalCarteraManual } from './ModalCarteraManual.jsx';
 import { ModalCreditoCliente } from './ModalCreditoCliente.jsx';
 import { Confirm } from '../shared/Confirm.jsx';
@@ -328,9 +328,19 @@ function TabClientesCredito({ currentUser, puedeGestionar }) {
   const [busqueda, setBusqueda] = useState('');
   const [filtro, setFiltro] = useState('todos');
   const [editando, setEditando] = useState(undefined);
+  const [aQuitar, setAQuitar] = useState(null);
 
   const reload = async () => setClientes(await fetchClientes());
   useEffect(() => { reload(); }, []);
+
+  // "Quitar de cartera" = marcar sin_credito (sale de este listado). NO borra
+  // el cliente del maestro; sigue existiendo para cotizaciones, etc.
+  const confirmarQuitar = async () => {
+    const res = await actualizarCliente(aQuitar.id, { estadoCredito: 'sin_credito' }, currentUser, 'Quitado del listado de cartera');
+    setAQuitar(null);
+    if (!res.ok) return toast.error('No se pudo quitar', { description: res.error });
+    toast.success('Cliente quitado de cartera'); reload();
+  };
 
   // Solo los que tienen crédito (entran automáticamente desde el maestro).
   const conCredito = useMemo(
@@ -405,7 +415,8 @@ function TabClientesCredito({ currentUser, puedeGestionar }) {
       ) : (
         <div className="card divide-y divide-border overflow-hidden">
           {visibles.map((c) => (
-            <FilaCredito key={c.id} cliente={c} onEditar={() => puedeGestionar && setEditando(c)} puedeGestionar={puedeGestionar} />
+            <FilaCredito key={c.id} cliente={c} puedeGestionar={puedeGestionar}
+              onEditar={() => puedeGestionar && setEditando(c)} onQuitar={() => setAQuitar(c)} />
           ))}
         </div>
       )}
@@ -417,11 +428,20 @@ function TabClientesCredito({ currentUser, puedeGestionar }) {
         onClose={() => setEditando(undefined)}
         onGuardado={reload}
       />
+      <Confirm
+        open={!!aQuitar}
+        onCancel={() => setAQuitar(null)}
+        onConfirm={confirmarQuitar}
+        title={aQuitar ? `¿Quitar a ${aQuitar.razonSocial} de cartera?` : ''}
+        description="Saldrá del listado de clientes con crédito (queda como “sin crédito”). El cliente NO se borra del maestro; podrás volver a darle crédito cuando quieras."
+        confirmLabel="Quitar de cartera"
+        tone="danger"
+      />
     </div>
   );
 }
 
-function FilaCredito({ cliente: c, onEditar, puedeGestionar }) {
+function FilaCredito({ cliente: c, onEditar, onQuitar, puedeGestionar }) {
   const est = ESTADO_CREDITO[c.estadoCredito] || ESTADO_CREDITO.sin_credito;
   const diasVence = c.fechaVencimientoCredito ? diasHasta(c.fechaVencimientoCredito) : null;
   const tel = (c.contactoCarteraTelefono || c.contactoPrincipalTelefono || '').replace(/\D/g, '');
@@ -465,7 +485,12 @@ function FilaCredito({ cliente: c, onEditar, puedeGestionar }) {
           </a>
         )}
         {puedeGestionar && (
-          <button onClick={onEditar} className="btn-icon" title="Gestionar crédito"><Pencil className="w-3.5 h-3.5" /></button>
+          <>
+            <button onClick={onEditar} className="btn-icon" title="Gestionar crédito"><Pencil className="w-3.5 h-3.5" /></button>
+            <button onClick={(e) => { e.stopPropagation(); onQuitar(); }} className="btn-icon hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400" title="Quitar de cartera (no borra el cliente)">
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </>
         )}
       </div>
     </div>
