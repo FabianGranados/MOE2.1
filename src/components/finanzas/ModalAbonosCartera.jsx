@@ -23,7 +23,8 @@ export function ModalAbonosCartera({ open, cuenta, abonos = [], currentUser, onC
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  const abonado = useMemo(() => abonos.reduce((a, x) => a + x.monto, 0), [abonos]);
+  // Solo los abonos APLICADOS bajan el saldo; los pendientes esperan validación.
+  const abonado = useMemo(() => abonos.filter((x) => x.estado === 'aplicado').reduce((a, x) => a + x.monto, 0), [abonos]);
   const saldo = Math.max(0, (cuenta?.monto || 0) - abonado);
 
   useEffect(() => {
@@ -94,7 +95,11 @@ export function ModalAbonosCartera({ open, cuenta, abonos = [], currentUser, onC
             {abonos.map((a) => (
               <div key={a.id} className="px-3 py-2 flex items-center gap-2 text-[12px]">
                 <div className="flex-1 min-w-0">
-                  <div className="font-semibold tabular-nums">{money(a.monto)}</div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold tabular-nums">{money(a.monto)}</span>
+                    {a.estado === 'pendiente' && <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30">Por validar</span>}
+                    {a.estado === 'rechazado' && <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300 border border-red-200 dark:border-red-500/30">Rechazado</span>}
+                  </div>
                   <div className="text-[10px] text-fg-muted truncate">
                     {fmtFechaCorta(a.fecha)}{a.metodo ? ` · ${a.metodo}` : ''}{a.banco ? ` · ${a.banco}` : ''}{a.referencia ? ` · ${a.referencia}` : ''}
                   </div>

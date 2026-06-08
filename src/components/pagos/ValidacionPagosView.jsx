@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle, ArrowDownUp, CheckCircle2, ChevronRight, Clock, FileText,
-  Pause, Search, ShieldCheck, X, XCircle
+  Pause, Search, ShieldCheck, Wallet, X, XCircle
 } from 'lucide-react';
 import { PageHeader } from '../shared/PageHeader.jsx';
 import { EmptyState } from '../shared/EmptyState.jsx';
@@ -9,6 +9,7 @@ import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
 import { resolverPago } from '../../data/pagos.js';
+import { fetchAbonosPendientes, aplicarAbono, rechazarAbono } from '../../data/carteraManual.js';
 import { audit } from '../../data/audit.js';
 
 const FILTROS = [
@@ -18,6 +19,7 @@ const FILTROS = [
 ];
 
 export function ValidacionPagosView({ events, currentUser, reloadEvents }) {
+  const [modo, setModo] = useState('eventos'); // 'eventos' | 'cartera'
   const [filtro, setFiltro] = useState('pendiente');
   const [busqueda, setBusqueda] = useState('');
   const [orden, setOrden] = useState('desc'); // 'desc' = más nuevos primero, 'asc' = más antiguos primero
@@ -94,6 +96,21 @@ export function ValidacionPagosView({ events, currentUser, reloadEvents }) {
         eyebrow={<><ShieldCheck className="w-3.5 h-3.5" /> Contabilidad</>}
       />
 
+      {/* Origen del pago: eventos (portal) o abonos de cartera (comercial) */}
+      <div className="flex gap-2 border-b border-border mb-5">
+        <button onClick={() => setModo('eventos')}
+          className={`px-4 py-2 text-sm font-semibold flex items-center gap-2 border-b-2 -mb-px transition ${modo === 'eventos' ? 'border-brand text-brand' : 'border-transparent text-fg-muted hover:text-fg'}`}>
+          <ShieldCheck className="w-4 h-4" /> Pagos de eventos
+        </button>
+        <button onClick={() => setModo('cartera')}
+          className={`px-4 py-2 text-sm font-semibold flex items-center gap-2 border-b-2 -mb-px transition ${modo === 'cartera' ? 'border-brand text-brand' : 'border-transparent text-fg-muted hover:text-fg'}`}>
+          <Wallet className="w-4 h-4" /> Abonos de cartera
+        </button>
+      </div>
+
+      {modo === 'cartera' && <AbonosCarteraInbox currentUser={currentUser} />}
+
+      {modo === 'eventos' && (<>
       {/* Filtros con contadores */}
       <div className="card p-3 mb-5 flex flex-wrap gap-2">
         {FILTROS.map((f) => (
@@ -179,7 +196,115 @@ export function ValidacionPagosView({ events, currentUser, reloadEvents }) {
           onConfirm={ejecutarAccion}
         />
       )}
+      </>)}
     </div>
+  );
+}
+
+// =====================================================================
+// Bandeja de abonos de cartera por validar (los sube el comercial)
+// =====================================================================
+function AbonosCarteraInbox({ currentUser }) {
+  const [pendientes, setPendientes] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [rechazando, setRechazando] = useState(null); // abono a rechazar
+  const [motivo, setMotivo] = useState('');
+
+  const reload = async () => {
+    setCargando(true);
+    setPendientes(await fetchAbonosPendientes());
+    setCargando(false);
+  };
+  useEffect(() => { reload(); }, []);
+
+  const aprobar = async (a) => {
+    const res = await aplicarAbono(a.id, a.carteraId, currentUser);
+    if (!res.ok) return toast.error('No se pudo aplicar', { description: res.error });
+    toast.success('Abono aplicado · baja el saldo del cliente');
+    reload();
+  };
+  const confirmarRechazo = async () => {
+    const a = rechazando;
+    const res = await rechazarAbono(a.id, a.carteraId, motivo.trim() || null, currentUser);
+    setRechazando(null); setMotivo('');
+    if (!res.ok) return toast.error('No se pudo rechazar', { description: res.error });
+    toast.success('Abono rechazado'); reload();
+  };
+
+  if (cargando) return <div className="card p-8 text-center text-[12px] text-fg-muted">Cargando…</div>;
+  if (pendientes.length === 0) {
+    return (
+      <EmptyState icon={CheckCircle2} title="Sin abonos por validar"
+        description="Cuando el comercial suba un pago de un cliente, aparecerá aquí para que lo revises contra el banco." />
+    );
+  }
+
+  return (
+    <>
+      <ul className="space-y-3">
+        {pendientes.map((a) => (
+          <li key={a.id} className="card p-4">
+            <div className="flex items-start gap-4">
+              {a.soporte ? (
+                <a href={a.soporte} target="_blank" rel="noopener noreferrer"
+                  className="w-20 h-20 rounded-lg overflow-hidden bg-surface-sunken flex-shrink-0 border border-border hover:border-brand/40">
+                  <img src={a.soporte} alt="" className="w-full h-full object-cover" />
+                </a>
+              ) : (
+                <div className="w-20 h-20 rounded-lg bg-surface-sunken flex items-center justify-center flex-shrink-0 border border-dashed border-border">
+                  <FileText className="w-6 h-6 text-fg-subtle" />
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-baseline gap-2 flex-wrap mb-1">
+                  <span className="text-2xl font-bold font-mono">{money(a.monto)}</span>
+                  {a.metodo && <span className="chip bg-surface-sunken text-fg-muted border-border">{a.metodo}</span>}
+                </div>
+                <div className="text-xs text-fg-muted space-y-0.5">
+                  <div><strong>{a.cuenta?.clienteNombre || 'Cliente'}</strong>
+                    {a.cuenta?.numeroFactura ? ` · FAC ${a.cuenta.numeroFactura}` : a.cuenta?.numeroCotizacion ? ` · ${a.cuenta.numeroCotizacion}` : ''}
+                  </div>
+                  <div className="flex flex-wrap gap-x-3">
+                    <span>📅 {fmtFechaCorta(a.fecha)}</span>
+                    {a.banco && <span>🏦 {a.banco}</span>}
+                    {a.referencia && <span>Ref: <span className="font-mono">{a.referencia}</span></span>}
+                  </div>
+                  {a.cuenta && <div className="text-[11px]">Deuda de la cuenta: <strong>{money(a.cuenta.monto)}</strong></div>}
+                  {a.notas && <div className="text-[11px] text-fg-subtle italic">📝 {a.notas}</div>}
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5 flex-shrink-0">
+                <button onClick={() => aprobar(a)} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-full flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5" /> Aplicar
+                </button>
+                <button onClick={() => { setRechazando(a); setMotivo(''); }} className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-full flex items-center gap-1">
+                  <XCircle className="w-3.5 h-3.5" /> Rechazar
+                </button>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {rechazando && (
+        <Modal open onClose={() => setRechazando(null)} title="Rechazar abono"
+          subtitle={`${rechazando.cuenta?.clienteNombre || ''} · ${money(rechazando.monto)}`}>
+          <div className="space-y-4">
+            <Fld label="Motivo (obligatorio)" required>
+              <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3}
+                placeholder="ej. La plata no entró al banco" className="input resize-none" />
+            </Fld>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setRechazando(null)} className="btn-ghost">Cancelar</button>
+              <button onClick={confirmarRechazo} disabled={!motivo.trim()}
+                className="px-4 py-2 rounded-full text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50">
+                Rechazar
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 

@@ -12,6 +12,7 @@ import { fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
 import { TIPOS_DOCUMENTO } from '../../data/clientes.js';
 import { fetchComercialesDisponibles } from '../../data/pedidos.js';
 import { ModalInvitarPortal } from './ModalInvitarPortal.jsx';
+import { CarteraClienteSection } from './CarteraClienteSection.jsx';
 
 const ROLES_PUEDE_INVITAR_PORTAL = new Set([
   'gerencia_general',
@@ -195,6 +196,11 @@ export function ClienteDetalle({ cliente, currentUser, onClose, onUpdate, fetchH
           <p className="text-sm whitespace-pre-wrap">{cliente.comentarios}</p>
         </Card>
       )}
+
+      {/* Cartera del cliente (cuentas por cobrar + registrar pago) */}
+      <div className="mb-4">
+        <CarteraClienteSection cliente={cliente} currentUser={currentUser} />
+      </div>
 
       {/* Documentos */}
       <Card title="Documentos del cliente" icon={FileText} className="mb-4">

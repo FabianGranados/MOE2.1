@@ -122,6 +122,9 @@ function rowToAbono(r) {
     banco: r.banco || '',
     referencia: r.referencia || '',
     notas: r.notas || '',
+    estado: r.estado || 'aplicado',
+    soporte: r.soporte || '',
+    motivoRechazo: r.motivo_rechazo || '',
     creadoEn: r.creado_en
   };
 }
@@ -142,12 +145,12 @@ export async function fetchAbonosPorCuenta() {
   return map;
 }
 
-// Recalcula si la cuenta quedó saldada (saldo <= 0) tras un cambio de abonos.
+// Recalcula si la cuenta quedó saldada. SOLO cuentan los abonos 'aplicado'.
 async function recalcularEstado(carteraId) {
   if (!supabase || !carteraId) return;
   const [{ data: cuenta }, { data: abonos }] = await Promise.all([
     supabase.from('cartera_manual').select('monto').eq('id', carteraId).maybeSingle(),
-    supabase.from('cartera_abonos').select('monto').eq('cartera_id', carteraId)
+    supabase.from('cartera_abonos').select('monto').eq('cartera_id', carteraId).eq('estado', 'aplicado')
   ]);
   if (!cuenta) return;
   const abonado = (abonos || []).reduce((a, r) => a + (Number(r.monto) || 0), 0);
@@ -162,7 +165,9 @@ async function recalcularEstado(carteraId) {
     .eq('id', carteraId);
 }
 
-export async function crearAbono({ carteraId, monto, fecha, metodo, banco, referencia, notas }, currentUser) {
+// estado: 'aplicado' (contabilidad, baja el saldo de una) | 'pendiente'
+// (comercial, espera validación). soporte = comprobante en dataURL.
+export async function crearAbono({ carteraId, monto, fecha, metodo, banco, referencia, notas, estado = 'aplicado', soporte }, currentUser) {
   if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
   if (!carteraId || !(Number(monto) > 0)) return { ok: false, error: 'El monto del abono es obligatorio.' };
   const { data, error } = await supabase
@@ -175,13 +180,42 @@ export async function crearAbono({ carteraId, monto, fecha, metodo, banco, refer
       banco: banco?.trim() || null,
       referencia: referencia?.trim() || null,
       notas: notas?.trim() || null,
-      creado_por: currentUser?.id || null
+      estado,
+      soporte: soporte || null,
+      subido_por_rol: currentUser?.rol || null,
+      creado_por: currentUser?.id || null,
+      validado_por: estado === 'aplicado' ? (currentUser?.id || null) : null,
+      validado_en: estado === 'aplicado' ? new Date().toISOString() : null
     })
     .select()
     .single();
   if (error) return { ok: false, error: error.message };
-  await recalcularEstado(carteraId);
+  if (estado === 'aplicado') await recalcularEstado(carteraId);
   return { ok: true, data: rowToAbono(data) };
+}
+
+// Contabilidad aprueba un abono pendiente → se aplica y baja el saldo.
+export async function aplicarAbono(abonoId, carteraId, currentUser) {
+  if (!supabase || !abonoId) return { ok: false, error: 'DATOS_INCOMPLETOS' };
+  const { error } = await supabase
+    .from('cartera_abonos')
+    .update({ estado: 'aplicado', validado_por: currentUser?.id || null, validado_en: new Date().toISOString(), motivo_rechazo: null })
+    .eq('id', abonoId);
+  if (error) return { ok: false, error: error.message };
+  await recalcularEstado(carteraId);
+  return { ok: true };
+}
+
+// Contabilidad rechaza un abono pendiente (no baja el saldo).
+export async function rechazarAbono(abonoId, carteraId, motivo, currentUser) {
+  if (!supabase || !abonoId) return { ok: false, error: 'DATOS_INCOMPLETOS' };
+  const { error } = await supabase
+    .from('cartera_abonos')
+    .update({ estado: 'rechazado', motivo_rechazo: motivo || null, validado_por: currentUser?.id || null, validado_en: new Date().toISOString() })
+    .eq('id', abonoId);
+  if (error) return { ok: false, error: error.message };
+  await recalcularEstado(carteraId);
+  return { ok: true };
 }
 
 export async function eliminarAbono(abonoId, carteraId) {
@@ -190,4 +224,39 @@ export async function eliminarAbono(abonoId, carteraId) {
   if (error) return { ok: false, error: error.message };
   await recalcularEstado(carteraId);
   return { ok: true };
+}
+
+// Bandeja de contabilidad: abonos PENDIENTES de validar, con datos de su cuenta.
+export async function fetchAbonosPendientes() {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('cartera_abonos')
+    .select('*, cuenta:cartera_manual(id, cliente_nombre, numero_doc, numero_factura, numero_cotizacion, monto)')
+    .eq('estado', 'pendiente')
+    .order('creado_en', { ascending: true });
+  if (error) { console.warn('[carteraManual.fetchAbonosPendientes]', error.message); return []; }
+  return (data || []).map((r) => ({
+    ...rowToAbono(r),
+    cuenta: r.cuenta ? {
+      id: r.cuenta.id,
+      clienteNombre: r.cuenta.cliente_nombre || '',
+      numeroDoc: r.cuenta.numero_doc || '',
+      numeroFactura: r.cuenta.numero_factura || '',
+      numeroCotizacion: r.cuenta.numero_cotizacion || '',
+      monto: Number(r.cuenta.monto) || 0
+    } : null
+  }));
+}
+
+// Cuentas por cobrar de un cliente (para que el comercial registre pagos).
+export async function fetchCarteraDeCliente(clienteId) {
+  if (!supabase || !clienteId) return [];
+  const { data, error } = await supabase
+    .from('cartera_manual')
+    .select('*')
+    .eq('cliente_id', clienteId)
+    .eq('estado', 'pendiente')
+    .order('fecha_vencimiento', { ascending: true });
+  if (error) { console.warn('[carteraManual.fetchCarteraDeCliente]', error.message); return []; }
+  return (data || []).map(rowToCuenta);
 }

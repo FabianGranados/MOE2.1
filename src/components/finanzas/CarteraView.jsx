@@ -130,13 +130,15 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
     fetchComercialesDisponibles().then(setComerciales);
   }, []);
 
-  // saldo = monto − suma(abonos); saldada si estado pagada o saldo<=0.
+  // saldo = monto − suma(abonos APLICADOS); saldada si estado pagada o saldo<=0.
   const cuentas = useMemo(() => manuales.map((m) => {
     const dias = m.fechaVencimiento ? diasHasta(m.fechaVencimiento) : null;
-    const abonado = (abonosMap[m.id] || []).reduce((a, x) => a + x.monto, 0);
+    const lista = abonosMap[m.id] || [];
+    const abonado = lista.filter((x) => x.estado === 'aplicado').reduce((a, x) => a + x.monto, 0);
+    const porValidar = lista.filter((x) => x.estado === 'pendiente').length;
     const saldo = Math.max(0, m.monto - abonado);
     const saldada = m.estado === 'pagada' || saldo <= 0;
-    return { ...m, dias, semaforo: semaforoPago(dias), abonado, saldo, saldada };
+    return { ...m, dias, semaforo: semaforoPago(dias), abonado, porValidar, saldo, saldada };
   }), [manuales, abonosMap]);
 
   const pendientes = useMemo(() => cuentas.filter((c) => !c.saldada), [cuentas]);
@@ -301,6 +303,11 @@ function FilaCobrar({ cuenta, puedeGestionar, onAbonos, onEditar, onEliminar }) 
           {saldada
             ? <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30">Saldada</span>
             : <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${s.chip}`}>{s.label}</span>}
+          {cuenta.porValidar > 0 && (
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300 border-sky-200 dark:border-sky-500/30">
+              {cuenta.porValidar} por validar
+            </span>
+          )}
         </div>
         <div className="text-[13px] font-semibold truncate mt-1">{cuenta.clienteNombre}</div>
         <div className="text-[11px] text-fg-muted truncate">
