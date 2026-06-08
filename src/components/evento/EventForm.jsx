@@ -804,15 +804,13 @@ function TabLogistica({ ev, set, bloqueado }) {
         </div>
       </Section>
 
-      <Section title="🚚 Montaje y recogida" hint="La misma vista que usa el cliente">
-        {ev.fechaEvento ? (
-          <PlanificadorLogistica ev={ev} set={set} />
-        ) : (
-          <div className="text-[12px] text-fg-muted bg-surface-sunken rounded-lg p-3">
-            Define primero la <strong>fecha del evento</strong> (pestaña Comercial) para planear montaje y recogida.
-          </div>
-        )}
-      </Section>
+      {ev.fechaEvento ? (
+        <PlanificadorLogistica ev={ev} set={set} />
+      ) : (
+        <div className="text-[12px] text-fg-muted bg-surface-sunken rounded-lg p-3">
+          Define primero la <strong>fecha del evento</strong> (pestaña Comercial) para planear montaje y recogida.
+        </div>
+      )}
     </fieldset>
   );
 }
