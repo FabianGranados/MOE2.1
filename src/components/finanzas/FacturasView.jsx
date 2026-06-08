@@ -152,7 +152,7 @@ export function FacturasView({ events, currentUser, onOpenEvento, onReloadEvents
       {/* Tabs */}
       <div className="flex items-center flex-wrap gap-2 border-b border-border">
         {TABS.map((t) => {
-          const { Icon } = t;
+          const { icon: Icon } = t;
           const count = t.key === 'por_facturar' ? stats.cantidadPorFacturar
             : t.key === 'facturadas' ? stats.cantidadFacturadas
             : stats.cantidadConSaldo;
