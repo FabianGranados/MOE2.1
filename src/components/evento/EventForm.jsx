@@ -52,32 +52,6 @@ export function EventForm({
   const autoSaveActivo = !perdido;
   const set = (patch) => setEv((p) => ({ ...p, ...patch }));
 
-  // Al escribir el documento del cliente, buscamos si ya existe en el maestro
-  // de clientes para "halar" automáticamente su tipo, razón social y contacto.
-  // Sólo rellenamos campos vacíos: nunca pisamos lo que el comercial ya escribió.
-  const [buscandoCliente, setBuscandoCliente] = useState(false);
-  const autocompletarDesdeCliente = async (numeroDoc) => {
-    const limpio = String(numeroDoc || '').replace(/\D/g, '');
-    if (limpio.length < 5) return;
-    setBuscandoCliente(true);
-    try {
-      const cli = await fetchByNumeroDoc(limpio);
-      if (!cli) return;
-      const patch = {};
-      if (cli.tipoCliente && !ev.tipoCliente) patch.tipoCliente = cli.tipoCliente;
-      if (cli.razonSocial && !ev.razonSocial?.trim()) patch.razonSocial = cli.razonSocial;
-      if (cli.contactoPrincipalNombre && !ev.contactoNombre?.trim()) patch.contactoNombre = cli.contactoPrincipalNombre;
-      if (cli.contactoPrincipalTelefono && !ev.contactoTelefono?.trim()) patch.contactoTelefono = cli.contactoPrincipalTelefono;
-      if (cli.contactoPrincipalEmail && !ev.contactoEmail?.trim()) patch.contactoEmail = cli.contactoPrincipalEmail;
-      if (Object.keys(patch).length > 0) {
-        set(patch);
-        toast.success(`Cliente reconocido: ${cli.razonSocial}. Se autocompletaron sus datos.`);
-      }
-    } finally {
-      setBuscandoCliente(false);
-    }
-  };
-
   // Pasos del wizard. Pagos sólo aparece cuando ya está vendida.
   const wizardSteps = [
     { key: 'cliente',   label: 'Cliente',    hint: 'Datos del comprador' },
@@ -482,6 +456,32 @@ function TabComercial({ ev, set, bloqueado, puedeEnviar, errores, onFinalize, mo
   const personaActual = TIPOS_PERSONA.find((p) => p.key === ev.tipoPersona) || TIPOS_PERSONA[0];
   const docsDisponibles = personaActual.docs;
   const labelRazonSocial = ev.tipoPersona === 'NATURAL' ? 'Nombre completo' : 'Razón social';
+
+  // Al escribir el documento del cliente, buscamos si ya existe en el maestro
+  // de clientes para "halar" automáticamente su tipo, razón social y contacto.
+  // Sólo rellenamos campos vacíos: nunca pisamos lo que el comercial ya escribió.
+  const [buscandoCliente, setBuscandoCliente] = useState(false);
+  const autocompletarDesdeCliente = async (numeroDoc) => {
+    const limpio = String(numeroDoc || '').replace(/\D/g, '');
+    if (limpio.length < 5) return;
+    setBuscandoCliente(true);
+    try {
+      const cli = await fetchByNumeroDoc(limpio);
+      if (!cli) return;
+      const patch = {};
+      if (cli.tipoCliente && !ev.tipoCliente) patch.tipoCliente = cli.tipoCliente;
+      if (cli.razonSocial && !ev.razonSocial?.trim()) patch.razonSocial = cli.razonSocial;
+      if (cli.contactoPrincipalNombre && !ev.contactoNombre?.trim()) patch.contactoNombre = cli.contactoPrincipalNombre;
+      if (cli.contactoPrincipalTelefono && !ev.contactoTelefono?.trim()) patch.contactoTelefono = cli.contactoPrincipalTelefono;
+      if (cli.contactoPrincipalEmail && !ev.contactoEmail?.trim()) patch.contactoEmail = cli.contactoPrincipalEmail;
+      if (Object.keys(patch).length > 0) {
+        set(patch);
+        toast.success(`Cliente reconocido: ${cli.razonSocial}. Se autocompletaron sus datos.`);
+      }
+    } finally {
+      setBuscandoCliente(false);
+    }
+  };
 
   return (
     <fieldset disabled={bloqueado} className="space-y-6 disabled:opacity-80">
