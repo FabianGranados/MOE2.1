@@ -58,7 +58,7 @@ const MENU = [
   { key: 'importar',   label: 'Importar histórico',   short: 'Importar',  icon: Database,           roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
   { key: 'pedidos',    label: 'Solicitudes de clientes', short: 'Solicitudes', icon: Inbox,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial'], badge: 'pedidos_pendientes' },
-  { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'] },
+  { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'], badge: 'remisiones_pendientes' },
   { key: 'bodega',     label: 'Bodega',               short: 'Bodega',    icon: PackageCheck,    roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control'] },
   { key: 'inventario', label: 'Inventario',           short: 'Inventario',icon: Boxes,           roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control', 'direccion_comercial', 'asesor_comercial'] },
   { key: 'logistica',  label: 'Logística',            short: 'Logística', icon: Route,           roles: ['gerencia_general', 'coord_logistica', 'jefe_bodega', 'coord_admin_control'] },
@@ -257,15 +257,31 @@ export function Shell({
     [pedidosApi.pedidos]
   );
 
+  // Ventas (cotizaciones aceptadas) que aún no tienen remisión finalizada:
+  // es lo que el comercial debe preparar para que bodega/logística lo lleve.
+  const remisionesPendientesCount = useMemo(() => {
+    const rems = remisionesApi?.remisiones || [];
+    const finalizadas = new Set(
+      rems.filter((r) => r.finalizada).map((r) => `${r.cotizacionId}|${r.cotizacionVersion || 1}`)
+    );
+    const visibles = currentUser.rol === 'asesor_comercial'
+      ? (events || []).filter((e) => e.comercial === currentUser.alias || e.createdBy === currentUser.id)
+      : (events || []);
+    return visibles.filter(
+      (e) => e.estado === 'VENDIDO' && e.finalizado && !finalizadas.has(`${e.id}|${e.version || 1}`)
+    ).length;
+  }, [events, remisionesApi, currentUser]);
+
   const menu = useMemo(
     () => MENU
       .filter((m) => m.roles.includes(currentUser.rol))
       .map((m) => {
         if (m.badge === 'pagos_pendientes') return { ...m, badge: pagosPendientesCount };
         if (m.badge === 'pedidos_pendientes') return { ...m, badge: pedidosPendientesCount };
+        if (m.badge === 'remisiones_pendientes') return { ...m, badge: remisionesPendientesCount };
         return m;
       }),
-    [currentUser.rol, pagosPendientesCount, pedidosPendientesCount]
+    [currentUser.rol, pagosPendientesCount, pedidosPendientesCount, remisionesPendientesCount]
   );
 
   const eventosVisibles = useMemo(() => {

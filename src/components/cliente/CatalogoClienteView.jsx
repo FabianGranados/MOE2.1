@@ -91,18 +91,25 @@ export function CatalogoClienteView({ catalogoApi, carrito, addToCart, updateQty
   ], [coleccionesConProductos, activos]);
 
   const visibles = useMemo(
-    () => activos.filter((p) => {
-      if (colFiltro !== 'TODAS' && p.coleccionId !== colFiltro) return false;
-      if (tipoFiltro !== 'TODOS' && p.tipo !== tipoFiltro) return false;
-      if (search) return `${p.nombre} ${p.codigo}`.toLowerCase().includes(search.toLowerCase());
-      return true;
-    }),
+    () => {
+      const q = search.trim().toLowerCase();
+      return activos.filter((p) => {
+        // La búsqueda es GLOBAL: si el cliente escribe algo, busca en todo el
+        // catálogo sin importar la categoría o el tipo que tenga seleccionado.
+        if (q) return `${p.nombre} ${p.codigo}`.toLowerCase().includes(q);
+        if (colFiltro !== 'TODAS' && p.coleccionId !== colFiltro) return false;
+        if (tipoFiltro !== 'TODOS' && p.tipo !== tipoFiltro) return false;
+        return true;
+      });
+    },
     [activos, colFiltro, tipoFiltro, search]
   );
 
-  const tituloSeccion = colFiltro === 'TODAS'
-    ? 'Todo el mobiliario'
-    : (colecciones.find((c) => c.id === colFiltro)?.nombre || 'Productos');
+  const tituloSeccion = search.trim()
+    ? `Resultados para “${search.trim()}”`
+    : colFiltro === 'TODAS'
+      ? 'Todo el mobiliario'
+      : (colecciones.find((c) => c.id === colFiltro)?.nombre || 'Productos');
 
   const totalCarrito = carrito.reduce((s, c) => s + c.cantidad, 0);
   // Valor aproximado de lo que llevan (solo piezas con precio; el cotizador
