@@ -1,9 +1,13 @@
 import { LogOut, Menu, Moon, Search, Sun } from 'lucide-react';
 import { ROLES } from '../../constants.js';
+import { NotificacionesBell } from './NotificacionesBell.jsx';
+
+const ROLES_CON_NOTIF = ['direccion_comercial', 'gerencia_general'];
 
 export function Topbar({ currentUser, onLogout, onOpenMenu, onOpenSearch, theme, onToggleTheme }) {
   const rolMeta = ROLES[currentUser.rol] || { accent: 'bg-stone-500', short: 'Usuario' };
   const firstName = (currentUser.nombre || currentUser.email || 'Usuario').split(' ')[0];
+  const verNotif = ROLES_CON_NOTIF.includes(currentUser.rol);
   return (
     <header className="sticky top-0 z-20 h-16 bg-surface/80 backdrop-blur-xl border-b border-border px-4 md:px-8 flex items-center justify-between">
       <div className="flex items-center gap-3 min-w-0">
@@ -40,6 +44,8 @@ export function Topbar({ currentUser, onLogout, onOpenMenu, onOpenSearch, theme,
         >
           {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
+
+        {verNotif && <NotificacionesBell />}
 
         <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface-sunken">
           <div className={`w-2 h-2 rounded-full ${rolMeta.accent}`} />

@@ -88,6 +88,7 @@ function rowToEvent(row, items = [], pagos = [], historial = []) {
     comentarios: row.comentarios || '',
 
     // Descuento especial (aplicado post-venta por gerencia/dirección)
+    descuentoPct: Number(row.descuento_pct) || 0,
     descuentoAplicado: Number(row.descuento_aplicado) || 0,
     descuentoMotivo: row.descuento_motivo || '',
     descuentoAplicadoPor: row.descuento_aplicado_por || null,
@@ -191,7 +192,10 @@ function eventToRow(ev) {
     comercial_id: ev.createdBy && isUUID(ev.createdBy) ? ev.createdBy : null,
     comentarios: ev.comentarios || null,
     fecha_creacion: ev.fechaCreacion || undefined,
-    // Descuento — NO se incluye acá. El descuento se gestiona vía
+    // Descuento porcentual del comercial (0–15) sobre productos. Sí se guarda
+    // en cada save; un trigger avisa a Dirección Comercial cuando cambia.
+    descuento_pct: Math.max(0, Math.min(15, Math.round(Number(ev.descuentoPct) || 0))),
+    // Descuento (monto) post-venta — NO se incluye acá. Se gestiona vía
     // aplicarDescuento() del adapter de comisiones (UPDATE separado con
     // audit). Si lo incluyéramos acá lo sobrescribiríamos en cada save.
   };

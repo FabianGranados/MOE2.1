@@ -59,15 +59,18 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
             <Package className="w-4 h-4 text-brand" /> Productos cotizados
           </h3>
           <p className="text-[11px] text-fg-muted">
-            {items.length} producto{items.length !== 1 ? 's' : ''} · Precios auto (editables)
+            {items.length} producto{items.length !== 1 ? 's' : ''} · Precios fijos del catálogo
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={() => addServicio('Transporte')} className="btn-ghost" title="Agregar línea de transporte">
+          <button onClick={() => addServicio('Transporte (trayecto)')} className="btn-ghost" title="Agregar un trayecto de transporte (uno por entrega/recogida)">
             <Truck className="w-3.5 h-3.5" /> Transporte
           </button>
           <button onClick={() => addServicio('Horas extras (montaje/desmontaje)')} className="btn-ghost" title="Agregar horas extras">
             <Clock className="w-3.5 h-3.5" /> Horas extras
+          </button>
+          <button onClick={() => addServicio('Montaje en horario cerrado')} className="btn-ghost" title="Agregar adicional por horario cerrado">
+            <Clock className="w-3.5 h-3.5" /> Montaje cerrado
           </button>
           <button onClick={() => setShowManual(true)} className="btn-ghost">
             <Plus className="w-3.5 h-3.5" /> Manual
@@ -132,8 +135,8 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
         </div>
       ) : (
         <>
-          <ListaItemsMobile items={items} updateItem={updateItem} removeItem={removeItem} />
-          <TablaItemsDesktop items={items} updateItem={updateItem} removeItem={removeItem} />
+          <ListaItemsMobile items={items} catalogo={catalogo} updateItem={updateItem} removeItem={removeItem} />
+          <TablaItemsDesktop items={items} catalogo={catalogo} updateItem={updateItem} removeItem={removeItem} />
           <div className="hidden md:flex mt-3 bg-fg text-surface rounded-xl p-3 items-center justify-between">
             <span className="text-xs uppercase tracking-wider font-bold">Subtotal (sin IVA)</span>
             <span className="text-base font-bold font-mono">{money(subtotal)}</span>
@@ -169,24 +172,36 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
   );
 }
 
-function ListaItemsMobile({ items, updateItem, removeItem }) {
+function ListaItemsMobile({ items, catalogo = [], updateItem, removeItem }) {
   return (
     <div className="md:hidden space-y-2">
       {items.map((it) => {
         const auto = calcItemAuto(it);
         const total = calcItemTotal(it);
-        const esManual = it.precioManual != null;
         const noCom = esNoComisionable(it);
+        // El precio solo se edita en líneas que NO vienen del catálogo
+        // (transporte, horas extras, montaje cerrado, manuales).
+        const deCatalogo = catalogo.some((p) => p.codigo === it.codigo);
+        const esManual = it.precioManual != null;
         return (
           <div key={it.id} className="card p-3">
             <div className="flex items-start gap-2 mb-3">
               <div className="flex-1 min-w-0">
-                <div className="text-xs font-bold leading-tight flex items-start gap-1.5">
-                  <span className="flex-1">{it.nombre}</span>
+                {deCatalogo ? (
+                  <div className="text-xs font-bold leading-tight">{it.nombre}</div>
+                ) : (
+                  <input
+                    value={it.nombre}
+                    onChange={(e) => updateItem(it.id, { nombre: e.target.value })}
+                    className="input text-xs font-bold py-1"
+                    placeholder="Ej: Transporte entrega"
+                  />
+                )}
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className="text-[10px] text-fg-muted">{deCatalogo ? `${it.codigo} · ${it.categoria}` : 'Adicional'}</span>
                   {noCom && <span className="chip bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30 flex-shrink-0">sin comisión</span>}
                 </div>
-                <div className="text-[10px] text-fg-muted mt-0.5">{it.codigo} · {it.categoria}</div>
-                <div className="text-[10px] text-fg-muted">Base {money(it.precioBase)}/día</div>
+                {deCatalogo && <div className="text-[10px] text-fg-muted">Base {money(it.precioBase)}/día</div>}
               </div>
               <button
                 onClick={() => removeItem(it.id)}
@@ -196,33 +211,41 @@ function ListaItemsMobile({ items, updateItem, removeItem }) {
               </button>
             </div>
             <div className="grid grid-cols-3 gap-2 mb-2">
-              <LabelInput label="Cantidad">
-                <input
-                  type="number"
-                  min="1"
-                  value={it.cantidad}
-                  onChange={(e) => updateItem(it.id, { cantidad: Number(e.target.value) || 0 })}
-                  className="input text-center font-mono"
-                />
-              </LabelInput>
-              <LabelInput label="Días">
-                <input
-                  type="number"
-                  min="1"
-                  max="30"
-                  value={it.dias}
-                  onChange={(e) => updateItem(it.id, { dias: Math.min(30, Math.max(1, Number(e.target.value) || 1)) })}
-                  className="input text-center font-mono"
-                />
-              </LabelInput>
-              <LabelInput label="Precio">
-                <input
-                  type="number"
-                  value={esManual ? it.precioManual : Math.round(auto)}
-                  onChange={(e) => updateItem(it.id, { precioManual: Number(e.target.value) || 0 })}
-                  className={`input text-right font-mono ${esManual ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-300' : ''}`}
-                />
-              </LabelInput>
+              {deCatalogo ? (
+                <>
+                  <LabelInput label="Cantidad">
+                    <input
+                      type="number"
+                      min="1"
+                      value={it.cantidad}
+                      onChange={(e) => updateItem(it.id, { cantidad: Number(e.target.value) || 0 })}
+                      className="input text-center font-mono"
+                    />
+                  </LabelInput>
+                  <LabelInput label="Días">
+                    <input
+                      type="number"
+                      min="1"
+                      max="30"
+                      value={it.dias}
+                      onChange={(e) => updateItem(it.id, { dias: Math.min(30, Math.max(1, Number(e.target.value) || 1)) })}
+                      className="input text-center font-mono"
+                    />
+                  </LabelInput>
+                  <LabelInput label="Precio (fijo)">
+                    <div className="input text-right font-mono bg-surface-sunken text-fg-muted cursor-not-allowed">{money(Math.round(auto))}</div>
+                  </LabelInput>
+                </>
+              ) : (
+                <LabelInput label="Valor" className="col-span-3">
+                  <input
+                    type="number"
+                    value={esManual ? it.precioManual : Math.round(auto)}
+                    onChange={(e) => updateItem(it.id, { precioManual: Number(e.target.value) || 0 })}
+                    className="input text-right font-mono"
+                  />
+                </LabelInput>
+              )}
             </div>
             <div className="flex items-center justify-between pt-2 border-t border-border">
               <span className="text-[10px] text-fg-muted uppercase font-bold">Subtotal</span>
@@ -239,7 +262,7 @@ function ListaItemsMobile({ items, updateItem, removeItem }) {
   );
 }
 
-function TablaItemsDesktop({ items, updateItem, removeItem }) {
+function TablaItemsDesktop({ items, catalogo = [], updateItem, removeItem }) {
   return (
     <div className="hidden md:block border border-border rounded-xl overflow-x-auto bg-surface">
       <table className="min-w-full text-xs">
@@ -257,54 +280,70 @@ function TablaItemsDesktop({ items, updateItem, removeItem }) {
           {items.map((it) => {
             const auto = calcItemAuto(it);
             const total = calcItemTotal(it);
-            const esManual = it.precioManual != null;
             const noCom = esNoComisionable(it);
+            const deCatalogo = catalogo.some((p) => p.codigo === it.codigo);
+            const esManual = it.precioManual != null;
             return (
               <tr key={it.id} className="hover:bg-surface-sunken/50 transition">
                 <td className="px-3 py-2">
-                  <div className="font-semibold flex items-center gap-1.5">
-                    {it.nombre}
-                    {noCom && <span className="chip bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30">sin comisión</span>}
-                  </div>
-                  <div className="text-[10px] text-fg-muted mt-0.5">{it.codigo} · {it.categoria} · Base {money(it.precioBase)}/día</div>
+                  {deCatalogo ? (
+                    <>
+                      <div className="font-semibold flex items-center gap-1.5">{it.nombre}</div>
+                      <div className="text-[10px] text-fg-muted mt-0.5">{it.codigo} · {it.categoria} · Base {money(it.precioBase)}/día</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          value={it.nombre}
+                          onChange={(e) => updateItem(it.id, { nombre: e.target.value })}
+                          className="input font-semibold py-1"
+                          placeholder="Ej: Transporte entrega"
+                        />
+                        {noCom && <span className="chip bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30 flex-shrink-0">sin comisión</span>}
+                      </div>
+                      <div className="text-[10px] text-fg-muted mt-0.5">Adicional · valor manual</div>
+                    </>
+                  )}
                 </td>
                 <td className="px-2 py-2">
-                  <input
-                    type="number"
-                    min="1"
-                    value={it.cantidad}
-                    onChange={(e) => updateItem(it.id, { cantidad: Number(e.target.value) || 0 })}
-                    className="input text-center font-mono"
-                  />
+                  {deCatalogo ? (
+                    <input
+                      type="number"
+                      min="1"
+                      value={it.cantidad}
+                      onChange={(e) => updateItem(it.id, { cantidad: Number(e.target.value) || 0 })}
+                      className="input text-center font-mono"
+                    />
+                  ) : (
+                    <div className="text-center text-fg-subtle">—</div>
+                  )}
                 </td>
                 <td className="px-2 py-2">
-                  <input
-                    type="number"
-                    min="1"
-                    max="30"
-                    value={it.dias}
-                    onChange={(e) => updateItem(it.id, { dias: Math.min(30, Math.max(1, Number(e.target.value) || 1)) })}
-                    className="input text-center font-mono"
-                  />
+                  {deCatalogo ? (
+                    <input
+                      type="number"
+                      min="1"
+                      max="30"
+                      value={it.dias}
+                      onChange={(e) => updateItem(it.id, { dias: Math.min(30, Math.max(1, Number(e.target.value) || 1)) })}
+                      className="input text-center font-mono"
+                    />
+                  ) : (
+                    <div className="text-center text-fg-subtle">—</div>
+                  )}
                 </td>
                 <td className="px-2 py-2">
-                  <div className="flex items-center gap-1">
+                  {deCatalogo ? (
+                    <div className="input text-right font-mono bg-surface-sunken text-fg-muted cursor-not-allowed" title="El precio sale del catálogo y no se edita">{money(Math.round(auto))}</div>
+                  ) : (
                     <input
                       type="number"
                       value={esManual ? it.precioManual : Math.round(auto)}
                       onChange={(e) => updateItem(it.id, { precioManual: Number(e.target.value) || 0 })}
-                      className={`input text-right font-mono ${esManual ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-300' : ''}`}
+                      className="input text-right font-mono"
                     />
-                    {esManual && (
-                      <button
-                        onClick={() => updateItem(it.id, { precioManual: null })}
-                        className="text-[11px] text-amber-700 px-1"
-                        title="Resetear a precio automático"
-                      >
-                        ↺
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </td>
                 <td className="px-2 py-2 text-right font-mono font-semibold">{money(total)}</td>
                 <td className="px-2 py-2 text-center">
@@ -324,9 +363,9 @@ function TablaItemsDesktop({ items, updateItem, removeItem }) {
   );
 }
 
-function LabelInput({ label, children }) {
+function LabelInput({ label, children, className = '' }) {
   return (
-    <div>
+    <div className={className}>
       <label className="block text-[9px] text-fg-muted uppercase font-bold mb-1">{label}</label>
       {children}
     </div>

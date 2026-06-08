@@ -24,7 +24,17 @@ export const calcProductos = (ev) =>
 export const calcTransporte = (ev) =>
   (ev.items || []).filter(esNoComisionable).reduce((s, i) => s + calcItemTotal(i), 0);
 
-export const calcBaseIva = (ev) => calcProductos(ev) + calcTransporte(ev);
+// Descuento del comercial: porcentaje (0–15) aplicado SOLO al subtotal de
+// productos. El transporte y los adicionales no se descuentan.
+export const calcDescuentoPct = (ev) =>
+  Math.max(0, Math.min(15, Math.round(Number(ev.descuentoPct) || 0)));
+
+export const calcDescuentoMonto = (ev) =>
+  Math.round(calcProductos(ev) * calcDescuentoPct(ev) / 100);
+
+export const calcProductosNeto = (ev) => calcProductos(ev) - calcDescuentoMonto(ev);
+
+export const calcBaseIva = (ev) => calcProductosNeto(ev) + calcTransporte(ev);
 
 export const aplicaIva = (ev) => (ev.tipoDocumento || 'COTIZACION') !== 'REMISION';
 
