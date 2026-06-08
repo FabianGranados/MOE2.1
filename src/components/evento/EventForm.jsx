@@ -23,6 +23,7 @@ import { buildMapsUrl, esMapsAutoUrl, hoy, money, tiempoRelativo } from '../../u
 import { aplicaIva, calcTotal, calcProductos, calcDescuentoMonto } from '../../utils/calculos.js';
 import { validarDatosCliente, validarEventoBorrador, validarLogistica } from '../../utils/validaciones.js';
 import { audit } from '../../data/audit.js';
+import { fetchByNumeroDoc } from '../../data/clientes.js';
 
 export function EventForm({
   initial, onCancel, onSave, onFinalize, onDelete, onNuevaVersion,
@@ -50,6 +51,32 @@ export function EventForm({
     ['gerencia_general', 'direccion_comercial'].includes(currentUser?.rol);
   const autoSaveActivo = !perdido;
   const set = (patch) => setEv((p) => ({ ...p, ...patch }));
+
+  // Al escribir el documento del cliente, buscamos si ya existe en el maestro
+  // de clientes para "halar" automáticamente su tipo, razón social y contacto.
+  // Sólo rellenamos campos vacíos: nunca pisamos lo que el comercial ya escribió.
+  const [buscandoCliente, setBuscandoCliente] = useState(false);
+  const autocompletarDesdeCliente = async (numeroDoc) => {
+    const limpio = String(numeroDoc || '').replace(/\D/g, '');
+    if (limpio.length < 5) return;
+    setBuscandoCliente(true);
+    try {
+      const cli = await fetchByNumeroDoc(limpio);
+      if (!cli) return;
+      const patch = {};
+      if (cli.tipoCliente && !ev.tipoCliente) patch.tipoCliente = cli.tipoCliente;
+      if (cli.razonSocial && !ev.razonSocial?.trim()) patch.razonSocial = cli.razonSocial;
+      if (cli.contactoPrincipalNombre && !ev.contactoNombre?.trim()) patch.contactoNombre = cli.contactoPrincipalNombre;
+      if (cli.contactoPrincipalTelefono && !ev.contactoTelefono?.trim()) patch.contactoTelefono = cli.contactoPrincipalTelefono;
+      if (cli.contactoPrincipalEmail && !ev.contactoEmail?.trim()) patch.contactoEmail = cli.contactoPrincipalEmail;
+      if (Object.keys(patch).length > 0) {
+        set(patch);
+        toast.success(`Cliente reconocido: ${cli.razonSocial}. Se autocompletaron sus datos.`);
+      }
+    } finally {
+      setBuscandoCliente(false);
+    }
+  };
 
   // Pasos del wizard. Pagos sólo aparece cuando ya está vendida.
   const wizardSteps = [
@@ -540,10 +567,11 @@ function TabComercial({ ev, set, bloqueado, puedeEnviar, errores, onFinalize, mo
               ))}
             </select>
           </Fld>
-          <Fld label={`N° ${ev.tipoDocId || 'documento'}`} required>
+          <Fld label={`N° ${ev.tipoDocId || 'documento'}`} required hint={buscandoCliente ? 'Buscando cliente…' : 'Si ya existe, autocompletamos sus datos'}>
             <input
               value={ev.numeroDocId || ''}
               onChange={(e) => set({ numeroDocId: e.target.value })}
+              onBlur={(e) => autocompletarDesdeCliente(e.target.value)}
               placeholder={ev.tipoDocId === 'NIT' ? '900.123.456-7' : '1.234.567.890'}
               className="input font-mono"
             />

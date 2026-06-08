@@ -50,7 +50,27 @@ export const TIPOS_DOCUMENTO_ID = {
   PASAPORTE: { label: 'Pasaporte',                hint: null }
 };
 
-export const TIPOS_CLIENTE = ['Hotel', 'Agencia de Eventos', 'Planeador', 'Cliente Final'];
+// Tipo de cliente — sirve para que el comercial sepa con quién trata y para
+// segmentar. Conserva los 4 valores históricos verbatim (Hotel, Agencia de
+// Eventos, Planeador, Cliente Final) para no romper datos ya guardados, y
+// agrega categorías reales del sector de eventos/alquiler.
+export const TIPOS_CLIENTE = [
+  'Agencia de Eventos',
+  'Planeador',
+  'Wedding / Bodas',
+  'Hotel',
+  'Centro de Convenciones / Salón de Eventos',
+  'Club Social',
+  'Restaurante',
+  'Catering / Banquetes',
+  'Productora / BTL / Publicidad',
+  'Empresa / Corporativo',
+  'Entidad Pública',
+  'Institución Educativa',
+  'Floristería / Decoración',
+  'Cliente Final',
+  'Otro'
+];
 
 // Tipos de documento — lista ÚNICA usada tanto en el autorregistro del cliente
 // como en el registro que hace el comercial. NIT = empresa (lleva dígito de

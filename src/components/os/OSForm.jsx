@@ -207,10 +207,10 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
 
       <Seccion titulo="¿Quién recibe en sitio? (montaje)">
         <p className="text-[11px] text-fg-muted -mt-1">
-          Registra <strong>dos personas</strong> que estarán en el lugar el día del montaje, con su celular. Logística las contacta para coordinar la entrega.
+          Registra una persona <strong>principal</strong> y una de <strong>respaldo</strong>, cada una con su celular. Si el día del montaje la principal no contesta o tiene el teléfono apagado, logística llama de inmediato a la de respaldo para no frenar la entrega.
         </p>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Fld label="Persona 1 · nombre" error={errores.recepcionNombre}>
+          <Fld label="Persona principal · nombre" error={errores.recepcionNombre}>
             <input
               className="input"
               value={datos.recepcionNombre}
@@ -218,7 +218,7 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
               placeholder="Nombre y apellido"
             />
           </Fld>
-          <Fld label="Persona 1 · celular (WhatsApp)" error={errores.recepcionTelefono1}>
+          <Fld label="Persona principal · celular (WhatsApp)" error={errores.recepcionTelefono1}>
             <input
               className="input"
               value={datos.recepcionTelefono1}
@@ -227,7 +227,7 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
               placeholder="3xx xxx xxxx"
             />
           </Fld>
-          <Fld label="Persona 2 · nombre" error={errores.recepcionNombre2}>
+          <Fld label="Persona de respaldo · nombre" error={errores.recepcionNombre2}>
             <input
               className="input"
               value={datos.recepcionNombre2}
@@ -235,7 +235,7 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
               placeholder="Nombre y apellido"
             />
           </Fld>
-          <Fld label="Persona 2 · celular (WhatsApp)" error={errores.recepcionTelefono2}>
+          <Fld label="Persona de respaldo · celular (WhatsApp)" error={errores.recepcionTelefono2}>
             <input
               className="input"
               value={datos.recepcionTelefono2}
@@ -311,10 +311,10 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
 
       <Seccion titulo="¿Quién entrega al final? (desmontaje)">
         <p className="text-[11px] text-fg-muted -mt-1">
-          Dos personas presentes en el desmontaje que firman la devolución del material.
+          Una persona <strong>principal</strong> y una de <strong>respaldo</strong> para el día del desmontaje. La segunda es por si la primera no puede estar o no contesta: así logística agiliza la devolución del material sin depender de un solo número.
         </p>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Fld label="Persona 1 · nombre" error={errores.desmontajePersona}>
+          <Fld label="Persona principal · nombre" error={errores.desmontajePersona}>
             <input
               className="input"
               value={datos.desmontajePersona}
@@ -322,10 +322,10 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
               placeholder="Nombre y apellido"
             />
           </Fld>
-          <Fld label="Persona 1 · celular (WhatsApp)" error={errores.desmontajeTelefono1}>
+          <Fld label="Persona principal · celular (WhatsApp)" error={errores.desmontajeTelefono1}>
             <input className="input" value={datos.desmontajeTelefono1} onChange={(e) => set({ desmontajeTelefono1: e.target.value })} inputMode="tel" placeholder="3xx xxx xxxx" />
           </Fld>
-          <Fld label="Persona 2 · nombre" error={errores.desmontajePersona2}>
+          <Fld label="Persona de respaldo · nombre" error={errores.desmontajePersona2}>
             <input
               className="input"
               value={datos.desmontajePersona2}
@@ -333,7 +333,7 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
               placeholder="Nombre y apellido"
             />
           </Fld>
-          <Fld label="Persona 2 · celular (WhatsApp)" error={errores.desmontajeTelefono2}>
+          <Fld label="Persona de respaldo · celular (WhatsApp)" error={errores.desmontajeTelefono2}>
             <input className="input" value={datos.desmontajeTelefono2} onChange={(e) => set({ desmontajeTelefono2: e.target.value })} inputMode="tel" placeholder="3xx xxx xxxx" />
           </Fld>
         </div>
@@ -538,15 +538,15 @@ function OSResumenFirmada({ datos, cotizacion, tyc }) {
       </div>
       <Header cotizacion={cotizacion} />
       <div className="card p-4 text-[12px] space-y-1">
-        <Linea label="Recibe en sitio 1" valor={`${datos.recepcionNombre} · ${datos.recepcionTelefono1}`} />
-        <Linea label="Recibe en sitio 2" valor={`${datos.recepcionNombre2} · ${datos.recepcionTelefono2}`} />
+        <Linea label="Recibe (principal)" valor={`${datos.recepcionNombre} · ${datos.recepcionTelefono1}`} />
+        <Linea label="Recibe (respaldo)" valor={`${datos.recepcionNombre2} · ${datos.recepcionTelefono2}`} />
         <Linea label="Fecha montaje" valor={datos.montajeFecha} />
         <Linea label="Horario montaje" valor={datos.montajeHorario === 'otro' ? datos.montajeHorarioOtro : datos.montajeHorario} />
         <Linea label="Dirección" valor={`${datos.direccion} · ${datos.barrio}`} />
         <Linea label="Piso · Ascensor" valor={`${datos.piso} · ${datos.ascensor ? 'Sí' : 'No'}`} />
         {datos.notasAcceso && <Linea label="Acceso" valor={datos.notasAcceso} />}
-        <Linea label="Entrega final 1" valor={`${datos.desmontajePersona} · ${datos.desmontajeTelefono1}`} />
-        <Linea label="Entrega final 2" valor={`${datos.desmontajePersona2} · ${datos.desmontajeTelefono2}`} />
+        <Linea label="Entrega (principal)" valor={`${datos.desmontajePersona} · ${datos.desmontajeTelefono1}`} />
+        <Linea label="Entrega (respaldo)" valor={`${datos.desmontajePersona2} · ${datos.desmontajeTelefono2}`} />
         <Linea label="Fecha desmontaje" valor={datos.desmontajeFecha} />
         <Linea label="Horario desmontaje" valor={datos.desmontajeHorario === 'otro' ? datos.desmontajeHorarioOtro : datos.desmontajeHorario} />
         <div className="border-t border-border mt-3 pt-3">
