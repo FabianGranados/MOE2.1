@@ -108,3 +108,86 @@ export async function eliminarCarteraManual(id) {
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
+
+// ---------------------------------------------------------------------
+// ABONOS (pagos parciales) · saldo = monto − suma(abonos)
+// ---------------------------------------------------------------------
+function rowToAbono(r) {
+  return {
+    id: r.id,
+    carteraId: r.cartera_id,
+    monto: Number(r.monto) || 0,
+    fecha: r.fecha,
+    metodo: r.metodo || '',
+    banco: r.banco || '',
+    referencia: r.referencia || '',
+    notas: r.notas || '',
+    creadoEn: r.creado_en
+  };
+}
+
+// Trae todos los abonos visibles, agrupados por cuenta (carteraId → [abonos]).
+export async function fetchAbonosPorCuenta() {
+  if (!supabase) return {};
+  const { data, error } = await supabase
+    .from('cartera_abonos')
+    .select('*')
+    .order('fecha', { ascending: true });
+  if (error) { console.warn('[carteraManual.fetchAbonos]', error.message); return {}; }
+  const map = {};
+  for (const r of data || []) {
+    const a = rowToAbono(r);
+    (map[a.carteraId] = map[a.carteraId] || []).push(a);
+  }
+  return map;
+}
+
+// Recalcula si la cuenta quedó saldada (saldo <= 0) tras un cambio de abonos.
+async function recalcularEstado(carteraId) {
+  if (!supabase || !carteraId) return;
+  const [{ data: cuenta }, { data: abonos }] = await Promise.all([
+    supabase.from('cartera_manual').select('monto').eq('id', carteraId).maybeSingle(),
+    supabase.from('cartera_abonos').select('monto').eq('cartera_id', carteraId)
+  ]);
+  if (!cuenta) return;
+  const abonado = (abonos || []).reduce((a, r) => a + (Number(r.monto) || 0), 0);
+  const saldada = abonado >= Number(cuenta.monto);
+  await supabase
+    .from('cartera_manual')
+    .update({
+      estado: saldada ? 'pagada' : 'pendiente',
+      fecha_pago: saldada ? new Date().toISOString().slice(0, 10) : null,
+      actualizado_en: new Date().toISOString()
+    })
+    .eq('id', carteraId);
+}
+
+export async function crearAbono({ carteraId, monto, fecha, metodo, banco, referencia, notas }, currentUser) {
+  if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
+  if (!carteraId || !(Number(monto) > 0)) return { ok: false, error: 'El monto del abono es obligatorio.' };
+  const { data, error } = await supabase
+    .from('cartera_abonos')
+    .insert({
+      cartera_id: carteraId,
+      monto: Number(monto),
+      fecha: fecha || new Date().toISOString().slice(0, 10),
+      metodo: metodo?.trim() || null,
+      banco: banco?.trim() || null,
+      referencia: referencia?.trim() || null,
+      notas: notas?.trim() || null,
+      creado_por: currentUser?.id || null
+    })
+    .select()
+    .single();
+  if (error) return { ok: false, error: error.message };
+  await recalcularEstado(carteraId);
+  return { ok: true, data: rowToAbono(data) };
+}
+
+export async function eliminarAbono(abonoId, carteraId) {
+  if (!supabase || !abonoId) return { ok: false, error: 'DATOS_INCOMPLETOS' };
+  const { error } = await supabase.from('cartera_abonos').delete().eq('id', abonoId);
+  if (error) return { ok: false, error: error.message };
+  await recalcularEstado(carteraId);
+  return { ok: true };
+}

@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle, Banknote, CheckCircle2, Clock, Download, MessageCircle,
-  Pencil, Plus, Search, ShieldCheck, Trash2, TrendingDown, Users, XCircle
+  Pencil, Plus, Search, ShieldCheck, Trash2, TrendingDown, Users, Wallet, XCircle
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { money, fmtFechaCorta, diasHasta } from '../../utils/format.js';
 import {
-  fetchCarteraManual, marcarPagadaCarteraManual, eliminarCarteraManual
+  fetchCarteraManual, eliminarCarteraManual, fetchAbonosPorCuenta
 } from '../../data/carteraManual.js';
 import { fetchAll as fetchClientes, actualizarCliente } from '../../data/clientes.js';
 import { fetchComercialesDisponibles } from '../../data/pedidos.js';
 import { ModalCarteraManual } from './ModalCarteraManual.jsx';
 import { ModalCreditoCliente } from './ModalCreditoCliente.jsx';
+import { ModalAbonosCartera } from './ModalAbonosCartera.jsx';
 import { Confirm } from '../shared/Confirm.jsx';
 
 // Roles que pueden gestionar (cargar/editar) cartera y crédito.
@@ -111,12 +112,17 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
   const [busqueda, setBusqueda] = useState('');
   const [filtro, setFiltro] = useState('pendientes');
   const [editando, setEditando] = useState(undefined); // undefined=cerrado, null=nuevo, obj=editar
-  const [aPagar, setAPagar] = useState(null);
+  const [abonosDe, setAbonosDe] = useState(null); // cuenta cuyos abonos se ven
   const [aEliminar, setAEliminar] = useState(null);
   const [clientesCredito, setClientesCredito] = useState([]);
   const [comerciales, setComerciales] = useState([]);
+  const [abonosMap, setAbonosMap] = useState({}); // carteraId → [abonos]
 
-  const reload = async () => setManuales(await fetchCarteraManual());
+  const reload = async () => {
+    const [cs, ab] = await Promise.all([fetchCarteraManual(), fetchAbonosPorCuenta()]);
+    setManuales(cs);
+    setAbonosMap(ab);
+  };
   useEffect(() => {
     reload();
     // Para el formulario: clientes CON crédito (estricto) + comerciales.
@@ -124,15 +130,19 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
     fetchComercialesDisponibles().then(setComerciales);
   }, []);
 
+  // saldo = monto − suma(abonos); saldada si estado pagada o saldo<=0.
   const cuentas = useMemo(() => manuales.map((m) => {
     const dias = m.fechaVencimiento ? diasHasta(m.fechaVencimiento) : null;
-    return { ...m, dias, semaforo: semaforoPago(dias) };
-  }), [manuales]);
+    const abonado = (abonosMap[m.id] || []).reduce((a, x) => a + x.monto, 0);
+    const saldo = Math.max(0, m.monto - abonado);
+    const saldada = m.estado === 'pagada' || saldo <= 0;
+    return { ...m, dias, semaforo: semaforoPago(dias), abonado, saldo, saldada };
+  }), [manuales, abonosMap]);
 
-  const pendientes = useMemo(() => cuentas.filter((c) => c.estado === 'pendiente'), [cuentas]);
+  const pendientes = useMemo(() => cuentas.filter((c) => !c.saldada), [cuentas]);
 
   const kpis = useMemo(() => {
-    const sum = (arr) => arr.reduce((a, c) => a + c.monto, 0);
+    const sum = (arr) => arr.reduce((a, c) => a + c.saldo, 0);
     return {
       total: sum(pendientes),
       porVencer: sum(pendientes.filter((c) => c.dias === null || c.dias >= 0)),
@@ -143,7 +153,7 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
 
   const visibles = useMemo(() => {
     const base = filtro === 'saldadas'
-      ? cuentas.filter((c) => c.estado === 'pagada')
+      ? cuentas.filter((c) => c.saldada)
       : pendientes.filter((c) => {
           if (filtro === 'vencidas') return c.dias !== null && c.dias < 0;
           if (filtro === 'criticas') return c.dias !== null && c.dias < -30;
@@ -156,16 +166,16 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
       .sort((a, b) => {
         const da = a.dias === null ? 99999 : a.dias;
         const db = b.dias === null ? 99999 : b.dias;
-        return da === db ? b.monto - a.monto : da - db;
+        return da === db ? b.saldo - a.saldo : da - db;
       });
   }, [cuentas, pendientes, filtro, busqueda]);
 
-  const confirmarPago = async () => {
-    const res = await marcarPagadaCarteraManual(aPagar.id, true);
-    setAPagar(null);
-    if (!res.ok) return toast.error('No se pudo marcar como pagada', { description: res.error });
-    toast.success('Cuenta saldada'); reload();
-  };
+  // La cuenta abierta en el modal de abonos, recalculada en vivo tras cambios.
+  const cuentaAbonos = useMemo(
+    () => (abonosDe ? cuentas.find((c) => c.id === abonosDe.id) || abonosDe : null),
+    [abonosDe, cuentas]
+  );
+
   const confirmarEliminar = async () => {
     const res = await eliminarCarteraManual(aEliminar.id);
     setAEliminar(null);
@@ -174,11 +184,11 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
   };
 
   const exportar = () => {
-    const cols = ['Factura', 'Cotizacion', 'Cliente', 'Doc', 'Monto', 'Fecha factura', 'Fecha pago', 'Dias', 'Estado', 'Saldada', 'Comentarios'];
+    const cols = ['Factura', 'Cotizacion', 'Cliente', 'Doc', 'Deuda', 'Abonado', 'Saldo', 'Fecha factura', 'Vence', 'Dias', 'Estado', 'Saldada', 'Comentarios'];
     const rows = visibles.map((c) => [
-      c.numeroFactura, c.numeroCotizacion, c.clienteNombre, c.numeroDoc, c.monto,
+      c.numeroFactura, c.numeroCotizacion, c.clienteNombre, c.numeroDoc, c.monto, c.abonado, c.saldo,
       c.fechaFactura || '', c.fechaVencimiento || '', c.dias ?? '', c.semaforo.label,
-      c.estado === 'pagada' ? 'SI' : 'NO', c.notas
+      c.saldada ? 'SI' : 'NO', c.notas
     ]);
     const csv = [cols, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
@@ -247,7 +257,7 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
         <div className="card divide-y divide-border overflow-hidden">
           {visibles.map((c) => (
             <FilaCobrar key={c.id} cuenta={c} puedeGestionar={puedeGestionar}
-              onEditar={() => setEditando(c)} onPagar={() => setAPagar(c)} onEliminar={() => setAEliminar(c)} />
+              onAbonos={() => setAbonosDe(c)} onEditar={() => setEditando(c)} onEliminar={() => setAEliminar(c)} />
           ))}
         </div>
       )}
@@ -261,19 +271,23 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
         onClose={() => setEditando(undefined)}
         onGuardado={reload}
       />
-      <Confirm open={!!aPagar} onCancel={() => setAPagar(null)} onConfirm={confirmarPago}
-        title={aPagar ? `¿Marcar como saldada la cuenta de ${aPagar.clienteNombre}?` : ''}
-        description="Saldrá de las pendientes. Quedará registrada como saldada con la fecha de hoy."
-        confirmLabel="Marcar saldada" tone="success" />
+      <ModalAbonosCartera
+        open={!!abonosDe}
+        cuenta={cuentaAbonos}
+        abonos={abonosDe ? (abonosMap[abonosDe.id] || []) : []}
+        currentUser={currentUser}
+        onClose={() => setAbonosDe(null)}
+        onCambio={reload}
+      />
       <Confirm open={!!aEliminar} onCancel={() => setAEliminar(null)} onConfirm={confirmarEliminar}
         title={aEliminar ? `¿Eliminar la cuenta de ${aEliminar.clienteNombre}?` : ''}
-        description="Esta acción no se puede deshacer." confirmLabel="Eliminar" tone="danger" />
+        description="Esta acción no se puede deshacer (borra también sus abonos)." confirmLabel="Eliminar" tone="danger" />
     </div>
   );
 }
 
-function FilaCobrar({ cuenta, puedeGestionar, onEditar, onPagar, onEliminar }) {
-  const { semaforo: s, monto, fechaVencimiento, estado } = cuenta;
+function FilaCobrar({ cuenta, puedeGestionar, onAbonos, onEditar, onEliminar }) {
+  const { semaforo: s, monto, abonado, saldo, saldada, fechaVencimiento } = cuenta;
   const tel = (cuenta.telefono || '').replace(/\D/g, '');
   const whatsapp = tel ? `https://wa.me/57${tel}?text=${encodeURIComponent(`Hola ${cuenta.contactoNombre || cuenta.clienteNombre}, te escribo de Decolounge sobre tu saldo pendiente.`)}` : null;
   const ref = cuenta.numeroFactura || cuenta.numeroCotizacion || cuenta.concepto || 'Cuenta';
@@ -281,10 +295,10 @@ function FilaCobrar({ cuenta, puedeGestionar, onEditar, onPagar, onEliminar }) {
   return (
     <div className="p-3 hover:bg-surface-sunken/50 transition flex items-center gap-3 flex-wrap">
       <div className={`w-2.5 h-2.5 rounded-full ${s.dot} flex-shrink-0`} />
-      <button onClick={onEditar} className="flex-1 min-w-0 text-left">
+      <button onClick={onAbonos} className="flex-1 min-w-0 text-left">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-mono text-[10px] px-1.5 py-0.5 bg-surface-sunken border border-border rounded">{ref}</span>
-          {estado === 'pagada'
+          {saldada
             ? <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30">Saldada</span>
             : <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${s.chip}`}>{s.label}</span>}
         </div>
@@ -297,11 +311,12 @@ function FilaCobrar({ cuenta, puedeGestionar, onEditar, onPagar, onEliminar }) {
 
       <div className="text-right flex-shrink-0">
         <div className="text-[10px] text-fg-subtle uppercase tracking-wider">Saldo</div>
-        <div className={`text-base font-bold tabular-nums ${estado === 'pagada' ? 'text-fg-muted line-through' : 'text-amber-600 dark:text-amber-400'}`}>{money(monto)}</div>
+        <div className={`text-base font-bold tabular-nums ${saldada ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>{money(saldo)}</div>
+        {abonado > 0 && !saldada && <div className="text-[10px] text-fg-muted">de {money(monto)}</div>}
       </div>
 
       <div className="flex items-center gap-1 flex-shrink-0">
-        {whatsapp && estado !== 'pagada' && (
+        {whatsapp && !saldada && (
           <a href={whatsapp} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
             className="btn-icon hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400" title="Cobrar por WhatsApp">
             <MessageCircle className="w-3.5 h-3.5" />
@@ -309,11 +324,9 @@ function FilaCobrar({ cuenta, puedeGestionar, onEditar, onPagar, onEliminar }) {
         )}
         {puedeGestionar && (
           <>
-            {estado !== 'pagada' && (
-              <button onClick={onPagar} className="btn-icon hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400" title="Marcar saldada">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-              </button>
-            )}
+            <button onClick={onAbonos} className="btn-icon hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400" title="Abonos / registrar pago">
+              <Wallet className="w-3.5 h-3.5" />
+            </button>
             <button onClick={onEditar} className="btn-icon" title="Editar / gestión"><Pencil className="w-3.5 h-3.5" /></button>
             <button onClick={onEliminar} className="btn-icon hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400" title="Eliminar"><Trash2 className="w-3.5 h-3.5" /></button>
           </>
