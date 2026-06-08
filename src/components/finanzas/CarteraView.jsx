@@ -336,7 +336,9 @@ function TabClientesCredito({ currentUser, puedeGestionar }) {
   // "Quitar de cartera" = marcar sin_credito (sale de este listado). NO borra
   // el cliente del maestro; sigue existiendo para cotizaciones, etc.
   const confirmarQuitar = async () => {
-    const res = await actualizarCliente(aQuitar.id, { estadoCredito: 'sin_credito' }, currentUser, 'Quitado del listado de cartera');
+    // Enviamos el cliente completo y solo cambiamos el estado: actualizarCliente
+    // arma la fila entera, así que un objeto parcial nulearía razon_social, etc.
+    const res = await actualizarCliente(aQuitar.id, { ...aQuitar, estadoCredito: 'sin_credito' }, currentUser, 'Quitado del listado de cartera');
     setAQuitar(null);
     if (!res.ok) return toast.error('No se pudo quitar', { description: res.error });
     toast.success('Cliente quitado de cartera'); reload();
