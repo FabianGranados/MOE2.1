@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, MessageCircle, Send } from 'lucide-react';
-import { fetchMensajes, enviarMensaje, marcarLeidos, suscribirMensajes } from '../../data/mensajes.js';
+import { fetchHilo, enviarMensaje, marcarLeidos, suscribirHilo } from '../../data/mensajes.js';
 
 function horaCorta(iso) {
   try {
@@ -10,12 +10,22 @@ function horaCorta(iso) {
 }
 
 /**
- * Chat estilo soporte anclado a un evento/cotización.
- *  - canal 'cliente': conversación cliente ↔ comercial
- *  - canal 'interno': solo personal (se usará después)
- * En vivo vía Supabase Realtime. Marca leídos al abrir.
+ * Hilo de chat estilo WhatsApp para un par (comercial, cliente). UNA sola
+ * conversación sin importar la cotización. En vivo vía Supabase Realtime;
+ * marca leídos al abrir y al recibir.
+ *
+ * Props:
+ *  - comercialId, clienteEmail: definen el hilo.
+ *  - currentUser: para denormalizar autor y saber qué mensajes son míos.
+ *  - canal: 'cliente' (default) | 'interno'.
+ *  - titulo, placeholder: textos.
+ *  - alturaMax: alto máximo de la zona de mensajes (px).
+ *  - onLeido: callback opcional cuando se marcan leídos (refresca badges).
  */
-export function ChatEvento({ cotizacionId, currentUser, canal = 'cliente', placeholder, titulo = 'Mensajes' }) {
+export function ChatHilo({
+  comercialId, clienteEmail, currentUser, canal = 'cliente',
+  placeholder, titulo = 'Mensajes', alturaMax = 300, onLeido
+}) {
   const [mensajes, setMensajes] = useState([]);
   const [texto, setTexto] = useState('');
   const [cargando, setCargando] = useState(true);
@@ -23,32 +33,35 @@ export function ChatEvento({ cotizacionId, currentUser, canal = 'cliente', place
   const finRef = useRef(null);
 
   const scrollAbajo = () => setTimeout(() => finRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 50);
+  const marcar = () => marcarLeidos({ comercialId, clienteEmail, canal }, currentUser).then(() => onLeido?.());
+
+  const habilitado = !!comercialId && !!clienteEmail;
 
   useEffect(() => {
-    if (!cotizacionId) return undefined;
+    if (!habilitado) { setCargando(false); return undefined; }
     let vivo = true;
     setCargando(true);
-    fetchMensajes(cotizacionId, canal).then((m) => {
+    fetchHilo(comercialId, clienteEmail, canal).then((m) => {
       if (!vivo) return;
       setMensajes(m);
       setCargando(false);
-      marcarLeidos(cotizacionId, canal, currentUser);
+      marcar();
       scrollAbajo();
     });
-    const off = suscribirMensajes(cotizacionId, canal, (nuevo) => {
+    const off = suscribirHilo(comercialId, clienteEmail, canal, (nuevo) => {
       setMensajes((prev) => (prev.some((x) => x.id === nuevo.id) ? prev : [...prev, nuevo]));
-      if (nuevo.autorId !== currentUser?.id) marcarLeidos(cotizacionId, canal, currentUser);
+      if (nuevo.autorId !== currentUser?.id) marcar();
       scrollAbajo();
     });
     return () => { vivo = false; off(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cotizacionId, canal]);
+  }, [comercialId, clienteEmail, canal]);
 
   const enviar = async () => {
     const t = texto.trim();
-    if (!t || enviando) return;
+    if (!t || enviando || !habilitado) return;
     setEnviando(true);
-    const res = await enviarMensaje({ cotizacionId, canal, texto: t }, currentUser);
+    const res = await enviarMensaje({ comercialId, clienteEmail, canal, texto: t }, currentUser);
     setEnviando(false);
     if (!res.ok) { toast.error('No se pudo enviar', { description: res.error }); return; }
     setTexto('');
@@ -58,13 +71,19 @@ export function ChatEvento({ cotizacionId, currentUser, canal = 'cliente', place
 
   return (
     <div className="flex flex-col border border-border rounded-xl overflow-hidden bg-surface">
-      <div className="px-3 py-2 border-b border-border flex items-center gap-2 bg-surface-sunken/50">
-        <MessageCircle className="w-4 h-4 text-brand" />
-        <span className="text-[12px] font-semibold">{titulo}</span>
-      </div>
+      {titulo && (
+        <div className="px-3 py-2 border-b border-border flex items-center gap-2 bg-surface-sunken/50">
+          <MessageCircle className="w-4 h-4 text-brand" />
+          <span className="text-[12px] font-semibold">{titulo}</span>
+        </div>
+      )}
 
-      <div className="p-3 space-y-2 overflow-y-auto" style={{ maxHeight: 300, minHeight: 120 }}>
-        {cargando ? (
+      <div className="p-3 space-y-2 overflow-y-auto flex-1" style={{ maxHeight: alturaMax, minHeight: 120 }}>
+        {!habilitado ? (
+          <div className="text-center text-[11px] text-fg-muted py-6">
+            Aún no hay una conversación disponible.
+          </div>
+        ) : cargando ? (
           <div className="text-center text-[11px] text-fg-muted py-6">Cargando…</div>
         ) : mensajes.length === 0 ? (
           <div className="text-center text-[11px] text-fg-muted py-6">
@@ -96,9 +115,10 @@ export function ChatEvento({ cotizacionId, currentUser, canal = 'cliente', place
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } }}
           placeholder={placeholder || 'Escribe un mensaje…'}
           rows={1}
+          disabled={!habilitado}
           className="input resize-none flex-1 text-[13px] py-2"
         />
-        <button onClick={enviar} disabled={enviando || !texto.trim()} className="btn-primary px-3 py-2">
+        <button onClick={enviar} disabled={enviando || !texto.trim() || !habilitado} className="btn-primary px-3 py-2">
           {enviando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
         </button>
       </div>

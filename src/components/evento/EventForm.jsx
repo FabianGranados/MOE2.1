@@ -7,7 +7,7 @@ import {
 import { Confirm } from '../shared/Confirm.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { Stepper } from '../shared/Stepper.jsx';
-import { ChatEvento } from '../shared/ChatEvento.jsx';
+import { ChatHilo } from '../shared/ChatHilo.jsx';
 import { InputTel, InputEmail } from '../shared/Inputs.jsx';
 import { HorarioBloque, HorarioHora } from './HorarioBloque.jsx';
 import { useDirtyGuard } from '../../hooks/useDirtyGuard.jsx';
@@ -343,10 +343,11 @@ export function EventForm({
         </div>
       </div>
 
-      {!isNew && ev.id && (
+      {!isNew && ev.id && ev.contactoEmail && (
         <div className="mt-4">
-          <ChatEvento
-            cotizacionId={ev.id}
+          <ChatHilo
+            comercialId={ev.createdBy || currentUser?.id}
+            clienteEmail={ev.contactoEmail}
             currentUser={currentUser}
             canal="cliente"
             titulo="Mensajes con el cliente"

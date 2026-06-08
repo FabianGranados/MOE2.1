@@ -15,6 +15,7 @@ import { useTheme } from '../../hooks/useTheme.js';
 import { useCatalogo } from '../../hooks/useCatalogo.js';
 import { useBackGuard } from '../../hooks/useBackGuard.js';
 import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
+import { ChatWidget } from '../shared/ChatWidget.jsx';
 
 export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const { theme, toggle: toggleTheme } = useTheme();
@@ -203,6 +204,8 @@ export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
       </div>
 
       <PortalBottomNav menu={MENU} section={section} onNavigate={navigateTo} />
+
+      <ChatWidget currentUser={currentUser} events={events} />
 
       <ModalSubirPago
         open={!!subirPagoEv}

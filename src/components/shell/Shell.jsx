@@ -9,6 +9,7 @@ import { Sidebar } from './Sidebar.jsx';
 import { Topbar } from './Topbar.jsx';
 import { MobileNav } from './MobileNav.jsx';
 import { CommandPalette } from './CommandPalette.jsx';
+import { ChatWidget } from '../shared/ChatWidget.jsx';
 import { useBackGuard } from '../../hooks/useBackGuard.js';
 import { HoyView } from '../hoy/HoyView.jsx';
 import { DashboardView } from '../dashboard/DashboardView.jsx';
@@ -691,6 +692,8 @@ export function Shell({
         onOpenEvent={openEvent}
         onNew={openNew}
       />
+
+      <ChatWidget currentUser={currentUser} events={eventosVisibles} />
     </div>
   );
 }

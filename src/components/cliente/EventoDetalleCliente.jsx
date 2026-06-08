@@ -14,7 +14,7 @@ import { aceptarCotizacion } from '../../data/clienteAcciones.js';
 import { descargarCotizacionPDF } from '../evento/pdfCotizacion.js';
 import { Confirm } from '../shared/Confirm.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
-import { ChatEvento } from '../shared/ChatEvento.jsx';
+import { ChatHilo } from '../shared/ChatHilo.jsx';
 
 const ESTADO_PAGO = {
   validado:   { label: 'Validado',    color: 'text-emerald-600 dark:text-emerald-400', Icon: CheckCircle2 },
@@ -338,14 +338,17 @@ export function EventoDetalleCliente({ evento, currentUser, onBack, onFirmarOS, 
         </Bloque>
       )}
 
-      {/* Chat con el comercial (opcional para el cliente) */}
-      <ChatEvento
-        cotizacionId={evento.id}
-        currentUser={currentUser}
-        canal="cliente"
-        titulo="Mensajes con tu comercial"
-        placeholder="Escríbele a tu comercial…"
-      />
+      {/* Chat con el comercial — hilo general (mismo de la burbuja) */}
+      {evento.createdBy && (
+        <ChatHilo
+          comercialId={evento.createdBy}
+          clienteEmail={currentUser?.email}
+          currentUser={currentUser}
+          canal="cliente"
+          titulo="Mensajes con tu comercial"
+          placeholder="Escríbele a tu comercial…"
+        />
+      )}
 
       {/* Logística cuando hay remisión */}
       {evento.estado === 'VENDIDO' && (
