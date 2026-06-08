@@ -89,6 +89,46 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
     [confirmadas]
   );
 
+  // Aprobar cotización desde la franja "Lo que debes hacer".
+  const [aprobarEv, setAprobarEv] = useState(null);
+  const [aprobando, setAprobando] = useState(false);
+  const handleAprobar = async () => {
+    if (!aprobarEv) return;
+    setAprobando(true);
+    const res = await aceptarCotizacion(aprobarEv.id);
+    setAprobando(false);
+    setAprobarEv(null);
+    if (!res?.ok) { toast.error('No se pudo confirmar', { description: res?.error || 'Intenta de nuevo' }); return; }
+    toast.success('¡Cotización confirmada!', { description: 'Tu comercial seguirá con los siguientes pasos.' });
+    if (reloadEvents) await reloadEvents();
+  };
+
+  // Lista de acciones pendientes del cliente (lo que debe hacer ya).
+  const acciones = useMemo(() => {
+    const out = [];
+    porConfirmar.forEach((ev) => out.push({
+      key: `ap-${ev.id}`, Icon: ThumbsUp,
+      label: `Aprobar tu cotización ${ev.numeroEvento}-${ev.version}`,
+      onClick: () => setAprobarEv(ev)
+    }));
+    confirmadas.forEach((ev) => {
+      const os = osMap[ev.id];
+      if (os?.estado === 'pendiente_llenar') out.push({
+        key: `os-${ev.id}`, Icon: FileSignature,
+        label: `Firmar la orden de servicio · ${ev.numeroEvento}-${ev.version}`,
+        onClick: () => onFirmarOS && onFirmarOS(ev.id)
+      });
+      const saldo = Math.max(0, calcTotal(ev) - pagadoValidado(ev));
+      if (saldo > 0 && pagadoPendiente(ev) === 0) out.push({
+        key: `pg-${ev.id}`, Icon: Upload,
+        label: `Pagar saldo de ${ev.numeroEvento}-${ev.version} · ${money(saldo)}`,
+        onClick: () => onSubirPago && onSubirPago(ev.id)
+      });
+    });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [porConfirmar, confirmadas, osMap]);
+
   return (
     <div className="space-y-5">
       <div>
@@ -101,6 +141,30 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
           <Kpi label="Por aprobar" valor={porConfirmar.length} tono={porConfirmar.length ? 'amber' : 'muted'} />
           <Kpi label="Confirmados" valor={confirmadas.length} tono={confirmadas.length ? 'emerald' : 'muted'} />
           <Kpi label="Saldo pendiente" valor={money(saldoPendiente)} tono={saldoPendiente ? 'amber' : 'muted'} pequeno />
+        </div>
+      )}
+
+      {/* Lo que debes hacer */}
+      {acciones.length > 0 && (
+        <div className="card p-4 border-amber-300/60 dark:border-amber-500/30 bg-gradient-to-br from-amber-50/60 to-transparent dark:from-amber-500/5">
+          <div className="text-sm font-bold mb-2.5 flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+            <Sparkles className="w-4 h-4" /> Lo que debes hacer
+          </div>
+          <div className="space-y-1.5">
+            {acciones.map((a) => (
+              <button
+                key={a.key}
+                onClick={a.onClick}
+                className="w-full flex items-center gap-2.5 text-left p-2 rounded-xl bg-surface hover:bg-surface-sunken border border-border transition active:scale-[0.99]"
+              >
+                <span className="w-8 h-8 rounded-full bg-brand/10 text-brand flex items-center justify-center flex-shrink-0">
+                  <a.Icon className="w-4 h-4" />
+                </span>
+                <span className="flex-1 min-w-0 text-[12.5px] font-medium">{a.label}</span>
+                <ChevronRight className="w-4 h-4 text-fg-subtle flex-shrink-0" />
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -179,7 +243,28 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
           </div>
         </details>
       )}
+
+      <Confirm
+        open={!!aprobarEv}
+        onCancel={() => setAprobarEv(null)}
+        onConfirm={handleAprobar}
+        title="¿Confirmar esta cotización?"
+        description="Al confirmar le indicas a Decolounge que aceptas los productos, fechas y total cotizados. Tu comercial seguirá con el proceso para reservar tu mobiliario."
+        confirmLabel={aprobando ? 'Confirmando…' : 'Sí, confirmar'}
+        tone="success"
+      />
     </div>
+  );
+}
+
+function PasoProgreso({ ok, label }) {
+  return (
+    <span className={`inline-flex items-center gap-1 ${ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-fg-subtle'}`}>
+      {ok
+        ? <CheckCircle2 className="w-3.5 h-3.5" />
+        : <span className="w-2 h-2 rounded-full border border-current opacity-60" />}
+      {label}
+    </span>
   );
 }
 
@@ -328,6 +413,15 @@ function CardEvento({ evento, os, onOpen, onFirmarOS, onSubirPago, reloadEvents,
           )}
         </div>
       </div>
+
+      {/* Progreso del proceso (solo eventos confirmados) */}
+      {!compacta && evento.estado === 'VENDIDO' && (
+        <div className="mt-3 flex items-center gap-3 flex-wrap text-[10px] font-semibold">
+          <PasoProgreso ok label="Aprobada" />
+          <PasoProgreso ok={os?.estado === 'firmada'} label="OS firmada" />
+          <PasoProgreso ok={total > 0 && saldo === 0} label="Pago al día" />
+        </div>
+      )}
 
       {/* Botones de acción inline */}
       {!compacta && meta.accionable && (
