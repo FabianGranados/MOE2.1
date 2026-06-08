@@ -19,10 +19,8 @@ import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 export function ClientePortal({ currentUser, events, reloadEvents, onLogout }) {
   const { theme, toggle: toggleTheme } = useTheme();
   const catalogoApi = useCatalogo();
-  // Arranca en "Mis cotizaciones" si ya tiene alguna; si no, en el catálogo.
-  const [section, setSection] = useState(() =>
-    (events || []).some((e) => e.finalizado !== false) ? 'panel' : 'catalogo'
-  );
+  // Al ingresar, el cliente SIEMPRE ve primero el catálogo.
+  const [section, setSection] = useState('catalogo');
   const [activeId, setActiveId] = useState(null);
   const [firmandoOSId, setFirmandoOSId] = useState(null);
   const [subirPagoId, setSubirPagoId] = useState(null);
