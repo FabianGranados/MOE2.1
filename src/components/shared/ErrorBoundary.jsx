@@ -4,7 +4,7 @@ import { AlertTriangle, RotateCw } from 'lucide-react';
 export class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
-    this.state = { error: null };
+    this.state = { error: null, stack: '' };
   }
 
   static getDerivedStateFromError(error) {
@@ -13,6 +13,7 @@ export class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('[MOE] Error boundary:', error, info);
+    this.setState({ stack: info?.componentStack || '' });
   }
 
   reset = () => this.setState({ error: null });
@@ -36,8 +37,9 @@ export class ErrorBoundary extends Component {
             <p className="text-sm text-fg-muted mt-2 mb-4">
               La vista tuvo un error inesperado. Tus datos están a salvo.
             </p>
-            <pre className="text-[10px] text-left bg-surface-sunken rounded-lg p-3 overflow-x-auto mb-4 max-h-32">
+            <pre className="text-[10px] text-left bg-surface-sunken rounded-lg p-3 overflow-auto mb-4 max-h-48 whitespace-pre-wrap">
               {String(this.state.error?.message || this.state.error)}
+              {this.state.stack ? `\n\n— Dónde —${this.state.stack.split('\n').slice(0, 8).join('\n')}` : ''}
             </pre>
             <div className="flex gap-2 justify-center">
               <button onClick={this.reset} className="btn-dark">
