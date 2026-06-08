@@ -1,11 +1,31 @@
-import { useMemo, useState } from 'react';
-import { AlertCircle, Clock, Package, Plus, Search, Trash2, Truck, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, Package, Plus, Search, Trash2, Wrench } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { ModalManual } from './ModalManual.jsx';
 import { money } from '../../utils/format.js';
 import { calcItemAuto, calcItemTotal, esNoComisionable } from '../../utils/calculos.js';
 import { unidadesReservadas, verificarDisponibilidad } from '../../utils/eventos.js';
+import { HORARIO_OFICINA, COSTO_HORA_EXTRA_SUGERIDO } from '../../constants.js';
+
+// Códigos de las líneas de costo estructuradas (transporte / horas extras).
+// Se manejan en su propio panel, no en la tabla de productos.
+const SERVICIOS = {
+  TRANSP_MONTAJE:    'Transporte montaje',
+  TRANSP_DESMONTAJE: 'Transporte desmontaje',
+  HE_MONTAJE:        'Horas extras montaje',
+  HE_DESMONTAJE:     'Horas extras desmontaje'
+};
+const CODIGOS_SERVICIO = Object.keys(SERVICIOS);
+
+// ¿Este horario (montaje/desmontaje) amerita horas extras?
+//   · Horario cerrado (hora exacta) → siempre se sugiere.
+//   · Fuera del horario de oficina  → además se marca como "fuera de oficina".
+function evaluaExtras(h) {
+  if (!h || h.tipo !== 'cerrado') return { sugiere: false, fuera: false };
+  const fuera = !!h.hora && (h.hora < HORARIO_OFICINA.inicio || h.hora >= HORARIO_OFICINA.fin);
+  return { sugiere: true, fuera };
+}
 
 export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, events = [], fechaEvento, evId, montaje, desmontaje }) {
   const [showSel, setShowSel] = useState(false);
@@ -13,16 +33,42 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState('TODAS');
 
-  // Agrega una línea de servicio (transporte / horas extras) en $0 para que
-  // el comercial le ponga el valor. Va como 'Servicios' → no comisiona.
-  const addServicio = (nombre) =>
-    addItem({ codigo: 'SERVICIO', nombre, categoria: 'Servicios', precio: 0, foto: '' });
+  // --- Costos adicionales estructurados (transporte / horas extras) -----
+  const itemServicio = (codigo) => items.find((i) => i.codigo === codigo);
+  const valorServicio = (codigo) => { const it = itemServicio(codigo); return it ? calcItemTotal(it) : 0; };
+  const setServicio = (codigo, valor) => {
+    const it = itemServicio(codigo);
+    const v = Math.max(0, Math.round(Number(valor) || 0));
+    if (v > 0) {
+      if (it) updateItem(it.id, { precioBase: v, precioManual: null });
+      else addItem({ codigo, nombre: SERVICIOS[codigo], categoria: 'Servicios', precio: v, foto: '' });
+    } else if (it) {
+      removeItem(it.id);
+    }
+  };
 
-  // ¿El cliente pidió hora exacta (horario cerrado)? → recordar el adicional.
-  const cerrados = [
-    montaje?.tipo === 'cerrado' ? { que: 'Montaje', ...montaje } : null,
-    desmontaje?.tipo === 'cerrado' ? { que: 'Desmontaje', ...desmontaje } : null
-  ].filter(Boolean);
+  const extrasMontaje = evaluaExtras(montaje);
+  const extrasDesmontaje = evaluaExtras(desmontaje);
+
+  // El sistema "trae" la sugerencia: si el horario amerita horas extras y aún
+  // no hay línea, la crea una vez con el valor sugerido (editable/eliminable).
+  const yaSugerido = useRef(new Set());
+  useEffect(() => {
+    const revisar = (codigo, ev) => {
+      const existe = !!itemServicio(codigo);
+      if (ev.sugiere && !existe && !yaSugerido.current.has(codigo)) {
+        yaSugerido.current.add(codigo);
+        addItem({ codigo, nombre: SERVICIOS[codigo], categoria: 'Servicios', precio: COSTO_HORA_EXTRA_SUGERIDO, foto: '' });
+      }
+      if (!ev.sugiere) yaSugerido.current.delete(codigo);
+    };
+    revisar('HE_MONTAJE', extrasMontaje);
+    revisar('HE_DESMONTAJE', extrasDesmontaje);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [montaje?.tipo, montaje?.hora, desmontaje?.tipo, desmontaje?.hora]);
+
+  // La tabla de productos no muestra las líneas estructuradas (van en su panel).
+  const itemsProductos = items.filter((i) => !CODIGOS_SERVICIO.includes(i.codigo));
 
   // Colecciones reales presentes en el catálogo (para el filtro del selector)
   const categorias = useMemo(
@@ -37,7 +83,7 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
     return true;
   });
 
-  const subtotal = items.reduce((s, it) => s + calcItemTotal(it), 0);
+  const subtotal = itemsProductos.reduce((s, it) => s + calcItemTotal(it), 0);
 
   const getDisponibilidad = (it) => {
     const prod = catalogo.find((p) => p.codigo === it.codigo);
@@ -59,19 +105,10 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
             <Package className="w-4 h-4 text-brand" /> Productos cotizados
           </h3>
           <p className="text-[11px] text-fg-muted">
-            {items.length} producto{items.length !== 1 ? 's' : ''} · Precios fijos del catálogo
+            {itemsProductos.length} producto{itemsProductos.length !== 1 ? 's' : ''} · Precios fijos del catálogo
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={() => addServicio('Transporte (trayecto)')} className="btn-ghost" title="Agregar un trayecto de transporte (uno por entrega/recogida)">
-            <Truck className="w-3.5 h-3.5" /> Transporte
-          </button>
-          <button onClick={() => addServicio('Horas extras (montaje/desmontaje)')} className="btn-ghost" title="Agregar horas extras">
-            <Clock className="w-3.5 h-3.5" /> Horas extras
-          </button>
-          <button onClick={() => addServicio('Montaje en horario cerrado')} className="btn-ghost" title="Agregar adicional por horario cerrado">
-            <Clock className="w-3.5 h-3.5" /> Montaje cerrado
-          </button>
           <button onClick={() => setShowManual(true)} className="btn-ghost">
             <Plus className="w-3.5 h-3.5" /> Manual
           </button>
@@ -80,25 +117,6 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
           </button>
         </div>
       </div>
-
-      {cerrados.length > 0 && (
-        <div className="mb-3 bg-amber-50 dark:bg-amber-500/10 border-2 border-amber-300 dark:border-amber-500/40 rounded-xl p-3">
-          <div className="flex items-center gap-2 mb-1">
-            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-            <strong className="text-xs text-amber-900 dark:text-amber-300">
-              El cliente pidió HORARIO CERRADO (hora exacta)
-            </strong>
-          </div>
-          <div className="text-[11px] text-amber-800 dark:text-amber-300 space-y-0.5 ml-6">
-            {cerrados.map((c) => (
-              <div key={c.que}>• <strong>{c.que}:</strong> hora exacta {c.hora ? `${c.hora} h` : ''}{c.fecha ? ` · ${c.fecha}` : ''}</div>
-            ))}
-          </div>
-          <div className="text-[10px] text-amber-700 dark:text-amber-400/80 mt-2 ml-6">
-            💡 Recuerda cotizar el adicional por horario cerrado y/o las horas extras según el personal necesario.
-          </div>
-        </div>
-      )}
 
       {alertasStock.length > 0 && (
         <div className="mb-3 bg-red-50 dark:bg-red-500/10 border-2 border-red-200 dark:border-red-500/30 rounded-xl p-3">
@@ -128,21 +146,30 @@ export function Cotizador({ items, catalogo, addItem, updateItem, removeItem, ev
         </div>
       )}
 
-      {items.length === 0 ? (
+      {itemsProductos.length === 0 ? (
         <div className="bg-surface-sunken border border-dashed border-border rounded-xl p-8 text-center">
           <Package className="w-10 h-10 text-fg-subtle mx-auto mb-2" />
           <p className="text-xs text-fg-muted font-medium">Sin productos agregados</p>
         </div>
       ) : (
         <>
-          <ListaItemsMobile items={items} catalogo={catalogo} updateItem={updateItem} removeItem={removeItem} />
-          <TablaItemsDesktop items={items} catalogo={catalogo} updateItem={updateItem} removeItem={removeItem} />
+          <ListaItemsMobile items={itemsProductos} catalogo={catalogo} updateItem={updateItem} removeItem={removeItem} />
+          <TablaItemsDesktop items={itemsProductos} catalogo={catalogo} updateItem={updateItem} removeItem={removeItem} />
           <div className="hidden md:flex mt-3 bg-fg text-surface rounded-xl p-3 items-center justify-between">
-            <span className="text-xs uppercase tracking-wider font-bold">Subtotal (sin IVA)</span>
+            <span className="text-xs uppercase tracking-wider font-bold">Subtotal productos (sin IVA)</span>
             <span className="text-base font-bold font-mono">{money(subtotal)}</span>
           </div>
         </>
       )}
+
+      <CostosAdicionales
+        valorServicio={valorServicio}
+        setServicio={setServicio}
+        extrasMontaje={extrasMontaje}
+        extrasDesmontaje={extrasDesmontaje}
+        montaje={montaje}
+        desmontaje={desmontaje}
+      />
 
       <SelectorProductos
         open={showSel}
@@ -368,6 +395,62 @@ function LabelInput({ label, children, className = '' }) {
     <div className={className}>
       <label className="block text-[9px] text-fg-muted uppercase font-bold mb-1">{label}</label>
       {children}
+    </div>
+  );
+}
+
+function CajaValor({ titulo, sub, valor, onChange, resaltado = false, nota }) {
+  return (
+    <div className={`rounded-xl border p-3 ${resaltado ? 'border-amber-300 bg-amber-50/60 dark:bg-amber-500/10 dark:border-amber-500/40' : 'border-border bg-surface'}`}>
+      <div className="text-[11px] font-bold text-fg">{titulo}</div>
+      {sub && <div className="text-[10px] text-fg-muted">{sub}</div>}
+      <div className="flex items-center gap-1.5 mt-2">
+        <span className="text-fg-muted text-xs font-mono">$</span>
+        <input
+          type="number"
+          min="0"
+          inputMode="numeric"
+          value={valor || ''}
+          placeholder="0"
+          onChange={(e) => onChange(e.target.value)}
+          className="input text-right font-mono"
+        />
+      </div>
+      {nota && (
+        <div className="text-[10px] text-amber-700 dark:text-amber-400 mt-1.5 flex gap-1">
+          <AlertCircle className="w-3 h-3 flex-shrink-0 mt-0.5" /><span>{nota}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CostosAdicionales({ valorServicio, setServicio, extrasMontaje, extrasDesmontaje }) {
+  const nota = (ev) =>
+    !ev.sugiere ? null
+      : ev.fuera ? 'Fuera del horario de oficina (9am–4pm): aplica horas extras.'
+        : 'Horario cerrado (hora exacta): aplica horas extras.';
+  return (
+    <div className="mt-4">
+      <div className="flex items-center gap-2 mb-2">
+        <Wrench className="w-4 h-4 text-brand" />
+        <h4 className="text-sm font-bold text-fg">Costos adicionales</h4>
+        <span className="chip bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30">no comisionan</span>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <CajaValor titulo="Transporte montaje" sub="Trayecto de entrega / montaje" valor={valorServicio('TRANSP_MONTAJE')} onChange={(v) => setServicio('TRANSP_MONTAJE', v)} />
+        <CajaValor titulo="Transporte desmontaje" sub="Trayecto de recogida / desmontaje" valor={valorServicio('TRANSP_DESMONTAJE')} onChange={(v) => setServicio('TRANSP_DESMONTAJE', v)} />
+        {extrasMontaje.sugiere && (
+          <CajaValor titulo="Horas extras montaje" sub="Valor sugerido (ajústalo)" resaltado nota={nota(extrasMontaje)} valor={valorServicio('HE_MONTAJE')} onChange={(v) => setServicio('HE_MONTAJE', v)} />
+        )}
+        {extrasDesmontaje.sugiere && (
+          <CajaValor titulo="Horas extras desmontaje" sub="Valor sugerido (ajústalo)" resaltado nota={nota(extrasDesmontaje)} valor={valorServicio('HE_DESMONTAJE')} onChange={(v) => setServicio('HE_DESMONTAJE', v)} />
+        )}
+      </div>
+      <p className="text-[10px] text-fg-muted mt-2">
+        El transporte se cobra <strong>por trayecto</strong> (montaje y desmontaje por separado). Las horas extras
+        aparecen automáticamente cuando el montaje o el desmontaje quedan en horario cerrado o fuera de oficina.
+      </p>
     </div>
   );
 }
