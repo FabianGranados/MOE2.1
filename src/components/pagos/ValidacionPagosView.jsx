@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
-  AlertTriangle, CheckCircle2, ChevronRight, Clock, FileText,
-  Pause, ShieldCheck, X, XCircle
+  AlertTriangle, ArrowDownUp, CheckCircle2, ChevronRight, Clock, FileText,
+  Pause, Search, ShieldCheck, X, XCircle
 } from 'lucide-react';
 import { PageHeader } from '../shared/PageHeader.jsx';
 import { EmptyState } from '../shared/EmptyState.jsx';
@@ -19,6 +19,8 @@ const FILTROS = [
 
 export function ValidacionPagosView({ events, currentUser, reloadEvents }) {
   const [filtro, setFiltro] = useState('pendiente');
+  const [busqueda, setBusqueda] = useState('');
+  const [orden, setOrden] = useState('desc'); // 'desc' = más nuevos primero, 'asc' = más antiguos primero
   const [pagoEnAccion, setPagoEnAccion] = useState(null); // { pago, ev, accion }
 
   // Aplanar todos los pagos de todos los events
@@ -44,13 +46,23 @@ export function ValidacionPagosView({ events, currentUser, reloadEvents }) {
   }, [pagosAplanados]);
 
   const filtrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
     return pagosAplanados
       .filter(({ pago }) => {
         const estado = pago.estado || (pago.validado ? 'validado' : 'pendiente');
         return estado === filtro;
       })
-      .sort((a, b) => (a.pago.fecha < b.pago.fecha ? -1 : 1));
-  }, [pagosAplanados, filtro]);
+      .filter(({ ev }) => {
+        if (!q) return true;
+        return `${ev.numeroEvento}-${ev.version || 1} ${ev.razonSocial || ''} ${ev.contactoNombre || ''}`
+          .toLowerCase()
+          .includes(q);
+      })
+      .sort((a, b) => {
+        const cmp = a.pago.fecha < b.pago.fecha ? -1 : a.pago.fecha > b.pago.fecha ? 1 : 0;
+        return orden === 'asc' ? cmp : -cmp;
+      });
+  }, [pagosAplanados, filtro, busqueda, orden]);
 
   const ejecutarAccion = async (estado, motivo) => {
     if (!pagoEnAccion) return { ok: false, error: 'No hay pago seleccionado' };
@@ -102,12 +114,46 @@ export function ValidacionPagosView({ events, currentUser, reloadEvents }) {
         ))}
       </div>
 
+      {/* Buscador + orden */}
+      <div className="flex flex-col sm:flex-row gap-2 mb-4">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-fg-subtle absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar por cotización, cliente o contacto…"
+            className="input pl-9 w-full"
+          />
+          {busqueda && (
+            <button
+              onClick={() => setBusqueda('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-fg-subtle hover:text-fg"
+              title="Limpiar"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        <button
+          onClick={() => setOrden((o) => (o === 'asc' ? 'desc' : 'asc'))}
+          className="px-3 py-2 rounded-xl text-xs font-semibold border border-border bg-surface-sunken text-fg-muted hover:border-brand/30 flex items-center gap-2 justify-center flex-shrink-0"
+          title="Cambiar orden por fecha de pago"
+        >
+          <ArrowDownUp className="w-3.5 h-3.5" />
+          {orden === 'desc' ? 'Más nuevos primero' : 'Más antiguos primero'}
+        </button>
+      </div>
+
       {/* Lista de pagos */}
       {filtrados.length === 0 ? (
         <EmptyState
-          icon={CheckCircle2}
-          title={filtro === 'pendiente' ? '¡Todo al día!' : 'Sin pagos en este estado'}
-          description={filtro === 'pendiente'
+          icon={busqueda ? Search : CheckCircle2}
+          title={busqueda
+            ? 'Sin resultados'
+            : filtro === 'pendiente' ? '¡Todo al día!' : 'Sin pagos en este estado'}
+          description={busqueda
+            ? 'Ningún pago coincide con tu búsqueda en este estado.'
+            : filtro === 'pendiente'
             ? 'No hay pagos pendientes de validación.'
             : 'Cuando un pago pase a este estado, aparecerá acá.'}
         />
