@@ -82,7 +82,6 @@ export async function generarRemisionPDF(evento, remision) {
     ['EMAIL', evento.contactoEmail || '—'],
     ['TIPO EVENTO', evento.tipoEvento || '—'],
     ['FECHA EVENTO', evento.fechaEvento ? fmtFechaLarga(evento.fechaEvento) : '—'],
-    ['HORARIO EVENTO', resumenHorario(evento.horarioEvento)],
     ['DIRECCIÓN', evento.direccion || '—'],
     ['CIUDAD', evento.ciudad || '—'],
     ['MONTAJE', resumenFechaHora(evento.montaje)],

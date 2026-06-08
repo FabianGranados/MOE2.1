@@ -25,9 +25,6 @@ const generarTextoWhatsApp = (ev) => {
   if (ev.numeroDocId) lineas.push(`🪪 *${ev.tipoDocId || 'Doc'}:* ${ev.numeroDocId}`);
   if (ev.contactoNombre) lineas.push(`📞 *Contacto:* ${ev.contactoNombre}`);
   if (ev.fechaEvento) lineas.push(`📅 *Fecha:* ${fmtFechaLarga(ev.fechaEvento)}`);
-  if (ev.horarioEvento && (ev.horarioEvento.hora || ev.horarioEvento.franja)) {
-    lineas.push(`🕒 *Horario:* ${resumenHorario(ev.horarioEvento)}`);
-  }
   if (ev.direccion || ev.ciudad) {
     const partes = [ev.direccion, ev.ciudad].filter(Boolean).join(', ');
     lineas.push(`📍 *Dirección:* ${partes}`);

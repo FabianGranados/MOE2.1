@@ -9,7 +9,6 @@ import { Fld } from '../shared/Fld.jsx';
 import { Stepper } from '../shared/Stepper.jsx';
 import { ChatHilo } from '../shared/ChatHilo.jsx';
 import { InputTel, InputEmail } from '../shared/Inputs.jsx';
-import { HorarioBloque, HorarioHora } from './HorarioBloque.jsx';
 import { PlanificadorEvento } from '../cliente/PlanificadorEvento.jsx';
 import { useDirtyGuard } from '../../hooks/useDirtyGuard.jsx';
 import { Cotizador } from './Cotizador.jsx';
@@ -725,21 +724,12 @@ function Section({ title, hint, children }) {
 }
 
 function TabLogistica({ ev, set, bloqueado }) {
-  const horarioEvento = ev.horarioEvento || { tipo: 'abierto', franja: 'tarde', hora: '' };
-
   return (
     <fieldset disabled={bloqueado} className="space-y-5 disabled:opacity-80">
       <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 text-[11px] text-amber-900 dark:text-amber-300">
         <strong>Importante:</strong> estos datos van en la cotización que se envía al cliente.
         Las personas que reciben/entregan y las notas operativas se definen luego en la <strong>Remisión de Logística</strong>.
       </div>
-
-      <Section title="Horario del evento" hint="Formato 24h">
-        <HorarioHora
-          valor={horarioEvento}
-          onChange={(h) => set({ horarioEvento: h })}
-        />
-      </Section>
 
       <Section title="Lugar del evento" hint="El link de Maps se genera solo">
         <div className="grid md:grid-cols-2 gap-3">
@@ -850,8 +840,17 @@ function PlanificadorLogistica({ ev, set }) {
     }
     if (Object.keys(out).length) set(out);
   };
-  // dias=0 → para los defaults: montaje "día antes", desmontaje "día después".
-  return <PlanificadorEvento form={form} set={adaptSet} dias={0} onDias={() => {}} mostrarDias={false} mostrarFecha={false} />;
+  // Inferimos los "días de alquiler" desde la fecha de recogida ya guardada,
+  // para que los chips (Al día siguiente / El último día) queden igual que en
+  // la vista del cliente. Si no hay recogida aún, 0 → recogida "al día siguiente".
+  let dias = 0;
+  if (ev.fechaEvento && ev.desmontaje?.fecha && ev.desmontaje.fecha > ev.fechaEvento) {
+    const diff = Math.round(
+      (new Date(ev.desmontaje.fecha + 'T00:00:00') - new Date(ev.fechaEvento + 'T00:00:00')) / 86400000
+    );
+    dias = Math.max(0, diff - 1);
+  }
+  return <PlanificadorEvento form={form} set={adaptSet} dias={dias} onDias={() => {}} mostrarDias={false} mostrarFecha={false} />;
 }
 
 // Descuento del comercial (0–15%) sobre el subtotal de productos. Al guardar,

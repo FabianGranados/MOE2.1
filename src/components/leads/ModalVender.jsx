@@ -221,7 +221,6 @@ export function ModalVender({ open, ev, onCancel, onConfirm, currentUser, evento
             <div className="space-y-2 text-xs">
               <Linea label="Dirección" value={ev.direccion || '—'} />
               {ev.ciudad && <Linea label="Ciudad" value={ev.ciudad} />}
-              <Linea label="Horario del evento" value={resumenHorario(ev.horarioEvento)} />
               <Linea label="Montaje" value={resumenFechaHora(ev.montaje)} />
               <Linea label="Desmontaje" value={resumenFechaHora(ev.desmontaje)} />
               {Array.isArray(ev.personasMontaje) && ev.personasMontaje.filter(p => p.nombre).length > 0 && (

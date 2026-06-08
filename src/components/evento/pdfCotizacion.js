@@ -111,7 +111,6 @@ export async function descargarCotizacionPDF(ev) {
       ['TELÉFONO', ev.contactoTelefono || '—'],
       ['EMAIL', ev.contactoEmail || '—'],
       ['FECHA EVENTO', ev.fechaEvento ? fmtFechaLarga(ev.fechaEvento) : '—'],
-      ['HORARIO EVENTO', resumenHorario(ev.horarioEvento)],
       ['TIPO EVENTO', ev.tipoEvento || '—'],
       ['DIRECCIÓN', ev.direccion || '—'],
       ['CIUDAD', ev.ciudad || '—'],
