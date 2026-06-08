@@ -9,6 +9,13 @@ const HORARIOS = [
   { value: 'otro',  label: 'Otro' }
 ];
 
+// Etiqueta legible del horario pactado en la cotización (solo lectura en la OS).
+function horarioLabelOS(val, otro) {
+  if (val === 'otro') return otro ? `${otro} · horario cerrado` : 'Horario cerrado';
+  const h = HORARIOS.find((x) => x.value === val);
+  return h ? h.label : 'Según tu cotización';
+}
+
 const VACIA = {
   recepcionNombre: '',
   recepcionTelefono1: '',
@@ -143,9 +150,7 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
     if (!datos.recepcionNombre?.trim()) e.recepcionNombre = 'Requerido';
     if (!datos.recepcionTelefono1?.trim()) e.recepcionTelefono1 = 'Requerido';
     if (!datos.recepcionTelefono2?.trim()) e.recepcionTelefono2 = 'Requerido';
-    if (!datos.montajeFecha) e.montajeFecha = 'Requerido';
-    if (!datos.montajeHorario) e.montajeHorario = 'Requerido';
-    if (datos.montajeHorario === 'otro' && !datos.montajeHorarioOtro?.trim()) e.montajeHorarioOtro = 'Indique el horario';
+    // Fecha y horario de montaje vienen FIJOS de la cotización (no se editan).
     if (!datos.direccion?.trim()) e.direccion = 'Requerido';
     if (!datos.barrio?.trim()) e.barrio = 'Requerido';
     if (!datos.localidad?.trim()) e.localidad = 'Requerido';
@@ -155,9 +160,7 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
     if (!datos.desmontajePersona?.trim()) e.desmontajePersona = 'Requerido';
     if (!datos.desmontajeTelefono1?.trim()) e.desmontajeTelefono1 = 'Requerido';
     if (!datos.desmontajeTelefono2?.trim()) e.desmontajeTelefono2 = 'Requerido';
-    if (!datos.desmontajeFecha) e.desmontajeFecha = 'Requerido';
-    if (!datos.desmontajeHorario) e.desmontajeHorario = 'Requerido';
-    if (datos.desmontajeHorario === 'otro' && !datos.desmontajeHorarioOtro?.trim()) e.desmontajeHorarioOtro = 'Indique el horario';
+    // Fecha y horario de desmontaje vienen FIJOS de la cotización (no se editan).
 
     if (!datos.aceptaTyc) e.aceptaTyc = 'Debe aceptar';
     if (!datos.aceptaCodeudor) e.aceptaCodeudor = 'Debe aceptar';
@@ -231,35 +234,10 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
 
       <Seccion titulo="Fecha y horario de montaje">
         <div className="grid sm:grid-cols-2 gap-3">
-          <Fld label="Fecha del montaje" error={errores.montajeFecha}>
-            <input
-              type="date"
-              className="input"
-              value={datos.montajeFecha}
-              onChange={(e) => set({ montajeFecha: e.target.value })}
-            />
-          </Fld>
-          <Fld label="Horario" error={errores.montajeHorario} hint="Fuera del horario laboral aplica costo adicional">
-            <select
-              className="input"
-              value={datos.montajeHorario}
-              onChange={(e) => set({ montajeHorario: e.target.value, montajeHorarioOtro: e.target.value !== 'otro' ? '' : datos.montajeHorarioOtro })}
-            >
-              <option value="">— Seleccione —</option>
-              {HORARIOS.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}
-            </select>
-          </Fld>
+          <DatoFijo label="Fecha del montaje" valor={datos.montajeFecha ? fmtFechaLarga(datos.montajeFecha) : 'Según tu cotización'} />
+          <DatoFijo label="Horario" valor={horarioLabelOS(datos.montajeHorario, datos.montajeHorarioOtro)} />
         </div>
-        {datos.montajeHorario === 'otro' && (
-          <Fld label="Especifique el horario de montaje" error={errores.montajeHorarioOtro}>
-            <input
-              className="input"
-              value={datos.montajeHorarioOtro}
-              onChange={(e) => set({ montajeHorarioOtro: e.target.value })}
-              placeholder="Ej. 6:00 p.m. a 8:00 p.m."
-            />
-          </Fld>
-        )}
+        <NotaRevision />
       </Seccion>
 
       <Seccion titulo="Dirección del montaje y desmontaje">
@@ -298,18 +276,15 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
       </Seccion>
 
       <Seccion titulo="Productos contratados">
-        <Fld
-          label="Confirme los productos y cantidades"
-          error={errores.productosTexto}
-          hint="Si necesita agregar o quitar artículos, solicite la modificación de su cotización ANTES de firmar."
-        >
+        <Fld label="Estos son los productos de tu cotización">
           <textarea
             rows={5}
-            className="input resize-none"
+            readOnly
+            className="input resize-none bg-surface-sunken text-fg-muted cursor-default"
             value={datos.productosTexto}
-            onChange={(e) => set({ productosTexto: e.target.value })}
           />
         </Fld>
+        <NotaRevision texto="¿Quieres agregar o quitar productos? Pídele a tu comercial una nueva cotización; no se modifica aquí." />
       </Seccion>
 
       <Seccion titulo="Responsable y horario del desmontaje">
@@ -329,34 +304,10 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
           </Fld>
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Fld label="Fecha del desmontaje" error={errores.desmontajeFecha}>
-            <input
-              type="date"
-              className="input"
-              value={datos.desmontajeFecha}
-              onChange={(e) => set({ desmontajeFecha: e.target.value })}
-            />
-          </Fld>
-          <Fld label="Horario" error={errores.desmontajeHorario}>
-            <select
-              className="input"
-              value={datos.desmontajeHorario}
-              onChange={(e) => set({ desmontajeHorario: e.target.value, desmontajeHorarioOtro: e.target.value !== 'otro' ? '' : datos.desmontajeHorarioOtro })}
-            >
-              <option value="">— Seleccione —</option>
-              {HORARIOS.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}
-            </select>
-          </Fld>
+          <DatoFijo label="Fecha del desmontaje" valor={datos.desmontajeFecha ? fmtFechaLarga(datos.desmontajeFecha) : 'Según tu cotización'} />
+          <DatoFijo label="Horario" valor={horarioLabelOS(datos.desmontajeHorario, datos.desmontajeHorarioOtro)} />
         </div>
-        {datos.desmontajeHorario === 'otro' && (
-          <Fld label="Especifique el horario de desmontaje" error={errores.desmontajeHorarioOtro}>
-            <input
-              className="input"
-              value={datos.desmontajeHorarioOtro}
-              onChange={(e) => set({ desmontajeHorarioOtro: e.target.value })}
-            />
-          </Fld>
-        )}
+        <NotaRevision />
       </Seccion>
 
       <Seccion titulo="Contrato de servicio">
@@ -409,21 +360,21 @@ export function OSForm({ cotizacion, items = [], tyc, osInicial, onSubmit, reado
             onChange={(v) => set({ aceptaTyc: v })}
             error={errores.aceptaTyc}
             disabled={!leidoContrato}
-            label="Acepto los términos y condiciones del servicio."
+            label="He leído y acepto los términos y condiciones del servicio, incluidas las condiciones de cancelación."
           />
           <Checkbox
             checked={datos.aceptaCodeudor}
             onChange={(v) => set({ aceptaCodeudor: v })}
             error={errores.aceptaCodeudor}
             disabled={!leidoContrato}
-            label="Acepto constituirme como codeudor solidario de las obligaciones del contrato."
+            label="Me hago responsable del mobiliario alquilado y asumo el costo de reparación o reposición por daño, pérdida o faltante mientras esté bajo mi cuidado."
           />
           <Checkbox
             checked={datos.aceptaDatacredito}
             onChange={(v) => set({ aceptaDatacredito: v })}
             error={errores.aceptaDatacredito}
             disabled={!leidoContrato}
-            label="Autorizo la consulta y el reporte en Datacrédito (centrales de riesgo)."
+            label="Autorizo a SOYEMPRESA S.A.S. el tratamiento de mis datos personales conforme a la Ley de Habeas Data, incluida su consulta en centrales de riesgo."
           />
         </div>
       </Seccion>
@@ -482,6 +433,27 @@ function Header({ cotizacion }) {
         </div>
       )}
     </div>
+  );
+}
+
+// Dato fijo (solo lectura) que viene de la cotización y no se puede cambiar.
+function DatoFijo({ label, valor }) {
+  return (
+    <div>
+      <label className="flex items-center justify-between mb-1.5">
+        <span className="text-[10px] uppercase tracking-wider font-semibold text-fg-muted">{label}</span>
+      </label>
+      <div className="input bg-surface-sunken text-fg cursor-default flex items-center">{valor}</div>
+    </div>
+  );
+}
+
+// Aviso de que esta OS es para revisar; los cambios van por nueva cotización.
+function NotaRevision({ texto = 'La fecha y el horario vienen de tu cotización y no se cambian aquí. Si necesitas otro horario, solicita una nueva cotización a tu comercial.' }) {
+  return (
+    <p className="text-[11px] text-fg-muted bg-surface-sunken/60 border border-border rounded-lg px-2.5 py-2">
+      ℹ️ {texto}
+    </p>
   );
 }
 
