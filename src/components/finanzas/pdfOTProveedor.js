@@ -122,7 +122,20 @@ export async function descargarOTProveedorPDF(ot) {
     doc.text('Documento generado por MOE · Decolounge S.A.S. · NIT 901.473.035-5', pageW / 2, pageH - 8, { align: 'center' });
 
     const filename = `OT_${ot.numero}_${(ot.proveedorNombre || 'proveedor').replace(/[^a-zA-Z0-9]/g, '_').slice(0, 30)}.pdf`;
-    doc.save(filename);
+    // Descarga robusta: blob + enlace con `download`. Si el navegador (móvil)
+    // no respeta `download`, abre en pestaña nueva en vez de dejar la app en
+    // blanco. Evita el doc.save() que en algunos móviles reemplaza la página.
+    const blob = doc.output('blob');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
     return { ok: true };
   } catch (e) {
     console.error('Error generando PDF de OT:', e);
