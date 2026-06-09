@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, FileText, Loader2, Send, Upload, X } from 'lucide-react';
+import { CheckCircle2, FileText, Loader2, Search, Send, Upload, X } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { InputMoney } from '../shared/InputMoney.jsx';
@@ -26,6 +26,7 @@ function precioUnitario(item) {
 export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada }) {
   const [proveedores, setProveedores] = useState([]);
   const [proveedorId, setProveedorId] = useState('');
+  const [provBusca, setProvBusca] = useState('');
   const [modoNuevo, setModoNuevo] = useState(false);
   const [nuevoNombre, setNuevoNombre] = useState('');
   const [nuevoNit, setNuevoNit] = useState('');
@@ -47,7 +48,7 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
         init[idx] = { incluido: false, cantidad: Number(it.cantidad) || 0, costo: 0 };
       });
       setLineas(init);
-      setProveedorId(''); setProvQuote(''); setConcepto(''); setArchivo(null); setErr('');
+      setProveedorId(''); setProvBusca(''); setProvQuote(''); setConcepto(''); setArchivo(null); setErr('');
       setModoNuevo(false); setNuevoNombre(''); setNuevoNit(''); setNuevoDocs({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,6 +56,11 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
 
   const items = evento?.items || [];
   const proveedor = proveedores.find((p) => p.id === proveedorId);
+  const provFiltrados = useMemo(() => {
+    const q = provBusca.trim().toLowerCase();
+    const lista = q ? proveedores.filter((p) => `${p.nombre} ${p.nit}`.toLowerCase().includes(q)) : proveedores;
+    return lista.slice(0, 12);
+  }, [proveedores, provBusca]);
 
   const handleArchivo = (f) => {
     if (!f) return setArchivo(null);
@@ -154,15 +160,35 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
           tú solo pones lo que cobra el proveedor. CAC verá el margen real automáticamente.
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="space-y-3">
           <Fld label="Proveedor">
             {!modoNuevo ? (
               <>
-                <select className="input" value={proveedorId} onChange={(e) => setProveedorId(e.target.value)}>
-                  <option value="">— Selecciona uno aprobado —</option>
-                  {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.nit ? ` · ${p.nit}` : ''}</option>)}
-                </select>
-                <button type="button" onClick={() => { setModoNuevo(true); setProveedorId(''); }}
+                {proveedor ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2">
+                    <span className="text-[13px] font-semibold truncate">{proveedor.nombre}{proveedor.nit ? ` · ${proveedor.nit}` : ''}</span>
+                    <button type="button" onClick={() => { setProveedorId(''); setProvBusca(''); }} className="text-fg-muted hover:text-red-600 flex-shrink-0"><X className="w-4 h-4" /></button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle pointer-events-none" />
+                      <input className="input pl-8" value={provBusca} onChange={(e) => setProvBusca(e.target.value)} placeholder="Busca por nombre o NIT…" autoFocus />
+                    </div>
+                    <div className="mt-1 max-h-52 overflow-y-auto rounded-xl border border-border divide-y divide-border">
+                      {provFiltrados.length === 0 ? (
+                        <div className="p-3 text-[11px] text-fg-muted text-center">Sin resultados para “{provBusca}”. Usa “Proponer proveedor nuevo”.</div>
+                      ) : provFiltrados.map((p) => (
+                        <button key={p.id} type="button" onClick={() => { setProveedorId(p.id); setProvBusca(''); }}
+                          className="w-full text-left px-3 py-2 hover:bg-surface-sunken/60 transition flex items-center justify-between gap-2">
+                          <span className="text-[12px] font-medium truncate">{p.nombre}</span>
+                          <span className="text-[10px] text-fg-subtle flex-shrink-0">{p.categoria || p.nit || ''}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                <button type="button" onClick={() => { setModoNuevo(true); setProveedorId(''); setProvBusca(''); }}
                   className="text-[11px] text-brand font-semibold mt-1 hover:underline">
                   ¿No está en la lista? Proponer proveedor nuevo →
                 </button>
