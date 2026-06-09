@@ -86,7 +86,7 @@ export function CalendarioPagosView({ events, currentUser }) {
   const [showProg, setShowProg] = useState(false);
   const [progFecha, setProgFecha] = useState('');
 
-  // Financiero (y gerencia) tienen el modo "Tesorería": pagos propios + ejecutar pagos.
+  // Pagar y crear pagos propios (arriendo/nómina) es de Financiera/Gerencia.
   const esFinanciero = ['coord_admin_financiero', 'gerencia_general'].includes(currentUser?.rol);
   const puedeProgramar = ROLES_PROGRAMA.includes(currentUser?.rol);
 
@@ -97,14 +97,14 @@ export function CalendarioPagosView({ events, currentUser }) {
     setNuevaFecha(fecha || ''); setShowNueva(true);
   };
 
-  // Financiero ve un rango más amplio (4 semanas); el resto, 2.
-  const dias = useMemo(() => rangoSemanas(offset, esFinanciero ? 4 : 2), [offset, esFinanciero]);
+  // Calendario amplio (4 semanas) para todos.
+  const dias = useMemo(() => rangoSemanas(offset, 4), [offset]);
 
   const reload = async () => {
     setCargando(true);
     const [sols, props] = await Promise.all([
       fetchAllSolicitudes(),
-      esFinanciero ? fetchPagosProgramados() : Promise.resolve([])
+      fetchPagosProgramados()   // los pagos propios los ven todos los del calendario
     ]);
     setSolicitudes(sols);
     setPagosProp(props);
@@ -352,27 +352,20 @@ export function CalendarioPagosView({ events, currentUser }) {
         </div>
       )}
 
-      {/* Modal del día */}
-      {diaActivo && (esFinanciero ? (
+      {/* Modal del día (mismo para todos; las acciones dependen del rol) */}
+      {diaActivo && (
         <ModalDiaFinanciero
           fecha={diaActivo}
           datos={datosDiaActivo || { poraprobar: [], porpagar: [], pagado: [], urgentes: [] }}
           currentUser={currentUser}
+          puedePagarPropios={esFinanciero}
+          puedeProgramar={puedeProgramar || esFinanciero}
           onClose={() => setDiaActivo(null)}
           onAbrirSolicitud={(s) => { setDiaActivo(null); setSolicitudActiva(s); }}
           onPagado={reload}
           onProgramar={() => { const f = diaActivo; setDiaActivo(null); programar(f); }}
         />
-      ) : (
-        <ModalDiaPagos
-          fecha={diaActivo}
-          datos={datosDiaActivo || { poraprobar: [], porpagar: [], pagado: [], urgentes: [] }}
-          puedeProgramar={puedeProgramar}
-          onClose={() => setDiaActivo(null)}
-          onAbrirSolicitud={(s) => { setDiaActivo(null); setSolicitudActiva(s); }}
-          onProgramar={() => { const f = diaActivo; setDiaActivo(null); programar(f); }}
-        />
-      ))}
+      )}
 
       {/* Programar pago propio de Financiero (no pasa por CAC) */}
       <ModalPagoProgramado
@@ -542,7 +535,7 @@ function ChipDia({ n, clase, titulo }) {
 //  · Aprobados/propios → datos completos + pagar (comprobante).
 //  · Sin aprobar por CAC → bloqueado, sin datos.
 // ---------------------------------------------------------------------
-function ModalDiaFinanciero({ fecha, datos, currentUser, onClose, onAbrirSolicitud, onPagado, onProgramar }) {
+function ModalDiaFinanciero({ fecha, datos, currentUser, puedePagarPropios = false, puedeProgramar = false, onClose, onAbrirSolicitud, onPagado, onProgramar }) {
   const [pagandoId, setPagandoId] = useState(null);
   const [archivo, setArchivo] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -590,7 +583,9 @@ function ModalDiaFinanciero({ fecha, datos, currentUser, onClose, onAbrirSolicit
                   </div>
 
                   {item._propio ? (
-                    pagandoId === item.id ? (
+                    !puedePagarPropios ? (
+                      <div className="text-[10px] text-fg-subtle mt-2 flex items-center gap-1"><Lock className="w-3 h-3" /> Lo paga Financiera</div>
+                    ) : pagandoId === item.id ? (
                       <div className="mt-2 space-y-2">
                         <label className="block">
                           <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => setArchivo(e.target.files?.[0] || null)} />
@@ -647,9 +642,11 @@ function ModalDiaFinanciero({ fecha, datos, currentUser, onClose, onAbrirSolicit
           </div>
         )}
 
-        <button onClick={onProgramar} className="btn-primary w-full justify-center text-[12px]">
-          <Plus className="w-4 h-4" /> Programar un pago en este día
-        </button>
+        {puedeProgramar && (
+          <button onClick={onProgramar} className="btn-primary w-full justify-center text-[12px]">
+            <Plus className="w-4 h-4" /> Programar un pago en este día
+          </button>
+        )}
         <button onClick={onClose} className="btn-ghost w-full">Cerrar</button>
       </div>
     </Modal>
