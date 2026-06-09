@@ -119,7 +119,8 @@ function rowToEvent(row, items = [], pagos = [], historial = []) {
       cantidad: it.cantidad || 1,
       dias: it.dias || 1,
       precioBase: Number(it.precio_base) || 0,
-      precioManual: it.precio_manual === null ? null : Number(it.precio_manual)
+      precioManual: it.precio_manual === null ? null : Number(it.precio_manual),
+      precioBaseDesc: it.precio_base_desc === null || it.precio_base_desc === undefined ? null : Number(it.precio_base_desc)
     })),
 
     pagos: (pagos || []).map((p) => ({
@@ -273,6 +274,7 @@ export async function upsertEvent(ev) {
       dias: it.dias || 1,
       precio_base: it.precioBase || 0,
       precio_manual: it.precioManual === null || it.precioManual === undefined ? null : it.precioManual,
+      precio_base_desc: it.precioBaseDesc === null || it.precioBaseDesc === undefined ? null : it.precioBaseDesc,
       orden: idx
     }));
     const { error: e2 } = await supabase.from('cotizacion_items').insert(itemRows);

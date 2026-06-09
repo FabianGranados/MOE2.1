@@ -4,9 +4,20 @@ import { Modal } from '../shared/Modal.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { ModalManual } from './ModalManual.jsx';
 import { money } from '../../utils/format.js';
-import { calcItemAuto, calcItemTotal, esNoComisionable } from '../../utils/calculos.js';
+import { calcItemAuto, calcItemTotal, esNoComisionable, minBaseConDescuento, TOPE_DESCUENTO_PCT } from '../../utils/calculos.js';
 import { unidadesReservadas, verificarDisponibilidad } from '../../utils/eventos.js';
 import { HORARIO_OFICINA, COSTO_HORA_EXTRA_SUGERIDO } from '../../constants.js';
+
+// Aplica un precio base con descuento a una línea de catálogo, respetando el
+// tope del 35%. Si el comercial escribe el precio de lista (o más), se quita el
+// descuento (precioBaseDesc = null).
+function setPrecioDescuento(updateItem, it, nuevoBase) {
+  const base = Number(it.precioBase) || 0;
+  const n = Number(nuevoBase);
+  if (!Number.isFinite(n) || n <= 0 || n >= base) { updateItem(it.id, { precioBaseDesc: null }); return; }
+  const min = minBaseConDescuento(base);
+  updateItem(it.id, { precioBaseDesc: Math.max(n, min) });
+}
 
 // Códigos de las líneas de costo estructuradas (transporte / horas extras).
 // Se manejan en su propio panel, no en la tabla de productos.
@@ -259,8 +270,13 @@ function ListaItemsMobile({ items, catalogo = [], updateItem, removeItem }) {
                       className="input text-center font-mono"
                     />
                   </LabelInput>
-                  <LabelInput label="Precio (fijo)">
-                    <div className="input text-right font-mono bg-surface-sunken text-fg-muted cursor-not-allowed">{money(Math.round(auto))}</div>
+                  <LabelInput label="Precio/día">
+                    <input
+                      type="number" min="0"
+                      value={it.precioBaseDesc != null ? it.precioBaseDesc : it.precioBase}
+                      onChange={(e) => setPrecioDescuento(updateItem, it, e.target.value)}
+                      className={`input text-right font-mono ${it.precioBaseDesc != null ? 'border-brand text-brand font-bold' : ''}`}
+                    />
                   </LabelInput>
                 </>
               ) : (
@@ -276,7 +292,11 @@ function ListaItemsMobile({ items, catalogo = [], updateItem, removeItem }) {
             </div>
             <div className="flex items-center justify-between pt-2 border-t border-border">
               <span className="text-[10px] text-fg-muted uppercase font-bold">Subtotal</span>
-              <span className="text-sm font-bold font-mono text-fg">{money(total)}</span>
+              <span className="text-right">
+                {total < auto && <span className="text-[10px] text-fg-subtle line-through font-mono mr-1.5">{money(Math.round(auto))}</span>}
+                <span className="text-sm font-bold font-mono text-fg">{money(total)}</span>
+                {total < auto && <div className="text-[9px] font-bold text-brand">−{Math.round((1 - total / auto) * 100)}% descuento</div>}
+              </span>
             </div>
           </div>
         );
@@ -362,7 +382,13 @@ function TablaItemsDesktop({ items, catalogo = [], updateItem, removeItem }) {
                 </td>
                 <td className="px-2 py-2">
                   {deCatalogo ? (
-                    <div className="input text-right font-mono bg-surface-sunken text-fg-muted cursor-not-allowed" title="El precio sale del catálogo y no se edita">{money(Math.round(auto))}</div>
+                    <input
+                      type="number" min="0"
+                      value={it.precioBaseDesc != null ? it.precioBaseDesc : it.precioBase}
+                      onChange={(e) => setPrecioDescuento(updateItem, it, e.target.value)}
+                      title={`Precio base/día. Descuento máximo ${TOPE_DESCUENTO_PCT}% (mínimo ${money(minBaseConDescuento(it.precioBase))})`}
+                      className={`input text-right font-mono ${it.precioBaseDesc != null ? 'border-brand text-brand font-bold' : ''}`}
+                    />
                   ) : (
                     <input
                       type="number"
@@ -372,7 +398,11 @@ function TablaItemsDesktop({ items, catalogo = [], updateItem, removeItem }) {
                     />
                   )}
                 </td>
-                <td className="px-2 py-2 text-right font-mono font-semibold">{money(total)}</td>
+                <td className="px-2 py-2 text-right font-mono font-semibold">
+                  {total < auto && <div className="text-[9px] text-fg-subtle line-through">{money(Math.round(auto))}</div>}
+                  <span>{money(total)}</span>
+                  {total < auto && <div className="text-[9px] font-bold text-brand">−{Math.round((1 - total / auto) * 100)}%</div>}
+                </td>
                 <td className="px-2 py-2 text-center">
                   <button
                     onClick={() => removeItem(it.id)}

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { money, fmtFechaLarga, fmtFechaCorta } from '../../utils/format.js';
 import {
-  aplicaIva, calcIva, calcItemTotal, calcProductos, calcTotal, calcTransporte
+  aplicaIva, calcIva, calcItemAuto, calcProductosLista, calcDescuentoMonto, calcTotal, calcTransporte
 } from '../../utils/calculos.js';
 import { fetchByCotizacion } from '../../data/remisiones.js';
 import { fetchByCotizacion as fetchOSByCotizacion } from '../../data/ordenesServicio.js';
@@ -33,7 +33,8 @@ export function EventoDetalleCliente({ evento, currentUser, onBack, onFirmarOS, 
   const [aceptando, setAceptando] = useState(false);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
 
-  const subtotalProductos = useMemo(() => calcProductos(evento), [evento]);
+  const subtotalProductos = useMemo(() => calcProductosLista(evento), [evento]);
+  const descuento = useMemo(() => calcDescuentoMonto(evento), [evento]);
   const subtotalTransporte = useMemo(() => calcTransporte(evento), [evento]);
   const iva = useMemo(() => calcIva(evento), [evento]);
   const total = useMemo(() => calcTotal(evento), [evento]);
@@ -203,6 +204,12 @@ export function EventoDetalleCliente({ evento, currentUser, onBack, onFirmarOS, 
         {(evento.items || []).length > 0 && (
           <div className="mt-4 pt-4 border-t border-border space-y-1.5 text-[12px]">
             <RowTotales label="Subtotal productos" valor={subtotalProductos} />
+            {descuento > 0 && (
+              <div className="flex items-baseline justify-between">
+                <span className="text-emerald-700 dark:text-emerald-400">Descuento</span>
+                <span className="tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold">−{money(descuento)}</span>
+              </div>
+            )}
             {subtotalTransporte > 0 && (
               <RowTotales label="Transporte y servicios" valor={subtotalTransporte} />
             )}
@@ -420,7 +427,7 @@ export function EventoDetalleCliente({ evento, currentUser, onBack, onFirmarOS, 
 // ---------------------------------------------------------------------
 
 function ItemRow({ item }) {
-  const subtotal = calcItemTotal(item);
+  const subtotal = calcItemAuto(item);   // el cliente ve precio de lista; el descuento va aparte (general)
   const cantidad = Number(item.cantidad) || 0;
   const dias = Number(item.dias) || 1;
   return (

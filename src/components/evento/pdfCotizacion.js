@@ -5,7 +5,7 @@
 // el portal del cliente puedan generar el mismo PDF oficial.
 // =====================================================================
 
-import { aplicaIva, calcIva, calcItemTotal, calcProductos, calcTotal, calcTransporte, calcDescuentoMonto, calcDescuentoPct } from '../../utils/calculos.js';
+import { aplicaIva, calcIva, calcItemAuto, calcProductosLista, calcTotal, calcTransporte, calcDescuentoMonto } from '../../utils/calculos.js';
 import { fmtFecha, fmtFechaCorta, fmtFechaLarga, money } from '../../utils/format.js';
 import { FRANJAS, POLITICAS_COTIZACION, TEXTO_LEGAL_REMISION, TIPOS_DOCUMENTO_ID } from '../../constants.js';
 import { cargarLogoDecolounge, dibujarLogoMarca, cargarImagenComoDataURL } from '../../utils/pdfBrand.js';
@@ -248,7 +248,7 @@ export async function descargarCotizacionPDF(ev) {
       doc.text(String(it.cantidad), pageW - 70, yCenter, { align: 'center' });
       doc.text(String(it.dias), pageW - 50, yCenter, { align: 'center' });
       doc.setFont('helvetica', 'bold');
-      doc.text(money(calcItemTotal(it)), pageW - margin - 3, yCenter, { align: 'right' });
+      doc.text(money(calcItemAuto(it)), pageW - margin - 3, yCenter, { align: 'right' });
       doc.setFont('helvetica', 'normal');
 
       y += FILA_H;
@@ -269,12 +269,12 @@ export async function descargarCotizacionPDF(ev) {
     doc.setTextColor(120, 113, 108);
     doc.text('Productos:', pageW - 85, ty);
     doc.setTextColor(28, 25, 23);
-    doc.text(money(calcProductos(ev)), pageW - margin - 3, ty, { align: 'right' });
+    doc.text(money(calcProductosLista(ev)), pageW - margin - 3, ty, { align: 'right' });
 
     if (llevaDesc) {
       ty += 6;
       doc.setTextColor(120, 113, 108);
-      doc.text(`Descuento ${calcDescuentoPct(ev)}%:`, pageW - 85, ty);
+      doc.text('Descuento:', pageW - 85, ty);
       doc.setTextColor(22, 163, 74);
       doc.text(`-${money(montoDesc)}`, pageW - margin - 3, ty, { align: 'right' });
     }

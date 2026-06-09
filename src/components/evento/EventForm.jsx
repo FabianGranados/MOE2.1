@@ -20,7 +20,7 @@ import {
   TIPOS_DOCUMENTO_ID, TIPOS_PERSONA
 } from '../../constants.js';
 import { buildMapsUrl, esMapsAutoUrl, hoy, money, tiempoRelativo } from '../../utils/format.js';
-import { aplicaIva, calcTotal, calcProductos, calcDescuentoMonto } from '../../utils/calculos.js';
+import { aplicaIva, calcTotal } from '../../utils/calculos.js';
 import { validarDatosCliente, validarEventoBorrador, validarLogistica } from '../../utils/validaciones.js';
 import { audit } from '../../data/audit.js';
 import { fetchByNumeroDoc } from '../../data/clientes.js';
@@ -244,7 +244,6 @@ export function EventForm({
                 montaje={ev.montaje}
                 desmontaje={ev.desmontaje}
               />
-              <DescuentoComercial ev={ev} set={set} />
             </fieldset>
           )}
           {wizardStep === 3 && vendido && (
@@ -853,53 +852,3 @@ function PlanificadorLogistica({ ev, set }) {
   return <PlanificadorEvento form={form} set={adaptSet} dias={dias} onDias={() => {}} mostrarDias={false} mostrarFecha={false} />;
 }
 
-// Descuento del comercial (0–15%) sobre el subtotal de productos. Al guardar,
-// un trigger en la base avisa a Dirección Comercial. El precio de cada
-// producto no se toca: el descuento es una línea aparte sobre el alquiler.
-function DescuentoComercial({ ev, set }) {
-  const pct = Math.max(0, Math.min(15, Math.round(Number(ev.descuentoPct) || 0)));
-  const productos = calcProductos(ev);
-  const monto = calcDescuentoMonto(ev);
-
-  return (
-    <div className="mt-4 card p-4 border-brand/30">
-      <div className="flex items-center gap-2 mb-1">
-        <Tag className="w-4 h-4 text-brand" />
-        <h4 className="text-sm font-bold text-fg">Descuento al cliente</h4>
-      </div>
-      <p className="text-[11px] text-fg-muted mb-3">
-        Aplica del 1% al 15% sobre el subtotal de productos (no sobre transporte ni adicionales).
-        Al guardar, <strong>Dirección Comercial recibe una notificación</strong>.
-      </p>
-      <div className="flex items-end gap-4 flex-wrap">
-        <div>
-          <label className="block text-[9px] text-fg-muted uppercase font-bold mb-1">Descuento %</label>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number"
-              min="0"
-              max="15"
-              value={pct || ''}
-              placeholder="0"
-              onChange={(e) => {
-                const v = Math.max(0, Math.min(15, Math.round(Number(e.target.value) || 0)));
-                set({ descuentoPct: v });
-              }}
-              className="input w-20 text-center font-mono font-bold"
-            />
-            <span className="text-sm font-bold text-fg-muted">%</span>
-          </div>
-        </div>
-        <div className="text-[11px] text-fg-muted">
-          <div>Productos: <span className="font-mono text-fg">{money(productos)}</span></div>
-          {pct > 0 && (
-            <div className="text-emerald-600 dark:text-emerald-400 font-semibold">
-              Descuento ({pct}%): −{money(monto)}
-            </div>
-          )}
-        </div>
-      </div>
-      {pct > 15 && <div className="text-[11px] text-red-600 mt-1">El máximo permitido es 15%.</div>}
-    </div>
-  );
-}
