@@ -36,7 +36,8 @@ export function OrdenesTrabajoView({ currentUser }) {
   const [provById, setProvById] = useState({});
   const [deudaPorNit, setDeudaPorNit] = useState({});
   const [cargando, setCargando] = useState(true);
-  const [tab, setTab] = useState('mi_accion');
+  // El comercial arranca en "Todas" (ve sus OT en curso); CAC/contabilidad en "Mi acción".
+  const [tab, setTab] = useState(() => (ES_COMERCIAL.includes(currentUser?.rol) && !ES_CAC.includes(currentUser?.rol) ? 'todas' : 'mi_accion'));
   const [busqueda, setBusqueda] = useState('');
   const [revisando, setRevisando] = useState(null);
 
@@ -120,7 +121,7 @@ export function OrdenesTrabajoView({ currentUser }) {
         <div className="card p-10 text-center">
           <ClipboardList className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
           <div className="text-sm font-semibold mb-1">{tab === 'mi_accion' ? 'Nada espera tu acción 🎉' : 'Sin órdenes para mostrar'}</div>
-          <div className="text-xs text-fg-muted">{esComercial ? 'Solicita una OT desde una cotización vendida con proveedor externo.' : 'Cuando un comercial solicite una OT, aparecerá acá.'}</div>
+          <div className="text-xs text-fg-muted">{esComercial ? 'Crea una con el botón “Nueva solicitud” → “Alquiler para un evento”.' : 'Cuando un comercial solicite una OT, aparecerá acá.'}</div>
         </div>
       ) : (
         <div className="grid md:grid-cols-2 gap-3">
@@ -413,7 +414,7 @@ function ModalRevisarCAC({ ot, deuda, currentUser, onClose, onAccion }) {
 
         {!rechazando ? (
           <div className="card p-3 border-brand/40 bg-brand/5 space-y-2">
-            {esSolicitante && <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg p-2">🔒 Tú solicitaste esta OT; debe aprobarla otra persona.</div>}
+            {esSolicitante && <div className="text-[11px] text-fg-muted bg-surface-sunken/50 rounded-lg p-2">El visto bueno lo da otra persona del equipo.</div>}
             {!margenOk && (
               <Fld label={`Justificación de excepción (margen < ${MARGEN_MINIMO}%)`}>
                 <textarea className="input resize-none" rows={2} value={excepcion} onChange={(e) => setExcepcion(e.target.value)} placeholder="Por qué se aprueba pese al margen bajo" />

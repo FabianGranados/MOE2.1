@@ -137,11 +137,11 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
       subtitle={`Solicitada por ${currentUser?.nombre || 'tú'}`}
     >
       <div className="space-y-3 p-1">
-        <div className="card p-3 bg-surface-sunken/40 text-[11px] text-fg-muted">
-          <strong className="text-fg">🔒 Flujo anti-fraude:</strong> tu solicitud pasará por aprobación
-          de CAC{requiereGerencia ? ' + Gerencia (porque supera $10.000.000)' : ''} antes de ser programada
-          y pagada por Financiera. Cada paso queda firmado y nadie puede aprobar lo que él mismo creó.
-        </div>
+        {requiereGerencia && (
+          <div className="card p-3 bg-surface-sunken/40 text-[11px] text-fg-muted">
+            Por el monto (supera $10.000.000), esta solicitud pasará también por Gerencia.
+          </div>
+        )}
 
         <Fld label="Concepto" hint="Qué se compra o qué gasto es">
           <input

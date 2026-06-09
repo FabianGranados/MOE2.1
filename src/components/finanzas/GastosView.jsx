@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   AlertCircle, AlertTriangle, ArrowRight, Building2, Calendar, CheckCircle2,
-  ChevronRight, Clock, Download, Loader2, Paperclip, Plus, Receipt, Search, ShieldCheck,
-  ShoppingCart, X, XCircle, Zap
+  ChevronRight, ClipboardList, Clock, Download, Loader2, Paperclip, Plus, Receipt, Search, ShieldCheck,
+  ShoppingCart, Truck, X, XCircle, Zap
 } from 'lucide-react';
+import { Modal } from '../shared/Modal.jsx';
+import { ModalSolicitarOT } from '../leads/ModalSolicitarOT.jsx';
 import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
 import { ROLES, UMBRAL_APROBACION_GERENCIA } from '../../constants.js';
 import {
@@ -48,6 +50,9 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
   // Permitir abrir Gastos directo en una pestaña (p. ej. desde el panel de contabilidad).
   useEffect(() => { if (initialTab) setTab(initialTab); }, [initialTab]);
   const [mostrandoNueva, setMostrandoNueva] = useState(false);
+  const [eligiendoTipo, setEligiendoTipo] = useState(false);   // chooser OT vs compra
+  const [eligiendoQuote, setEligiendoQuote] = useState(false); // picker de cotización para OT
+  const [otQuote, setOtQuote] = useState(null);                // cotización elegida para la OT
   const [solicitudActiva, setSolicitudActiva] = useState(null);
 
   const reload = async () => {
@@ -135,10 +140,10 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
         <div>
           <h1 className="text-xl font-serif font-semibold tracking-tight">Compras y gastos</h1>
           <p className="text-xs text-fg-muted mt-0.5">
-            Solicitudes con flujo de aprobación cruzada · {stats.enCurso} en curso
+            Compras, gastos y órdenes de trabajo · {stats.enCurso} en curso
           </p>
         </div>
-        <button onClick={() => setMostrandoNueva(true)} className="btn-primary">
+        <button onClick={() => setEligiendoTipo(true)} className="btn-primary">
           <Plus className="w-4 h-4" />
           Nueva solicitud
         </button>
@@ -238,6 +243,43 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
           </div>
         )
       )}
+
+      {/* Paso 0: ¿qué tipo de solicitud? */}
+      {eligiendoTipo && (
+        <Modal open onClose={() => setEligiendoTipo(false)} size="md"
+          title={<span className="flex items-center gap-2"><Plus className="w-5 h-5 text-brand" /> ¿Qué necesitas solicitar?</span>}>
+          <div className="grid sm:grid-cols-2 gap-3 p-1">
+            <button onClick={() => { setEligiendoTipo(false); setEligiendoQuote(true); }}
+              className="card p-4 text-left hover:border-brand/50 hover:bg-brand/5 transition">
+              <ClipboardList className="w-7 h-7 text-brand mb-2" />
+              <div className="text-[14px] font-semibold">Alquiler para un evento</div>
+              <div className="text-[11px] text-fg-muted mt-0.5">Orden de trabajo a un proveedor (tercerización), atada a una cotización vendida.</div>
+            </button>
+            <button onClick={() => { setEligiendoTipo(false); setMostrandoNueva(true); }}
+              className="card p-4 text-left hover:border-brand/50 hover:bg-brand/5 transition">
+              <ShoppingCart className="w-7 h-7 text-fg-muted mb-2" />
+              <div className="text-[14px] font-semibold">Compra o gasto</div>
+              <div className="text-[11px] text-fg-muted mt-0.5">Insumos, equipos, transporte y demás (p. ej. puntillas o un computador).</div>
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Paso 1 (OT): elegir la cotización vendida */}
+      {eligiendoQuote && (
+        <PickerCotizacion events={events} currentUser={currentUser}
+          onClose={() => setEligiendoQuote(false)}
+          onElegir={(ev) => { setEligiendoQuote(false); setOtQuote(ev); }} />
+      )}
+
+      {/* Paso 2 (OT): formulario de la orden de trabajo */}
+      <ModalSolicitarOT
+        open={!!otQuote}
+        evento={otQuote}
+        currentUser={currentUser}
+        onClose={() => setOtQuote(null)}
+        onCreada={() => { setOtQuote(null); setTab('ot'); }}
+      />
 
       {mostrandoNueva && (
         <ModalNuevaSolicitud
@@ -349,6 +391,54 @@ function FilaSolicitud({ s, onAbrir }) {
       </div>
       <ChevronRight className="w-4 h-4 text-fg-subtle flex-shrink-0" />
     </button>
+  );
+}
+
+// Picker de cotización vendida para arrancar una OT. El comercial ve las suyas.
+function PickerCotizacion({ events, currentUser, onClose, onElegir }) {
+  const [q, setQ] = useState('');
+  const esComercial = ['direccion_comercial', 'asesor_comercial'].includes(currentUser?.rol)
+    && currentUser?.rol !== 'gerencia_general';
+  const lista = useMemo(() => {
+    let l = (events || []).filter((e) => e.estado === 'VENDIDO');
+    if (esComercial) l = l.filter((e) => e.comercial === currentUser?.alias || e.createdBy === currentUser?.id);
+    if (q) {
+      const s = q.toLowerCase();
+      l = l.filter((e) => `${e.numeroEvento} ${e.razonSocial} ${e.contactoNombre}`.toLowerCase().includes(s));
+    }
+    return l.sort((a, b) => (b.numeroEvento || '').localeCompare(a.numeroEvento || ''));
+  }, [events, esComercial, currentUser, q]);
+
+  return (
+    <Modal open onClose={onClose} size="lg"
+      title={<span className="flex items-center gap-2"><Truck className="w-5 h-5 text-brand" /> ¿Para cuál evento es la OT?</span>}
+      subtitle="Elige la cotización vendida que vas a tercerizar">
+      <div className="space-y-3 p-1">
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cliente, contacto, número…"
+            className="w-full pl-9 pr-3 py-2 rounded-full border border-border bg-surface text-[12px]" autoFocus />
+        </div>
+        {lista.length === 0 ? (
+          <div className="card p-8 text-center text-[12px] text-fg-muted">No hay cotizaciones vendidas para mostrar.</div>
+        ) : (
+          <div className="card divide-y divide-border overflow-hidden max-h-[50vh] overflow-y-auto">
+            {lista.map((e) => (
+              <button key={e.id} onClick={() => onElegir(e)} className="w-full text-left p-3 hover:bg-surface-sunken/50 transition flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 bg-surface-sunken border border-border rounded">{e.numeroEvento}-{e.version}</span>
+                    <span className="text-[13px] font-semibold truncate">{e.razonSocial || 'Sin nombre'}</span>
+                  </div>
+                  <div className="text-[10px] text-fg-muted mt-0.5">{e.fechaEvento ? fmtFechaCorta(e.fechaEvento) : 'Sin fecha'}{e.contactoNombre ? ` · ${e.contactoNombre}` : ''}</div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-fg-subtle flex-shrink-0" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }
 

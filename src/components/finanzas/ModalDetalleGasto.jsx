@@ -106,8 +106,8 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
 
     if (!res?.ok) {
       const mensajes = {
-        ANTI_FRAUDE_SOLICITANTE: '🔒 No puedes aprobar una solicitud que tú mismo creaste.',
-        ANTI_FRAUDE_DOBLE_ROL: '🔒 No puedes ejecutar el pago de algo que tú mismo aprobaste o programaste.'
+        ANTI_FRAUDE_SOLICITANTE: 'Esta solicitud la aprueba otra persona del equipo.',
+        ANTI_FRAUDE_DOBLE_ROL: 'El pago lo ejecuta una persona distinta a quien lo aprobó o programó.'
       };
       setErr(mensajes[res?.error] || res?.error || 'No se pudo registrar');
       return;

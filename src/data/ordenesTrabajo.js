@@ -158,9 +158,9 @@ export async function crearOT(datos, currentUser) {
 // ---------------------------------------------------------------------
 export async function aprobarOT(ot, currentUser, { excepcion = false, motivo = '' } = {}) {
   if (!supabase || !ot?.id) return { ok: false, error: 'PARAMS_INVALIDOS' };
-  // Antifraude: quien solicita no puede aprobar
+  // El visto bueno lo da otra persona del equipo (no quien la solicitó).
   if (ot.creadoPor && currentUser?.id && ot.creadoPor === currentUser.id) {
-    return { ok: false, error: 'ANTI_FRAUDE: no puedes aprobar una OT que tú mismo solicitaste.' };
+    return { ok: false, error: 'Esta OT la aprueba otra persona del equipo.' };
   }
   // Regla del margen mínimo
   if (Number(ot.margenPct) < MARGEN_MINIMO) {

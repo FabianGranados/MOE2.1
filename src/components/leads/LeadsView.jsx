@@ -9,7 +9,6 @@ import { Confirm } from '../shared/Confirm.jsx';
 import { ModalVender } from './ModalVender.jsx';
 import { ModalPerder } from './ModalPerder.jsx';
 import { ModalSubirPagoComercial } from './ModalSubirPagoComercial.jsx';
-import { ModalSolicitarOT } from './ModalSolicitarOT.jsx';
 import { ShareModal } from '../evento/ShareModal.jsx';
 import { ESTADOS } from '../../constants.js';
 import { money, fmtFecha } from '../../utils/format.js';
@@ -29,7 +28,6 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
   const [borradorAEliminar, setBorradorAEliminar] = useState(null);
   const [compartir, setCompartir] = useState(null);
   const [pagoEv, setPagoEv] = useState(null);
-  const [otEv, setOtEv] = useState(null);
 
   const filtered = useMemo(() => {
     return events
@@ -215,11 +213,6 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
                         <button onClick={() => setPagoEv(e)} className="text-[10px] px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full font-semibold transition active:scale-95 flex items-center gap-1" title="Subir un pago de esta cotización">
                           <DollarSign className="w-3 h-3" /> Subir pago
                         </button>
-                        {e.llevaProveedorExterno && (
-                          <button onClick={() => setOtEv(e)} className="text-[10px] px-2.5 py-1 bg-orange-600 hover:bg-orange-700 text-white rounded-full font-semibold transition active:scale-95 flex items-center gap-1" title="Solicitar orden de trabajo a un proveedor externo">
-                            🔗 Solicitar OT
-                          </button>
-                        )}
                         <button onClick={() => onNuevaVersion(e)} className="text-[10px] px-2.5 py-1 border border-border hover:bg-surface-sunken text-fg-muted rounded-full font-medium transition">+ Versión</button>
                       </>
                     )}
@@ -268,13 +261,6 @@ export function LeadsView({ events, currentUser, onOpen, onNew, onMarcarVendida,
         currentUser={currentUser}
         onClose={() => setPagoEv(null)}
         onSubido={() => { if (reloadEvents) reloadEvents(); }}
-      />
-      <ModalSolicitarOT
-        open={!!otEv}
-        evento={otEv}
-        currentUser={currentUser}
-        onClose={() => setOtEv(null)}
-        onCreada={() => { setOtEv(null); if (reloadEvents) reloadEvents(); }}
       />
       <ModalPerder
         open={accion?.tipo === 'perder'}
