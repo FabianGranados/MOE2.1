@@ -269,7 +269,6 @@ export function MiGestionCAC({ currentUser, solicitudes }) {
 }
 
 const TIPOS_LABEL = {
-  revision_contabilidad: 'Revisión contabilidad',
   aprobacion_cac: 'Aprobación CAC',
   aprobacion_gerencia: 'Aprobación Gerencia',
   programacion_pago: 'Programación pago',

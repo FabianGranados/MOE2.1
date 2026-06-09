@@ -264,7 +264,7 @@ export async function registrarAprobacion(params, currentUser) {
 
 async function avanzarEstadoSegunAprobacion(solicitudId, tipo, resultado, params) {
   // Si rechazo en cualquier paso aprobatorio temprano → rechazada
-  if (resultado === 'rechazado' && (tipo === 'revision_contabilidad' || tipo === 'aprobacion_cac' || tipo === 'aprobacion_gerencia' || tipo === 'verificacion_pre_pago')) {
+  if (resultado === 'rechazado' && (tipo === 'aprobacion_cac' || tipo === 'aprobacion_gerencia' || tipo === 'verificacion_pre_pago')) {
     await supabase.from('gastos_solicitudes')
       .update({ estado: 'rechazada', motivo_rechazo: params.observaciones || 'Sin motivo', actualizado_en: new Date().toISOString() })
       .eq('id', solicitudId);
@@ -368,7 +368,6 @@ export async function anularSolicitud(solicitudId, motivo, currentUser) {
 // HELPERS de cálculo de próximo paso (UI usa esto para mostrar acción)
 // ---------------------------------------------------------------------
 export function siguienteAccion(solicitud, aprobaciones = []) {
-  const revContab = aprobaciones.find((a) => a.tipo === 'revision_contabilidad' && a.resultado === 'aprobado');
   const cac = aprobaciones.find((a) => a.tipo === 'aprobacion_cac' && a.resultado === 'aprobado');
   const ger = aprobaciones.find((a) => a.tipo === 'aprobacion_gerencia' && a.resultado === 'aprobado');
   const programada = aprobaciones.find((a) => a.tipo === 'programacion_pago' && a.resultado === 'aprobado');
@@ -381,7 +380,6 @@ export function siguienteAccion(solicitud, aprobaciones = []) {
 
   const requiereGerencia = Number(solicitud.monto) > 2_000_000;
 
-  if (!revContab) return { tipo: 'revision_contabilidad', label: 'Revisión contabilidad', rolesPermitidos: ['asistente_contable', 'coord_admin_financiero', 'contador_externo', 'gerencia_general'] };
   if (!cac) return { tipo: 'aprobacion_cac', label: 'Aprobación CAC', rolesPermitidos: ['coord_admin_control', 'gerencia_general'] };
   if (requiereGerencia && !ger) return { tipo: 'aprobacion_gerencia', label: 'Aprobación Gerencia', rolesPermitidos: ['gerencia_general'] };
   if (!programada) return { tipo: 'programacion_pago', label: 'Programar pago', rolesPermitidos: ['asistente_contable', 'coord_admin_financiero', 'gerencia_general'] };
