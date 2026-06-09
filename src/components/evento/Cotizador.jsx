@@ -4,19 +4,51 @@ import { Modal } from '../shared/Modal.jsx';
 import { FotoProducto } from '../shared/FotoProducto.jsx';
 import { ModalManual } from './ModalManual.jsx';
 import { money } from '../../utils/format.js';
-import { calcItemAuto, calcItemTotal, esNoComisionable, minBaseConDescuento, TOPE_DESCUENTO_PCT } from '../../utils/calculos.js';
+import { calcItemAuto, calcItemTotal, esNoComisionable, multiplicadorDias, TOPE_DESCUENTO_PCT } from '../../utils/calculos.js';
 import { unidadesReservadas, verificarDisponibilidad } from '../../utils/eventos.js';
 import { HORARIO_OFICINA, COSTO_HORA_EXTRA_SUGERIDO } from '../../constants.js';
 
-// Aplica un precio base con descuento a una línea de catálogo, respetando el
-// tope del 35%. Si el comercial escribe el precio de lista (o más), se quita el
-// descuento (precioBaseDesc = null).
-function setPrecioDescuento(updateItem, it, nuevoBase) {
+// El comercial puede fijar el precio CON DESCUENTO escribiendo el precio por
+// unidad (para todo el alquiler) o el total de la línea. El sistema convierte a
+// la base/día interna (precioBaseDesc) y respeta el tope del 35%.
+function aplicarUnitAllDays(updateItem, it, unitStr) {
   const base = Number(it.precioBase) || 0;
-  const n = Number(nuevoBase);
-  if (!Number.isFinite(n) || n <= 0 || n >= base) { updateItem(it.id, { precioBaseDesc: null }); return; }
-  const min = minBaseConDescuento(base);
-  updateItem(it.id, { precioBaseDesc: Math.max(n, min) });
+  const m = multiplicadorDias(it.dias);
+  if (base <= 0 || m <= 0) return;
+  const listaUnit = base * m;                         // precio por unidad a precio de lista (todo el alquiler)
+  const u = Math.round(Number(unitStr));
+  if (!Number.isFinite(u) || u <= 0 || u >= Math.round(listaUnit)) {
+    updateItem(it.id, { precioBaseDesc: null });       // sin descuento
+    return;
+  }
+  const minUnit = listaUnit * (1 - TOPE_DESCUENTO_PCT / 100);  // piso del 35%
+  const finalUnit = Math.max(u, minUnit);
+  updateItem(it.id, { precioBaseDesc: finalUnit / m });
+}
+function aplicarTotal(updateItem, it, totalStr) {
+  const qty = Number(it.cantidad) || 0;
+  if (qty <= 0) return;
+  const t = Number(totalStr);
+  aplicarUnitAllDays(updateItem, it, Number.isFinite(t) ? t / qty : '');
+}
+
+// Input de precio que deja escribir libre y solo aplica el cálculo/tope al
+// SALIR del campo (o Enter). Evita que se "enrede" tecleando.
+function PrecioInput({ value, onCommit, className = '', title }) {
+  const [local, setLocal] = useState(null);   // null = no se está editando
+  const display = local != null ? local : (value ? String(Math.round(value)) : '');
+  return (
+    <input
+      type="number" min="0" inputMode="numeric"
+      value={display}
+      title={title}
+      onFocus={() => setLocal(value ? String(Math.round(value)) : '')}
+      onChange={(e) => setLocal(e.target.value)}
+      onBlur={() => { const v = local; setLocal(null); onCommit(v); }}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      className={className}
+    />
+  );
 }
 
 // Códigos de las líneas de costo estructuradas (transporte / horas extras).
@@ -270,11 +302,11 @@ function ListaItemsMobile({ items, catalogo = [], updateItem, removeItem }) {
                       className="input text-center font-mono"
                     />
                   </LabelInput>
-                  <LabelInput label="Precio/día">
-                    <input
-                      type="number" min="0"
-                      value={it.precioBaseDesc != null ? it.precioBaseDesc : it.precioBase}
-                      onChange={(e) => setPrecioDescuento(updateItem, it, e.target.value)}
+                  <LabelInput label="Precio c/u">
+                    <PrecioInput
+                      value={(Number(it.cantidad) || 1) > 0 ? total / (Number(it.cantidad) || 1) : total}
+                      onCommit={(v) => aplicarUnitAllDays(updateItem, it, v)}
+                      title={`Precio por unidad para todo el alquiler. Tope ${TOPE_DESCUENTO_PCT}%`}
                       className={`input text-right font-mono ${it.precioBaseDesc != null ? 'border-brand text-brand font-bold' : ''}`}
                     />
                   </LabelInput>
@@ -291,10 +323,19 @@ function ListaItemsMobile({ items, catalogo = [], updateItem, removeItem }) {
               )}
             </div>
             <div className="flex items-center justify-between pt-2 border-t border-border">
-              <span className="text-[10px] text-fg-muted uppercase font-bold">Subtotal</span>
+              <span className="text-[10px] text-fg-muted uppercase font-bold">Subtotal {deCatalogo && '(editable)'}</span>
               <span className="text-right">
                 {total < auto && <span className="text-[10px] text-fg-subtle line-through font-mono mr-1.5">{money(Math.round(auto))}</span>}
-                <span className="text-sm font-bold font-mono text-fg">{money(total)}</span>
+                {deCatalogo ? (
+                  <PrecioInput
+                    value={total}
+                    onCommit={(v) => aplicarTotal(updateItem, it, v)}
+                    title="Total de la línea (todos los días). El sistema saca el precio por unidad."
+                    className={`input text-right font-mono w-32 inline-block ${total < auto ? 'border-brand text-brand font-bold' : ''}`}
+                  />
+                ) : (
+                  <span className="text-sm font-bold font-mono text-fg">{money(total)}</span>
+                )}
                 {total < auto && <div className="text-[9px] font-bold text-brand">−{Math.round((1 - total / auto) * 100)}% descuento</div>}
               </span>
             </div>
@@ -382,11 +423,10 @@ function TablaItemsDesktop({ items, catalogo = [], updateItem, removeItem }) {
                 </td>
                 <td className="px-2 py-2">
                   {deCatalogo ? (
-                    <input
-                      type="number" min="0"
-                      value={it.precioBaseDesc != null ? it.precioBaseDesc : it.precioBase}
-                      onChange={(e) => setPrecioDescuento(updateItem, it, e.target.value)}
-                      title={`Precio base/día. Descuento máximo ${TOPE_DESCUENTO_PCT}% (mínimo ${money(minBaseConDescuento(it.precioBase))})`}
+                    <PrecioInput
+                      value={(Number(it.cantidad) || 1) > 0 ? total / (Number(it.cantidad) || 1) : total}
+                      onCommit={(v) => aplicarUnitAllDays(updateItem, it, v)}
+                      title={`Precio por unidad para todo el alquiler. Tope ${TOPE_DESCUENTO_PCT}%`}
                       className={`input text-right font-mono ${it.precioBaseDesc != null ? 'border-brand text-brand font-bold' : ''}`}
                     />
                   ) : (
@@ -400,7 +440,16 @@ function TablaItemsDesktop({ items, catalogo = [], updateItem, removeItem }) {
                 </td>
                 <td className="px-2 py-2 text-right font-mono font-semibold">
                   {total < auto && <div className="text-[9px] text-fg-subtle line-through">{money(Math.round(auto))}</div>}
-                  <span>{money(total)}</span>
+                  {deCatalogo ? (
+                    <PrecioInput
+                      value={total}
+                      onCommit={(v) => aplicarTotal(updateItem, it, v)}
+                      title="Total de la línea (todos los días). El sistema saca el precio por unidad."
+                      className={`input text-right font-mono w-28 ${total < auto ? 'border-brand text-brand font-bold' : ''}`}
+                    />
+                  ) : (
+                    <span>{money(total)}</span>
+                  )}
                   {total < auto && <div className="text-[9px] font-bold text-brand">−{Math.round((1 - total / auto) * 100)}%</div>}
                 </td>
                 <td className="px-2 py-2 text-center">
