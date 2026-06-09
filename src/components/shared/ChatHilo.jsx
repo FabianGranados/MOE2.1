@@ -23,7 +23,7 @@ function horaCorta(iso) {
  *  - onLeido: callback opcional cuando se marcan leídos (refresca badges).
  */
 export function ChatHilo({
-  comercialId, clienteEmail, currentUser, canal = 'cliente',
+  comercialId, clienteEmail, currentUser, canal = 'cliente', area = 'comercial',
   placeholder, titulo = 'Mensajes', alturaMax = 300, fill = false, onLeido
 }) {
   const [mensajes, setMensajes] = useState([]);
@@ -33,7 +33,7 @@ export function ChatHilo({
   const finRef = useRef(null);
 
   const scrollAbajo = () => setTimeout(() => finRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 50);
-  const marcar = () => marcarLeidos({ comercialId, clienteEmail, canal }, currentUser).then(() => onLeido?.());
+  const marcar = () => marcarLeidos({ comercialId, clienteEmail, area, canal }, currentUser).then(() => onLeido?.());
 
   const habilitado = !!comercialId && !!clienteEmail;
 
@@ -41,27 +41,27 @@ export function ChatHilo({
     if (!habilitado) { setCargando(false); return undefined; }
     let vivo = true;
     setCargando(true);
-    fetchHilo(comercialId, clienteEmail, canal).then((m) => {
+    fetchHilo(comercialId, clienteEmail, area, canal).then((m) => {
       if (!vivo) return;
       setMensajes(m);
       setCargando(false);
       marcar();
       scrollAbajo();
     });
-    const off = suscribirHilo(comercialId, clienteEmail, canal, (nuevo) => {
+    const off = suscribirHilo(comercialId, clienteEmail, area, canal, (nuevo) => {
       setMensajes((prev) => (prev.some((x) => x.id === nuevo.id) ? prev : [...prev, nuevo]));
       if (nuevo.autorId !== currentUser?.id) marcar();
       scrollAbajo();
     });
     return () => { vivo = false; off(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [comercialId, clienteEmail, canal]);
+  }, [comercialId, clienteEmail, area, canal]);
 
   const enviar = async () => {
     const t = texto.trim();
     if (!t || enviando || !habilitado) return;
     setEnviando(true);
-    const res = await enviarMensaje({ comercialId, clienteEmail, canal, texto: t }, currentUser);
+    const res = await enviarMensaje({ comercialId, clienteEmail, area, canal, texto: t }, currentUser);
     setEnviando(false);
     if (!res.ok) { toast.error('No se pudo enviar', { description: res.error }); return; }
     setTexto('');

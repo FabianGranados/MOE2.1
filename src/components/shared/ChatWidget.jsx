@@ -3,7 +3,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, ArrowLeft, MessageCircle, X } from 'lucide-react';
 import { ChatHilo } from './ChatHilo.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
-import { fetchConversaciones, suscribirBandejaComercial, suscribirHilo } from '../../data/mensajes.js';
+import {
+  fetchConversaciones, suscribirBandejaComercial, suscribirHilo,
+  fetchNoLeidosPorArea, fetchConversacionesContabilidad, suscribirBandejaContabilidad
+} from '../../data/mensajes.js';
+
+// Roles que atienden la bandeja de contabilidad del chat.
+const ROLES_CONTAB = new Set(['asistente_contable', 'coord_admin_financiero', 'contador_externo']);
 
 // Si algo falla dentro de la burbuja, mostramos una cajita flotante con el
 // error en vez de tumbar todo el portal (pantalla en blanco).
@@ -34,12 +40,13 @@ function horaCorta(iso) {
 export function ChatWidget({ currentUser, events = [] }) {
   const esCliente = currentUser?.rol === 'cliente';
   const esComercial = currentUser?.rol === 'asesor_comercial';
-  if (!esCliente && !esComercial) return null;
+  const esContab = ROLES_CONTAB.has(currentUser?.rol);
+  if (!esCliente && !esComercial && !esContab) return null;
   return (
     <ErrorBoundary fallback={BurbujaError}>
-      {esCliente
-        ? <ChatWidgetCliente currentUser={currentUser} events={events} />
-        : <ChatWidgetComercial currentUser={currentUser} events={events} />}
+      {esCliente && <ChatWidgetCliente currentUser={currentUser} events={events} />}
+      {esComercial && <ChatWidgetComercial currentUser={currentUser} events={events} />}
+      {esContab && <ChatWidgetContabilidad currentUser={currentUser} />}
     </ErrorBoundary>
   );
 }
@@ -84,7 +91,8 @@ function Burbuja({ noLeidos, abierto, setAbierto, children }) {
 // ---------------------------------------------------------------------
 function ChatWidgetCliente({ currentUser, events }) {
   const [abierto, setAbierto] = useState(false);
-  const [noLeidos, setNoLeidos] = useState(0);
+  const [area, setArea] = useState('comercial'); // 'comercial' | 'contabilidad'
+  const [noLeidos, setNoLeidos] = useState({ comercial: 0, contabilidad: 0 });
 
   // El comercial del cliente = el de su cotización más reciente con dueño.
   const comercial = useMemo(() => {
@@ -98,46 +106,136 @@ function ChatWidgetCliente({ currentUser, events }) {
   const clienteEmail = norm(currentUser?.email);
 
   const refrescar = () => {
-    if (!comercial?.id || !clienteEmail) return;
-    fetchConversaciones(comercial.id, currentUser?.id).then((convs) => {
-      const mia = convs.find((c) => c.clienteEmail === clienteEmail);
-      setNoLeidos(mia?.noLeidos || 0);
-    });
+    if (!clienteEmail) return;
+    fetchNoLeidosPorArea(clienteEmail, currentUser?.id).then(setNoLeidos);
   };
 
   useEffect(() => {
     refrescar();
     if (!comercial?.id || !clienteEmail) return undefined;
-    const off = suscribirHilo(comercial.id, clienteEmail, 'cliente', () => refrescar());
-    return () => off();
+    const offC = suscribirHilo(comercial.id, clienteEmail, 'comercial', 'cliente', () => refrescar());
+    const offK = suscribirHilo(comercial.id, clienteEmail, 'contabilidad', 'cliente', () => refrescar());
+    return () => { offC(); offK(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [comercial?.id, clienteEmail]);
 
-  useEffect(() => { if (abierto) setNoLeidos(0); }, [abierto]);
+  const total = noLeidos.comercial + noLeidos.contabilidad;
+  const tabs = [
+    { key: 'comercial', label: comercial?.alias ? `Mi comercial` : 'Comercial', n: noLeidos.comercial },
+    { key: 'contabilidad', label: 'Contabilidad', n: noLeidos.contabilidad }
+  ];
 
   return (
-    <Burbuja noLeidos={noLeidos} abierto={abierto} setAbierto={setAbierto}>
+    <Burbuja noLeidos={total} abierto={abierto} setAbierto={setAbierto}>
       <div className="px-3 py-2.5 bg-brand text-white flex items-center justify-between">
-        <span className="text-sm font-semibold">Chat con {comercial?.alias || 'tu comercial'}</span>
+        <span className="text-sm font-semibold">¿Con quién quieres hablar?</span>
         <button onClick={() => setAbierto(false)} className="opacity-80 hover:opacity-100"><X className="w-4 h-4" /></button>
       </div>
+
+      {/* Selector de área */}
+      <div className="flex border-b border-border flex-shrink-0">
+        {tabs.map((t) => (
+          <button key={t.key} onClick={() => setArea(t.key)}
+            className={`flex-1 px-3 py-2 text-[12px] font-semibold flex items-center justify-center gap-1.5 border-b-2 -mb-px transition ${
+              area === t.key ? 'border-brand text-brand' : 'border-transparent text-fg-muted hover:text-fg'}`}>
+            {t.label}
+            {t.n > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#E200CD] text-white text-[9px] font-bold flex items-center justify-center">{t.n}</span>}
+          </button>
+        ))}
+      </div>
+
       <div className="flex-1 min-h-0">
         {comercial?.id ? (
           <ChatHilo
             comercialId={comercial.id}
             clienteEmail={clienteEmail}
             currentUser={currentUser}
+            area={area}
             titulo={null}
             fill
             onLeido={refrescar}
-            placeholder="Escríbele a tu comercial…"
+            placeholder={area === 'contabilidad' ? 'Escríbele a Contabilidad (factura, pago…)' : `Escríbele a ${comercial.alias}…`}
           />
         ) : (
           <div className="p-6 text-center text-[12px] text-fg-muted">
-            Cuando tengas una cotización con un comercial asignado, podrás escribirle aquí.
+            Cuando tengas una cotización con un comercial asignado, podrás escribir aquí.
           </div>
         )}
       </div>
+    </Burbuja>
+  );
+}
+
+// ---------------------------------------------------------------------
+// CONTABILIDAD · bandeja de equipo (clientes que escribieron a contabilidad)
+// ---------------------------------------------------------------------
+function ChatWidgetContabilidad({ currentUser }) {
+  const [abierto, setAbierto] = useState(false);
+  const [activo, setActivo] = useState(null); // { clienteEmail, clienteNombre, comercialId }
+  const [convs, setConvs] = useState([]);
+
+  const refrescar = () => fetchConversacionesContabilidad(currentUser?.id).then(setConvs);
+
+  useEffect(() => {
+    refrescar();
+    const off = suscribirBandejaContabilidad(() => refrescar());
+    return () => off();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id]);
+
+  const total = useMemo(() => convs.reduce((a, c) => a + (c.noLeidos || 0), 0), [convs]);
+  const lista = useMemo(
+    () => [...convs].sort((a, b) => new Date(b.ultimoEn || 0) - new Date(a.ultimoEn || 0)),
+    [convs]
+  );
+
+  return (
+    <Burbuja noLeidos={total} abierto={abierto} setAbierto={setAbierto}>
+      <div className="px-3 py-2.5 bg-brand text-white flex items-center gap-2">
+        {activo && (
+          <button onClick={() => { setActivo(null); refrescar(); }} className="opacity-90 hover:opacity-100"><ArrowLeft className="w-4 h-4" /></button>
+        )}
+        <span className="text-sm font-semibold flex-1 truncate">{activo ? (activo.clienteNombre || activo.clienteEmail) : 'Mensajes de clientes'}</span>
+        <button onClick={() => setAbierto(false)} className="opacity-80 hover:opacity-100"><X className="w-4 h-4" /></button>
+      </div>
+
+      {activo ? (
+        <div className="flex-1 min-h-0">
+          <ChatHilo
+            comercialId={activo.comercialId}
+            clienteEmail={activo.clienteEmail}
+            currentUser={currentUser}
+            area="contabilidad"
+            titulo={null}
+            fill
+            onLeido={refrescar}
+            placeholder={`Responder a ${activo.clienteNombre || 'cliente'}…`}
+          />
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto">
+          {lista.length === 0 ? (
+            <div className="p-6 text-center text-[12px] text-fg-muted">Aún no hay mensajes de clientes para contabilidad.</div>
+          ) : lista.map((c) => (
+            <button key={c.clienteEmail} onClick={() => setActivo(c)}
+              className="w-full text-left px-3 py-2.5 border-b border-border hover:bg-surface-sunken/60 flex items-center gap-2">
+              <div className="w-9 h-9 rounded-full bg-brand/10 text-brand flex items-center justify-center text-[13px] font-bold flex-shrink-0">
+                {(c.clienteNombre || c.clienteEmail).charAt(0).toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold truncate">{c.clienteNombre || c.clienteEmail}</span>
+                  {c.ultimoEn && <span className="text-[10px] text-fg-subtle flex-shrink-0">{horaCorta(c.ultimoEn)}</span>}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-fg-muted truncate">{c.ultimoTexto || ''}</span>
+                  {c.noLeidos > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#E200CD] text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">{c.noLeidos}</span>}
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </Burbuja>
   );
 }
