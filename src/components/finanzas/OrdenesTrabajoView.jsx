@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  CheckCircle2, ChevronRight, ClipboardList, ExternalLink, Loader2, Search, XCircle
+  CheckCircle2, ChevronRight, ClipboardList, Download, ExternalLink, Loader2, Search, XCircle
 } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
@@ -9,6 +9,7 @@ import { money, fmtFechaLarga } from '../../utils/format.js';
 import {
   ESTADOS_OT, MARGEN_MINIMO, fetchOTs, aprobarOT, rechazarOT
 } from '../../data/ordenesTrabajo.js';
+import { descargarOTProveedorPDF } from './pdfOTProveedor.js';
 
 const ROLES_APRUEBA = ['coord_admin_control', 'gerencia_general'];
 
@@ -170,6 +171,21 @@ function ModalRevisarOT({ ot, currentUser, puedeAprobar, onClose, onAccion }) {
           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${meta.color}`}>{meta.label}</span>
           {ot.proveedorCotizacionNum && <span className="text-[11px] text-fg-muted">Cot. proveedor: <strong>{ot.proveedorCotizacionNum}</strong></span>}
         </div>
+
+        {ot.estado === 'aprobada' && (
+          <div className="card p-3 border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-between gap-2 flex-wrap">
+            <div className="text-[12px]">
+              <strong className="text-emerald-700 dark:text-emerald-300">OT aprobada</strong>
+              <span className="text-fg-muted"> · descárgala para enviar al proveedor</span>
+            </div>
+            <button
+              onClick={async () => { const r = await descargarOTProveedorPDF(ot); if (!r.ok) toast.error('No se pudo generar el PDF', { description: r.error }); }}
+              className="btn-primary text-[11px]"
+            >
+              <Download className="w-3.5 h-3.5" /> Descargar OT (PDF)
+            </button>
+          </div>
+        )}
 
         {/* Margen */}
         <div className={`card p-3 ${margenOk ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/50 dark:bg-emerald-500/5' : 'border-red-200 dark:border-red-500/30 bg-red-50/50 dark:bg-red-500/5'}`}>
