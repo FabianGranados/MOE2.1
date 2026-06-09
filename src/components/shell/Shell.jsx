@@ -51,7 +51,7 @@ import { ErrorBoundary } from '../shared/ErrorBoundary.jsx';
 const MENU = [
   { key: 'hoy',        label: 'HOY',                  short: 'Hoy',       icon: Sun,             roles: ['direccion_comercial', 'asesor_comercial'] },
   { key: 'gerencia',   label: 'Panel Ejecutivo',      short: 'Gerencia',  icon: Crown,           roles: ['gerencia_general'] },
-  { key: 'dashboard',  label: 'Dashboard',            short: 'Dashboard', icon: LayoutDashboard, roles: ['direccion_comercial', 'coord_admin_control'] },
+  { key: 'dashboard',  label: 'Dashboard',            short: 'Dashboard', icon: LayoutDashboard, roles: ['gerencia_general', 'direccion_comercial'] },
   { key: 'inicio_conta', label: 'Inicio',             short: 'Inicio',    icon: LayoutDashboard, roles: ['asistente_contable'] },
   { key: 'finanzas',   label: 'Finanzas',             short: 'Finanzas',  icon: PieChart,        roles: ['gerencia_general', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'cartera',    label: 'Cartera',              short: 'Cartera',   icon: Banknote,        roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero', 'direccion_comercial'] },
