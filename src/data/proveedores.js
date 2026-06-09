@@ -115,13 +115,12 @@ export async function actualizarProveedor(id, datos) {
 
 // ---------------------------------------------------------------------
 // VERIFICAR / RECHAZAR / (IN)ACTIVAR
-// Antifraude blando: quien creó el proveedor no puede aprobarlo él mismo.
+// Dar de alta un proveedor (revisión de documentos) es función de Contabilidad
+// y la puede hacer la misma persona que lo registró: no maneja precios ni pagos,
+// así que no aplica el antifraude de doble persona.
 // ---------------------------------------------------------------------
 export async function verificarProveedor(prov, currentUser) {
   if (!supabase || !prov?.id) return { ok: false, error: 'PARAMS_INVALIDOS' };
-  if (prov.creadoPor && currentUser?.id && prov.creadoPor === currentUser.id) {
-    return { ok: false, error: 'ANTI_FRAUDE: no puedes aprobar un proveedor que tú mismo registraste. Otra persona de contabilidad debe verificarlo.' };
-  }
   const { data, error } = await supabase.from('proveedores').update({
     estado: 'aprobado',
     activo: true,

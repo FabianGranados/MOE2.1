@@ -197,7 +197,6 @@ function ModalProveedor({ modo, proveedor, currentUser, puedeGestionar, onClose,
   const set = (patch) => setDatos((p) => ({ ...p, ...patch }));
 
   const meta = proveedor ? (ESTADOS_PROVEEDOR[proveedor.estado] || ESTADOS_PROVEEDOR.pendiente_verificacion) : null;
-  const esCreador = proveedor?.creadoPor && currentUser?.id && proveedor.creadoPor === currentUser.id;
 
   const guardar = async () => {
     setErr('');
@@ -346,16 +345,11 @@ function ModalProveedor({ modo, proveedor, currentUser, puedeGestionar, onClose,
               <div className="card p-3 border-brand/40 bg-brand/5 space-y-2">
                 <div className="text-[12px] font-semibold flex items-center gap-1.5"><ShieldCheck className="w-4 h-4 text-brand" /> Verificación del proveedor</div>
                 <div className="text-[11px] text-fg-muted">Revisa RUT, Cámara y cuenta bancaria. Una vez aprobado, podrá usarse en pagos sin volver a validar.</div>
-                {esCreador && (
-                  <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg p-2">
-                    🔒 Tú registraste este proveedor; debe verificarlo otra persona de contabilidad.
-                  </div>
-                )}
                 <div className="flex gap-2">
                   <button onClick={() => setRechazando(true)} className="btn-ghost flex-1 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/30" disabled={busy}>
                     <XCircle className="w-4 h-4" /> Rechazar
                   </button>
-                  <button onClick={verificar} className="btn-primary flex-1 justify-center" disabled={busy || esCreador}>
+                  <button onClick={verificar} className="btn-primary flex-1 justify-center" disabled={busy}>
                     {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} Aprobar
                   </button>
                 </div>

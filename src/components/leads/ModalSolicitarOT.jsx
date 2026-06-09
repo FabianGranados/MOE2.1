@@ -59,13 +59,15 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
       if (!l.incluido) return null;
       const pu = precioUnitario(it);
       const qty = Number(l.cantidad) || 0;
+      const costoUnit = Number(l.costo) || 0;   // costo del proveedor POR UNIDAD
       return {
         codigo: it.codigo || '', nombre: it.nombre || 'Ítem',
         cantidadCotizacion: Number(it.cantidad) || 0,
         cantidadTercerizada: qty,
         precioUnitarioVenta: pu,
         totalVenta: pu * qty,
-        costoProveedor: Number(l.costo) || 0
+        costoUnitarioProveedor: costoUnit,
+        costoProveedor: costoUnit * qty
       };
     }).filter(Boolean);
   }, [items, lineas]);
@@ -160,17 +162,20 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
                     </div>
                   </label>
                   {l.incluido && (
-                    <div className="grid grid-cols-3 gap-2 mt-2 pl-6">
-                      <Fld label="Cant. a tercerizar">
-                        <input type="number" min="1" max={it.cantidad} className="input" value={l.cantidad}
-                          onChange={(e) => setLinea(idx, { cantidad: Number(e.target.value) })} />
-                      </Fld>
-                      <Fld label="Costo proveedor (total)">
-                        <InputMoney value={l.costo} onChange={(v) => setLinea(idx, { costo: v })} placeholder="$0" />
-                      </Fld>
-                      <Fld label="Venta del tramo">
-                        <div className="input bg-surface-sunken/40 flex items-center text-[12px] tabular-nums">{money(ventaTramo)}</div>
-                      </Fld>
+                    <div className="mt-2 pl-6 space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <Fld label="Cant. a tercerizar">
+                          <input type="number" min="1" max={it.cantidad} className="input" value={l.cantidad}
+                            onChange={(e) => setLinea(idx, { cantidad: Number(e.target.value) })} />
+                        </Fld>
+                        <Fld label="Costo proveedor (c/u)" hint="Lo que cobra el proveedor por unidad">
+                          <InputMoney value={l.costo} onChange={(v) => setLinea(idx, { costo: v })} placeholder="$0" />
+                        </Fld>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-fg-muted bg-surface-sunken/40 rounded-lg px-2.5 py-1.5 tabular-nums">
+                        <span>Venta tramo: <strong className="text-fg">{money(ventaTramo)}</strong></span>
+                        <span>Compra tramo: <strong className="text-fg">{money((Number(l.costo) || 0) * (Number(l.cantidad) || 0))}</strong></span>
+                      </div>
                     </div>
                   )}
                 </div>

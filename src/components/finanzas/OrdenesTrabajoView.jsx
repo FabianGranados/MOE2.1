@@ -189,7 +189,10 @@ function ModalRevisarOT({ ot, currentUser, puedeAprobar, onClose, onAccion }) {
               <div key={i} className="p-2.5 flex items-center gap-2 flex-wrap text-[12px]">
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold truncate">{r.nombre}</div>
-                  <div className="text-[10px] text-fg-muted">{r.cantidadTercerizada} de {r.cantidadCotizacion} und · venta unit. {money(r.precioUnitarioVenta)}</div>
+                  <div className="text-[10px] text-fg-muted">
+                    {r.cantidadTercerizada} de {r.cantidadCotizacion} und · venta unit. {money(r.precioUnitarioVenta)}
+                    {r.costoUnitarioProveedor ? ` · compra unit. ${money(r.costoUnitarioProveedor)}` : ''}
+                  </div>
                 </div>
                 <div className="text-right">
                   <div className="text-[11px] text-fg-muted">Venta {money(r.totalVenta)}</div>
