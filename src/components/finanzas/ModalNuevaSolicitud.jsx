@@ -33,6 +33,7 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
     descripcion: '',
     proveedorNombre: '',
     proveedorNit: '',
+    solicitadoPor: '',
     monto: 0,
     categoria: '',
     centroCostosTipo: 'GENERAL',
@@ -121,8 +122,9 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
     >
       <div className="space-y-3 p-1">
         <div className="card p-3 bg-surface-sunken/40 text-[11px] text-fg-muted">
-          <strong className="text-fg">🔒 Flujo anti-fraude:</strong> tu solicitud pasará por aprobación
-          de CAC{requiereGerencia ? ' + Gerencia (porque supera $2.000.000)' : ''} antes de ser programada
+          <strong className="text-fg">🔒 Flujo anti-fraude:</strong> tu solicitud pasará primero por
+          revisión de Contabilidad (valida al proveedor) y luego por aprobación de
+          CAC{requiereGerencia ? ' + Gerencia (porque supera $2.000.000)' : ''} antes de ser programada
           y pagada por Financiera. Cada paso queda firmado y nadie puede aprobar lo que él mismo creó.
         </div>
 
@@ -157,6 +159,16 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
             />
           </Fld>
         </div>
+
+        <Fld label="Solicitado por" hint="¿Quién pidió esta compra? Ej. el comercial del evento">
+          <input
+            type="text"
+            value={datos.solicitadoPor}
+            onChange={(e) => set({ solicitadoPor: e.target.value })}
+            placeholder="Ej. Ana Gómez (comercial) · evento del 15-jul"
+            className="input"
+          />
+        </Fld>
 
         <div className="grid sm:grid-cols-2 gap-3">
           <Fld label="Monto a pagar">

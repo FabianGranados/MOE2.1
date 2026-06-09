@@ -20,6 +20,7 @@ import { ESTADO_META } from './GastosView.jsx';
 import { Download } from 'lucide-react';
 
 const TIPOS_PASO = [
+  { tipo: 'revision_contabilidad', label: 'Revisión contabilidad',  Icon: Building2 },
   { tipo: 'aprobacion_cac',        label: 'Aprobación CAC',        Icon: ShieldCheck },
   { tipo: 'aprobacion_gerencia',   label: 'Aprobación Gerencia',   Icon: ShieldCheck },
   { tipo: 'programacion_pago',     label: 'Programación pago',     Icon: Calendar },
@@ -37,6 +38,7 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
   const [banco, setBanco] = useState('');
   const [referenciaPago, setReferenciaPago] = useState('');
   const [comprobante, setComprobante] = useState(null);
+  const [checkProv, setCheckProv] = useState({ rut: false, camara: false, tributario: false });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [confirmAnular, setConfirmAnular] = useState(false);
@@ -81,6 +83,22 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
       setErr('Sube la foto/PDF del comprobante del pago — sin él no se puede ejecutar.');
       return;
     }
+    if (siguiente?.tipo === 'revision_contabilidad' && resultado === 'aprobado') {
+      if (!solicitud.cotizacionProveedorUrl) {
+        setErr('No hay cotización del proveedor adjunta. Pídela al solicitante antes de validar.');
+        return;
+      }
+      if (!checkProv.rut || !checkProv.camara || !checkProv.tributario) {
+        setErr('Marca las tres verificaciones del proveedor antes de aprobar.');
+        return;
+      }
+    }
+
+    // Para la revisión de contabilidad, dejamos constancia de qué se verificó.
+    let obsFinal = observaciones;
+    if (siguiente?.tipo === 'revision_contabilidad' && resultado === 'aprobado') {
+      obsFinal = `Proveedor validado: RUT ✓ · Cámara de Comercio ✓ · Estado tributario ✓${observaciones ? ` — ${observaciones}` : ''}`;
+    }
 
     setBusy(true);
 
@@ -97,7 +115,7 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
       solicitudId: solicitud.id,
       tipo: siguiente.tipo,
       resultado,
-      observaciones,
+      observaciones: obsFinal,
       fecha: fechaPago || null,
       banco: banco || null,
       referencia: referenciaPago || null
@@ -118,6 +136,7 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
     setBanco('');
     setReferenciaPago('');
     setComprobante(null);
+    setCheckProv({ rut: false, camara: false, tributario: false });
     if (onReload) await onReload();
     await reload();
   };
@@ -190,6 +209,7 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
           {solicitud.proveedorNombre && (
             <Linea label="Proveedor" valor={`${solicitud.proveedorNombre}${solicitud.proveedorNit ? ` · ${solicitud.proveedorNit}` : ''}`} />
           )}
+          {solicitud.solicitadoPor && <Linea label="Solicitado por" valor={solicitud.solicitadoPor} />}
           {solicitud.categoria && <Linea label="Categoría" valor={solicitud.categoria} />}
           <Linea label="Centro de costos" valor={solicitud.centroCostosTipo === 'EVENTO' ? `Evento ${solicitud.cotizacionId}` : 'Gasto general'} />
           {solicitud.fechaNecesaria && <Linea label="Necesario" valor={fmtFechaLarga(solicitud.fechaNecesaria)} />}
@@ -221,6 +241,31 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
               <ThumbsUp className="w-4 h-4" />
               <strong className="text-[13px]">Tu acción: {siguiente.label}</strong>
             </div>
+
+            {siguiente.tipo === 'revision_contabilidad' && (
+              <div className="mb-2">
+                <div className="text-[11px] text-fg-muted mb-2">
+                  Antes de pasar a CAC, valida que el proveedor esté en regla. Revisa la
+                  cotización en <strong>Documentos</strong> (arriba) y confirma:
+                </div>
+                <div className="space-y-1.5">
+                  {[
+                    { k: 'rut', label: 'RUT del proveedor verificado' },
+                    { k: 'camara', label: 'Cámara de Comercio / existencia legal' },
+                    { k: 'tributario', label: 'Estado tributario al día (no en lista negra / sanciones)' }
+                  ].map((c) => (
+                    <label key={c.k} className="flex items-center gap-2 p-2 rounded-lg border border-border cursor-pointer hover:border-border-strong text-[12px]">
+                      <input
+                        type="checkbox"
+                        checked={checkProv[c.k]}
+                        onChange={(e) => setCheckProv((p) => ({ ...p, [c.k]: e.target.checked }))}
+                      />
+                      {c.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {siguiente.tipo === 'programacion_pago' && (
               <div className="grid sm:grid-cols-2 gap-2 mb-2">
