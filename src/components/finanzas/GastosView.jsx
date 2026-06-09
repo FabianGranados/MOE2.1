@@ -39,12 +39,14 @@ const TABS = [
   { key: 'todas',      label: 'Todas' }
 ];
 
-export function GastosView({ events, currentUser, onReloadEvents }) {
+export function GastosView({ events, currentUser, onReloadEvents, initialTab }) {
   const [solicitudes, setSolicitudes] = useState([]);
   const [aprobacionesPorSolicitud, setAprobacionesPorSolicitud] = useState({});
   const [cargando, setCargando] = useState(true);
-  const [tab, setTab] = useState('mi_accion');
+  const [tab, setTab] = useState(initialTab || 'mi_accion');
   const [busqueda, setBusqueda] = useState('');
+  // Permitir abrir Gastos directo en una pestaña (p. ej. desde el panel de contabilidad).
+  useEffect(() => { if (initialTab) setTab(initialTab); }, [initialTab]);
   const [mostrandoNueva, setMostrandoNueva] = useState(false);
   const [solicitudActiva, setSolicitudActiva] = useState(null);
 

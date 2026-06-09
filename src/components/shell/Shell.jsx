@@ -20,6 +20,7 @@ import { GastosView } from '../finanzas/GastosView.jsx';
 import { CalendarioPagosView } from '../finanzas/CalendarioPagosView.jsx';
 import { ProveedoresView } from '../finanzas/ProveedoresView.jsx';
 import { ReportesView } from '../finanzas/ReportesView.jsx';
+import { PanelContabilidadView } from '../finanzas/PanelContabilidadView.jsx';
 import { ImportarHistoricoView } from '../finanzas/ImportarHistoricoView.jsx';
 import { InventarioView } from '../inventario/InventarioView.jsx';
 import { BodegaView } from '../bodega/BodegaView.jsx';
@@ -51,7 +52,8 @@ const MENU = [
   { key: 'hoy',        label: 'HOY',                  short: 'Hoy',       icon: Sun,             roles: ['direccion_comercial', 'asesor_comercial'] },
   { key: 'gerencia',   label: 'Panel Ejecutivo',      short: 'Gerencia',  icon: Crown,           roles: ['gerencia_general'] },
   { key: 'dashboard',  label: 'Dashboard',            short: 'Dashboard', icon: LayoutDashboard, roles: ['direccion_comercial', 'coord_admin_control'] },
-  { key: 'finanzas',   label: 'Finanzas',             short: 'Finanzas',  icon: PieChart,        roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
+  { key: 'inicio_conta', label: 'Inicio',             short: 'Inicio',    icon: LayoutDashboard, roles: ['asistente_contable'] },
+  { key: 'finanzas',   label: 'Finanzas',             short: 'Finanzas',  icon: PieChart,        roles: ['gerencia_general', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'cartera',    label: 'Cartera',              short: 'Cartera',   icon: Banknote,        roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero', 'direccion_comercial'] },
   { key: 'facturas',   label: 'Facturas',             short: 'Facturas',  icon: Receipt,         roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'gastos',     label: 'Compras y gastos',     short: 'Gastos',    icon: ShoppingCart,    roles: ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica'] },
@@ -79,7 +81,7 @@ const SECCION_INICIAL_POR_ROL = {
   direccion_comercial:     'hoy',
   asesor_comercial:        'hoy',
   contador_externo:        'reportes',
-  asistente_contable:      'finanzas',
+  asistente_contable:      'inicio_conta',
   coord_admin_financiero:  'calendario',
   coord_admin_control:     'gastos',
   jefe_bodega:             'bodega',
@@ -114,9 +116,12 @@ export function Shell({
   // Pedido del cliente que se está convirtiendo (para marcarlo al guardar)
   const [convertingPedidoId, setConvertingPedidoId] = useState(null);
 
-  const navigateTo = (k) => {
+  // Sub-pestaña opcional al navegar (p. ej. abrir Gastos directo en "Órdenes de trabajo").
+  const [sectionTab, setSectionTab] = useState(null);
+  const navigateTo = (k, tab = null) => {
     if (!confirmLeave()) return;
     setSection(k);
+    setSectionTab(tab);
     setView('list');
     setActiveId(null);
   };
@@ -530,6 +535,14 @@ export function Shell({
                 <GastosView
                   events={events}
                   currentUser={currentUser}
+                  initialTab={sectionTab}
+                />
+              )}
+              {view === 'list' && section === 'inicio_conta' && (
+                <PanelContabilidadView
+                  currentUser={currentUser}
+                  events={events}
+                  onNavigate={navigateTo}
                 />
               )}
               {view === 'list' && section === 'calendario' && (
