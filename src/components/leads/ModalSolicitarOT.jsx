@@ -1,0 +1,235 @@
+import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { CheckCircle2, FileText, Loader2, Send, Upload, X } from 'lucide-react';
+import { Modal } from '../shared/Modal.jsx';
+import { Fld } from '../shared/Fld.jsx';
+import { InputMoney } from '../shared/InputMoney.jsx';
+import { useFileDrop } from '../../hooks/useFileDrop.js';
+import { money } from '../../utils/format.js';
+import { calcItemTotal } from '../../utils/calculos.js';
+import { fetchProveedoresAprobados } from '../../data/proveedores.js';
+import { crearOT, calcularMargen, subirCotizacionProveedorOT, MARGEN_MINIMO } from '../../data/ordenesTrabajo.js';
+
+// Precio unitario de venta efectivo del renglón (respeta días y precio manual)
+function precioUnitario(item) {
+  const qty = Number(item.cantidad) || 0;
+  if (qty <= 0) return 0;
+  return Math.round(calcItemTotal(item) / qty);
+}
+
+export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada }) {
+  const [proveedores, setProveedores] = useState([]);
+  const [proveedorId, setProveedorId] = useState('');
+  const [provQuote, setProvQuote] = useState('');
+  const [condiciones, setCondiciones] = useState('CONTADO');
+  const [concepto, setConcepto] = useState('');
+  const [archivo, setArchivo] = useState(null);
+  const [lineas, setLineas] = useState({});   // { [idx]: { incluido, cantidad, costo } }
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (open) {
+      fetchProveedoresAprobados().then(setProveedores);
+      // Inicializar líneas desde los items de la cotización
+      const init = {};
+      (evento?.items || []).forEach((it, idx) => {
+        init[idx] = { incluido: false, cantidad: Number(it.cantidad) || 0, costo: 0 };
+      });
+      setLineas(init);
+      setProveedorId(''); setProvQuote(''); setConcepto(''); setArchivo(null); setErr('');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, evento?.id]);
+
+  const items = evento?.items || [];
+  const proveedor = proveedores.find((p) => p.id === proveedorId);
+
+  const handleArchivo = (f) => {
+    if (!f) return setArchivo(null);
+    if (f.size > 10 * 1024 * 1024) { setErr('Máx 10 MB'); return; }
+    setErr(''); setArchivo(f);
+  };
+  const { isOver, dropProps } = useFileDrop((f) => handleArchivo(f), { accept: '' });
+
+  // Renglones tercerizados (incluidos) → para margen
+  const renglones = useMemo(() => {
+    return items.map((it, idx) => {
+      const l = lineas[idx] || {};
+      if (!l.incluido) return null;
+      const pu = precioUnitario(it);
+      const qty = Number(l.cantidad) || 0;
+      return {
+        codigo: it.codigo || '', nombre: it.nombre || 'Ítem',
+        cantidadCotizacion: Number(it.cantidad) || 0,
+        cantidadTercerizada: qty,
+        precioUnitarioVenta: pu,
+        totalVenta: pu * qty,
+        costoProveedor: Number(l.costo) || 0
+      };
+    }).filter(Boolean);
+  }, [items, lineas]);
+
+  const { totalVenta, totalCompra, margenPct } = useMemo(() => calcularMargen(renglones), [renglones]);
+  const margenOk = margenPct >= MARGEN_MINIMO;
+
+  const setLinea = (idx, patch) => setLineas((p) => ({ ...p, [idx]: { ...p[idx], ...patch } }));
+
+  const submit = async () => {
+    setErr('');
+    if (!proveedorId) { setErr('Elige un proveedor aprobado'); return; }
+    if (!renglones.length) { setErr('Marca al menos un ítem a tercerizar'); return; }
+    if (renglones.some((r) => r.cantidadTercerizada <= 0)) { setErr('Las cantidades a tercerizar deben ser mayores a 0'); return; }
+    if (renglones.some((r) => r.costoProveedor <= 0)) { setErr('Ingresa el costo del proveedor de cada ítem'); return; }
+
+    setBusy(true);
+    const datos = {
+      cotizacionId: evento.id,
+      numeroEvento: evento.numeroEvento,
+      versionCotizacion: evento.version,
+      proveedorId, proveedorNombre: proveedor?.nombre || '', proveedorNit: proveedor?.nit || '',
+      proveedorCotizacionNum: provQuote, concepto, condicionesPago: condiciones,
+      renglones,
+      // Logística tomada del evento (editable luego por CAC en el PDF)
+      fechaRecogida: evento.montaje?.fecha || null,
+      fechaDevolucion: evento.desmontaje?.fecha || null,
+      direccion: evento.direccion || '',
+      contactoSitio: evento.contactoNombre || '',
+      contactoSitioCargo: 'Comercial',
+      contactoSitioCel: evento.contactoTelefono || ''
+    };
+    const res = await crearOT(datos, currentUser);
+    if (!res.ok) { setBusy(false); setErr(res.error); return; }
+
+    if (archivo) {
+      const up = await subirCotizacionProveedorOT(res.data.id, archivo);
+      if (!up.ok) toast.warning('OT creada, pero la cotización del proveedor no se subió', { description: up.error });
+    }
+    setBusy(false);
+    toast.success(`OT ${res.data.numero} solicitada`, { description: 'Queda pendiente de aprobación de CAC' });
+    onCreada?.();
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} size="xl"
+      title={<span className="flex items-center gap-2"><Send className="w-5 h-5 text-brand" /> Solicitar OT a proveedor externo</span>}
+      subtitle={`Cotización ${evento?.numeroEvento}-${evento?.version} · ${evento?.razonSocial || ''}`}
+    >
+      <div className="space-y-3 p-1">
+        <div className="card p-3 bg-surface-sunken/40 text-[11px] text-fg-muted">
+          Marca los ítems que cubre este proveedor y ajusta la <strong>cantidad a tercerizar</strong> (lo que
+          no cubres con stock). El sistema calcula el margen con el <strong>precio de venta de la cotización</strong> —
+          tú solo pones lo que cobra el proveedor. CAC verá el margen real automáticamente.
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Fld label="Proveedor (aprobado)">
+            <select className="input" value={proveedorId} onChange={(e) => setProveedorId(e.target.value)}>
+              <option value="">— Selecciona —</option>
+              {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.nit ? ` · ${p.nit}` : ''}</option>)}
+            </select>
+            {proveedores.length === 0 && (
+              <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-1">No hay proveedores aprobados. Pídele a contabilidad que apruebe uno en “Proveedores”.</div>
+            )}
+          </Fld>
+          <Fld label="N° cotización del proveedor (Q####)" hint="El folio que te dio el proveedor">
+            <input className="input" value={provQuote} onChange={(e) => setProvQuote(e.target.value)} placeholder="Q8134" />
+          </Fld>
+        </div>
+
+        {/* Ítems de la cotización */}
+        <div className="card overflow-hidden">
+          <div className="px-3 py-2 border-b border-border text-[10px] uppercase tracking-wider font-bold text-fg-muted">
+            Ítems de la cotización
+          </div>
+          <div className="divide-y divide-border">
+            {items.length === 0 && <div className="p-4 text-center text-[12px] text-fg-muted">Esta cotización no tiene ítems.</div>}
+            {items.map((it, idx) => {
+              const l = lineas[idx] || {};
+              const pu = precioUnitario(it);
+              const ventaTramo = pu * (Number(l.cantidad) || 0);
+              return (
+                <div key={idx} className={`p-2.5 ${l.incluido ? 'bg-brand/5' : ''}`}>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" className="mt-1" checked={!!l.incluido} onChange={(e) => setLinea(idx, { incluido: e.target.checked })} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12px] font-semibold">{it.nombre || 'Ítem'}</div>
+                      <div className="text-[10px] text-fg-muted">
+                        Cotización: {it.cantidad} und · venta unit. {money(pu)}
+                      </div>
+                    </div>
+                  </label>
+                  {l.incluido && (
+                    <div className="grid grid-cols-3 gap-2 mt-2 pl-6">
+                      <Fld label="Cant. a tercerizar">
+                        <input type="number" min="1" max={it.cantidad} className="input" value={l.cantidad}
+                          onChange={(e) => setLinea(idx, { cantidad: Number(e.target.value) })} />
+                      </Fld>
+                      <Fld label="Costo proveedor (total)">
+                        <InputMoney value={l.costo} onChange={(v) => setLinea(idx, { costo: v })} placeholder="$0" />
+                      </Fld>
+                      <Fld label="Venta del tramo">
+                        <div className="input bg-surface-sunken/40 flex items-center text-[12px] tabular-nums">{money(ventaTramo)}</div>
+                      </Fld>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Margen en vivo */}
+        {renglones.length > 0 && (
+          <div className={`card p-3 ${margenOk ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/50 dark:bg-emerald-500/5' : 'border-red-200 dark:border-red-500/30 bg-red-50/50 dark:bg-red-500/5'}`}>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div><div className="text-[10px] text-fg-muted uppercase">Venta</div><div className="text-[14px] font-bold tabular-nums">{money(totalVenta)}</div></div>
+              <div><div className="text-[10px] text-fg-muted uppercase">Compra</div><div className="text-[14px] font-bold tabular-nums">{money(totalCompra)}</div></div>
+              <div>
+                <div className="text-[10px] text-fg-muted uppercase">Margen</div>
+                <div className={`text-[14px] font-bold tabular-nums ${margenOk ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>{margenPct}%</div>
+              </div>
+            </div>
+            {!margenOk && (
+              <div className="text-[11px] text-red-700 dark:text-red-300 mt-2 text-center">
+                ⚠️ Por debajo del {MARGEN_MINIMO}% exigido. CAC tendrá que aprobar con excepción justificada.
+              </div>
+            )}
+          </div>
+        )}
+
+        <Fld label="Concepto / observación para la OT" hint="Cómo describe el proveedor lo que entrega">
+          <textarea className="input resize-none" rows={2} value={concepto} onChange={(e) => setConcepto(e.target.value)}
+            placeholder="Ej. Alquiler de 6 silla Acapulco altas, 21 butaco Tolix negro..." />
+        </Fld>
+
+        <Fld label="Cotización del proveedor (PDF/foto)" hint="Recomendado — la Q#### que te pasó">
+          {!archivo ? (
+            <label className="block" {...dropProps}>
+              <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => handleArchivo(e.target.files?.[0])} />
+              <div className={`border-2 border-dashed rounded-xl p-3 text-center cursor-pointer transition ${isOver ? 'border-brand bg-brand/5' : 'border-border hover:border-brand/50'}`}>
+                <Upload className="w-5 h-5 mx-auto text-fg-subtle mb-1" />
+                <div className="text-[11px] font-semibold">Subir o arrastrar</div>
+              </div>
+            </label>
+          ) : (
+            <div className="flex items-center justify-between p-2 rounded-lg border border-border bg-surface-sunken/40">
+              <div className="flex items-center gap-2 text-[12px] min-w-0"><FileText className="w-3.5 h-3.5 flex-shrink-0" /><span className="truncate">{archivo.name}</span></div>
+              <button onClick={() => setArchivo(null)} className="text-fg-muted hover:text-red-600"><X className="w-3.5 h-3.5" /></button>
+            </div>
+          )}
+        </Fld>
+
+        {err && <div className="text-[12px] text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-lg p-2">{err}</div>}
+
+        <div className="flex gap-2 pt-1">
+          <button onClick={onClose} className="btn-ghost flex-1" disabled={busy}>Cancelar</button>
+          <button onClick={submit} className="btn-primary flex-1 justify-center" disabled={busy}>
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+            Solicitar OT a CAC
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
