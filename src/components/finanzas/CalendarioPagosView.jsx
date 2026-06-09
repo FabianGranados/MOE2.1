@@ -130,6 +130,21 @@ export function CalendarioPagosView({ events, currentUser }) {
 
   const datosDiaActivo = diaActivo ? pagosPorDia[diaActivo] : null;
 
+  // Etiqueta del rango visible (con mes y año, para no perderse al navegar)
+  const rangoLabel = useMemo(() => {
+    const inicio = dias[0];
+    const fin = dias[dias.length - 1];
+    const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    const mes = (d) => cap(d.toLocaleDateString('es-CO', { month: 'long' }));
+    if (inicio.getFullYear() !== fin.getFullYear()) {
+      return `${inicio.getDate()} ${mes(inicio)} ${inicio.getFullYear()} – ${fin.getDate()} ${mes(fin)} ${fin.getFullYear()}`;
+    }
+    if (inicio.getMonth() === fin.getMonth()) {
+      return `${inicio.getDate()} – ${fin.getDate()} de ${mes(inicio)} ${inicio.getFullYear()}`;
+    }
+    return `${inicio.getDate()} ${mes(inicio)} – ${fin.getDate()} ${mes(fin)} ${fin.getFullYear()}`;
+  }, [dias]);
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -145,11 +160,14 @@ export function CalendarioPagosView({ events, currentUser }) {
             <button onClick={() => setOffset((o) => o - 1)} className="btn-ghost text-[11px]" title="Semana anterior">
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <button onClick={() => setOffset(0)} className="btn-ghost text-[11px]" disabled={offset === 0}>
-              Hoy
-            </button>
+            <span className="text-[12px] font-semibold text-fg min-w-[180px] text-center px-1 tabular-nums">
+              {rangoLabel}
+            </span>
             <button onClick={() => setOffset((o) => o + 1)} className="btn-ghost text-[11px]" title="Semana siguiente">
               <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <button onClick={() => setOffset(0)} className="btn-ghost text-[11px]" disabled={offset === 0} title="Volver a la semana actual">
+              Hoy
             </button>
           </div>
           <button onClick={() => abrirNueva('')} className="btn-primary text-[12px]">
