@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle, Banknote, CheckCircle2, Clock, Download, MessageCircle,
+  AlertCircle, Banknote, CheckCircle2, Clock, Download, FileText, MessageCircle,
   Pencil, Plus, Search, ShieldCheck, Trash2, TrendingDown, Users, Wallet, XCircle
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,6 +13,7 @@ import { fetchComercialesDisponibles } from '../../data/pedidos.js';
 import { ModalCarteraManual } from './ModalCarteraManual.jsx';
 import { ModalCreditoCliente } from './ModalCreditoCliente.jsx';
 import { ModalAbonosCartera } from './ModalAbonosCartera.jsx';
+import { ModalEstadoCuenta } from './ModalEstadoCuenta.jsx';
 import { Confirm } from '../shared/Confirm.jsx';
 
 // Roles que pueden gestionar (cargar/editar) cartera y crédito.
@@ -113,6 +114,7 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
   const [filtro, setFiltro] = useState('pendientes');
   const [editando, setEditando] = useState(undefined); // undefined=cerrado, null=nuevo, obj=editar
   const [abonosDe, setAbonosDe] = useState(null); // cuenta cuyos abonos se ven
+  const [estadoDe, setEstadoDe] = useState(null); // cuenta para el estado de cuenta
   const [aEliminar, setAEliminar] = useState(null);
   const [clientesCredito, setClientesCredito] = useState([]);
   const [comerciales, setComerciales] = useState([]);
@@ -259,7 +261,8 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
         <div className="card divide-y divide-border overflow-hidden">
           {visibles.map((c) => (
             <FilaCobrar key={c.id} cuenta={c} puedeGestionar={puedeGestionar}
-              onAbonos={() => setAbonosDe(c)} onEditar={() => setEditando(c)} onEliminar={() => setAEliminar(c)} />
+              onAbonos={() => setAbonosDe(c)} onEditar={() => setEditando(c)} onEliminar={() => setAEliminar(c)}
+              onEstadoCuenta={() => setEstadoDe(c)} />
           ))}
         </div>
       )}
@@ -281,6 +284,11 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
         onClose={() => setAbonosDe(null)}
         onCambio={reload}
       />
+      <ModalEstadoCuenta
+        open={!!estadoDe}
+        cuenta={estadoDe}
+        onClose={() => setEstadoDe(null)}
+      />
       <Confirm open={!!aEliminar} onCancel={() => setAEliminar(null)} onConfirm={confirmarEliminar}
         title={aEliminar ? `¿Eliminar la cuenta de ${aEliminar.clienteNombre}?` : ''}
         description="Esta acción no se puede deshacer (borra también sus abonos)." confirmLabel="Eliminar" tone="danger" />
@@ -288,7 +296,7 @@ function TabCuentasPorCobrar({ currentUser, puedeGestionar }) {
   );
 }
 
-function FilaCobrar({ cuenta, puedeGestionar, onAbonos, onEditar, onEliminar }) {
+function FilaCobrar({ cuenta, puedeGestionar, onAbonos, onEditar, onEliminar, onEstadoCuenta }) {
   const { semaforo: s, monto, abonado, saldo, saldada, fechaVencimiento } = cuenta;
   const tel = (cuenta.telefono || '').replace(/\D/g, '');
   const whatsapp = tel ? `https://wa.me/57${tel}?text=${encodeURIComponent(`Hola ${cuenta.contactoNombre || cuenta.clienteNombre}, te escribo de Decolounge sobre tu saldo pendiente.`)}` : null;
@@ -329,6 +337,9 @@ function FilaCobrar({ cuenta, puedeGestionar, onAbonos, onEditar, onEliminar }) 
             <MessageCircle className="w-3.5 h-3.5" />
           </a>
         )}
+        <button onClick={onEstadoCuenta} className="btn-icon" title="Estado de cuenta del cliente">
+          <FileText className="w-3.5 h-3.5" />
+        </button>
         {puedeGestionar && (
           <>
             <button onClick={onAbonos} className="btn-icon hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400" title="Abonos / registrar pago">

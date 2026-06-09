@@ -248,6 +248,31 @@ export async function fetchAbonosPendientes() {
   }));
 }
 
+// Estado de cuenta de un cliente: todas sus cuentas (con abonos aplicados y
+// saldo) + totales. Para imprimir/enviar. Busca por id, doc o nombre.
+export async function fetchEstadoCuenta({ clienteId, numeroDoc, clienteNombre }) {
+  const vacio = { cuentas: [], totales: { deuda: 0, abonado: 0, saldo: 0 } };
+  if (!supabase) return vacio;
+  let q = supabase.from('cartera_manual').select('*').order('fecha_vencimiento', { ascending: true });
+  if (clienteId) q = q.eq('cliente_id', clienteId);
+  else if (numeroDoc) q = q.eq('numero_doc', String(numeroDoc).trim());
+  else if (clienteNombre) q = q.eq('cliente_nombre', clienteNombre);
+  else return vacio;
+  const { data, error } = await q;
+  if (error) { console.warn('[carteraManual.fetchEstadoCuenta]', error.message); return vacio; }
+  const abonosMap = await fetchAbonosPorCuenta();
+  const cuentas = (data || []).map(rowToCuenta).map((c) => {
+    const abonos = (abonosMap[c.id] || []).filter((a) => a.estado === 'aplicado');
+    const abonado = abonos.reduce((s, a) => s + a.monto, 0);
+    return { ...c, abonos, abonado, saldo: Math.max(0, c.monto - abonado) };
+  });
+  const totales = cuentas.reduce(
+    (t, c) => ({ deuda: t.deuda + c.monto, abonado: t.abonado + c.abonado, saldo: t.saldo + c.saldo }),
+    { deuda: 0, abonado: 0, saldo: 0 }
+  );
+  return { cuentas, totales };
+}
+
 // Cuentas por cobrar de un cliente (para que el comercial registre pagos).
 export async function fetchCarteraDeCliente(clienteId) {
   if (!supabase || !clienteId) return [];
