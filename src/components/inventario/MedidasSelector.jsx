@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { Ruler } from 'lucide-react';
 
 // Dimensiones disponibles. El usuario elige cuáles aplican por producto.
@@ -18,16 +18,35 @@ const num = (v) => (v === '' || v === null || v === undefined ? null : Number(v)
  * chips: al activarlas aparece su campo; al desactivarlas se borran.
  */
 export function MedidasSelector({ value = {}, onChange }) {
-  // Una dimensión está "activa" si tiene un valor numérico.
-  const activas = useMemo(() => {
+  // Qué dimensiones están "activas" (campo visible) se guarda aparte del valor,
+  // para que borrar el número NO apague el chip ni esconda el campo.
+  const [activas, setActivas] = useState(() => {
     const s = {};
     DIMS.forEach((d) => { s[d.key] = value[d.key] != null && value[d.key] !== ''; });
     return s;
+  });
+
+  // Si llega un valor nuevo desde afuera (al abrir un producto con medidas),
+  // activamos esas dimensiones (solo agrega, no apaga lo que el usuario abrió).
+  useEffect(() => {
+    setActivas((prev) => {
+      const next = { ...prev };
+      let cambio = false;
+      DIMS.forEach((d) => {
+        if (value[d.key] != null && value[d.key] !== '' && !next[d.key]) { next[d.key] = true; cambio = true; }
+      });
+      return cambio ? next : prev;
+    });
   }, [value]);
 
   const toggle = (key) => {
-    if (activas[key]) onChange({ ...value, [key]: null });        // apagar → borra
-    else onChange({ ...value, [key]: value[key] ?? 0 });          // prender → muestra el campo
+    if (activas[key]) {
+      setActivas((p) => ({ ...p, [key]: false }));
+      onChange({ ...value, [key]: null });          // apagar → borra el valor
+    } else {
+      setActivas((p) => ({ ...p, [key]: true }));    // prender → muestra el campo vacío
+      if (value[key] == null || value[key] === '') onChange({ ...value, [key]: '' });
+    }
   };
   const setVal = (key, v) => onChange({ ...value, [key]: v === '' ? '' : Number(v) });
 
