@@ -6,7 +6,7 @@ import { Fld } from '../shared/Fld.jsx';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { money } from '../../utils/format.js';
-import { calcItemTotal } from '../../utils/calculos.js';
+import { calcItemTotal, calcItemAuto } from '../../utils/calculos.js';
 import { fetchProveedoresAprobados, crearProveedor, subirDocProveedor } from '../../data/proveedores.js';
 import { crearOT, calcularMargen, subirCotizacionProveedorOT, MARGEN_MINIMO } from '../../data/ordenesTrabajo.js';
 
@@ -77,11 +77,14 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
       const pu = precioUnitario(it);
       const qty = Number(l.cantidad) || 0;
       const costoUnit = Number(l.costo) || 0;   // costo del proveedor POR UNIDAD
+      const cantCot = Number(it.cantidad) || 1;
+      const puLista = Math.round(calcItemAuto(it) / cantCot);  // precio de lista por unidad (sin descuento)
       return {
         codigo: it.codigo || '', nombre: it.nombre || 'Ítem',
         cantidadCotizacion: Number(it.cantidad) || 0,
         cantidadTercerizada: qty,
         precioUnitarioVenta: pu,
+        precioUnitarioLista: puLista,
         totalVenta: pu * qty,
         costoUnitarioProveedor: costoUnit,
         costoProveedor: costoUnit * qty

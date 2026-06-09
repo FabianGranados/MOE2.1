@@ -396,6 +396,11 @@ function ModalRevisarCAC({ ot, deuda, currentUser, onClose, onAccion }) {
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold truncate">{r.nombre}</div>
                   <div className="text-[10px] text-fg-muted">{r.cantidadTercerizada} de {r.cantidadCotizacion} und · venta unit. {money(r.precioUnitarioVenta)}{r.costoUnitarioProveedor ? ` · compra unit. ${money(r.costoUnitarioProveedor)}` : ''}</div>
+                  {r.precioUnitarioLista > r.precioUnitarioVenta && (
+                    <div className="text-[10px] text-brand font-semibold">
+                      Vendido con descuento · lista {money(r.precioUnitarioLista)} c/u · −{Math.round((1 - r.precioUnitarioVenta / r.precioUnitarioLista) * 100)}%
+                    </div>
+                  )}
                 </div>
                 <div className="text-right">
                   <div className="text-[11px] text-fg-muted">Venta {money(r.totalVenta)}</div>
