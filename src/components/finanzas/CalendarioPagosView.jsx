@@ -1,14 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock,
-  Loader2, Plus, ShieldCheck, Zap
+  CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ChevronRight as ChevR, Clock,
+  FileText, Loader2, Lock, Plus, Repeat, ShieldCheck, Upload, Zap
 } from 'lucide-react';
 import { money, fmtFechaLarga } from '../../utils/format.js';
 import { fetchAllSolicitudes, fetchAprobacionesBySolicitud } from '../../data/gastos.js';
+import { fetchPagosProgramados, marcarPagoRealizado } from '../../data/pagosProgramados.js';
 import { ModalDetalleGasto } from './ModalDetalleGasto.jsx';
 import { ModalNuevaSolicitud } from './ModalNuevaSolicitud.jsx';
+import { ModalPagoProgramado } from './ModalPagoProgramado.jsx';
 import { ESTADO_META } from './GastosView.jsx';
+
+// Normaliza un pago programado (propio de Financiero) a la forma de "item" del
+// calendario, para mezclarlo con las solicitudes de gasto.
+function propioAItem(p) {
+  return {
+    id: p.id, _propio: true, recurrente: p.recurrente,
+    numero: 'PROPIO', concepto: p.concepto, monto: p.monto,
+    proveedorNombre: p.categoria || 'Pago propio',
+    bancoOrigen: p.banco || p.cuenta || '',
+    estado: p.estado === 'pagado' ? 'pagada' : 'aprobada',
+    urgente: false, fecha: p.fecha, comprobanteUrl: p.comprobanteUrl, _raw: p
+  };
+}
 
 // Ubica cada solicitud en una fecha del calendario y en su etapa:
 //  · poraprobar (pendiente) → fecha necesaria
@@ -67,16 +82,32 @@ export function CalendarioPagosView({ events, currentUser }) {
   const [solicitudActiva, setSolicitudActiva] = useState(null);
   const [showNueva, setShowNueva] = useState(false);
   const [nuevaFecha, setNuevaFecha] = useState('');
+  const [pagosProp, setPagosProp] = useState([]);   // pagos propios de Financiero
+  const [showProg, setShowProg] = useState(false);
+  const [progFecha, setProgFecha] = useState('');
 
+  // Financiero (y gerencia) tienen el modo "Tesorería": pagos propios + ejecutar pagos.
+  const esFinanciero = ['coord_admin_financiero', 'gerencia_general'].includes(currentUser?.rol);
   const puedeProgramar = ROLES_PROGRAMA.includes(currentUser?.rol);
-  const abrirNueva = (fecha) => { if (!puedeProgramar) return; setNuevaFecha(fecha || ''); setShowNueva(true); };
 
-  const dias = useMemo(() => rangoSemanas(offset, 2), [offset]);
+  // "Programar pago": Financiero crea pagos propios; el resto, una solicitud de gasto.
+  const programar = (fecha) => {
+    if (esFinanciero) { setProgFecha(fecha || ''); setShowProg(true); return; }
+    if (!puedeProgramar) return;
+    setNuevaFecha(fecha || ''); setShowNueva(true);
+  };
+
+  // Financiero ve un rango más amplio (4 semanas); el resto, 2.
+  const dias = useMemo(() => rangoSemanas(offset, esFinanciero ? 4 : 2), [offset, esFinanciero]);
 
   const reload = async () => {
     setCargando(true);
-    const sols = await fetchAllSolicitudes();
+    const [sols, props] = await Promise.all([
+      fetchAllSolicitudes(),
+      esFinanciero ? fetchPagosProgramados() : Promise.resolve([])
+    ]);
     setSolicitudes(sols);
+    setPagosProp(props);
     // Aprobaciones de las que están en flujo activo
     const map = {};
     await Promise.all(
@@ -106,8 +137,14 @@ export function CalendarioPagosView({ events, currentUser }) {
       map[k][u.stage].push(s);
       if (s.urgente && u.stage !== 'pagado') map[k].urgentes.push(s);
     });
+    // Pagos propios de Financiero (no pasan por CAC): por pagar o pagado.
+    pagosProp.forEach((p) => {
+      if (!p.fecha) return;
+      if (!map[p.fecha]) map[p.fecha] = nuevo();
+      map[p.fecha][p.estado === 'pagado' ? 'pagado' : 'porpagar'].push(propioAItem(p));
+    });
     return map;
-  }, [solicitudes]);
+  }, [solicitudes, pagosProp]);
 
   // Stats de las 2 semanas a la vista
   const statsRango = useMemo(() => {
@@ -232,8 +269,8 @@ export function CalendarioPagosView({ events, currentUser }) {
             Hoy
           </button>
         </div>
-        {puedeProgramar && (
-          <button onClick={() => abrirNueva('')} className="btn-primary">
+        {(puedeProgramar || esFinanciero) && (
+          <button onClick={() => programar('')} className="btn-primary">
             <Plus className="w-4 h-4" /> Programar pago
           </button>
         )}
@@ -293,11 +330,11 @@ export function CalendarioPagosView({ events, currentUser }) {
                       {data.pagado.length > 0 && <ChipDia n={data.pagado.length} clase="bg-emerald-500" titulo="pagado" />}
                     </div>
                   ) : (
-                    puedeProgramar && !pasado && (
+                    (puedeProgramar || esFinanciero) && !pasado && (
                       <div
                         role="button"
                         tabIndex={-1}
-                        onClick={(e) => { e.stopPropagation(); abrirNueva(k); }}
+                        onClick={(e) => { e.stopPropagation(); programar(k); }}
                         className="mt-1.5 hidden group-hover:flex items-center gap-1 text-[10px] text-brand"
                       >
                         <Plus className="w-3 h-3" /> Programar
@@ -312,23 +349,35 @@ export function CalendarioPagosView({ events, currentUser }) {
       )}
 
       {/* Modal del día */}
-      {diaActivo && (
+      {diaActivo && (esFinanciero ? (
+        <ModalDiaFinanciero
+          fecha={diaActivo}
+          datos={datosDiaActivo || { poraprobar: [], porpagar: [], pagado: [], urgentes: [] }}
+          currentUser={currentUser}
+          onClose={() => setDiaActivo(null)}
+          onAbrirSolicitud={(s) => { setDiaActivo(null); setSolicitudActiva(s); }}
+          onPagado={reload}
+          onProgramar={() => { const f = diaActivo; setDiaActivo(null); programar(f); }}
+        />
+      ) : (
         <ModalDiaPagos
           fecha={diaActivo}
           datos={datosDiaActivo || { poraprobar: [], porpagar: [], pagado: [], urgentes: [] }}
           puedeProgramar={puedeProgramar}
           onClose={() => setDiaActivo(null)}
-          onAbrirSolicitud={(s) => {
-            setDiaActivo(null);
-            setSolicitudActiva(s);
-          }}
-          onProgramar={() => {
-            const f = diaActivo;
-            setDiaActivo(null);
-            abrirNueva(f);
-          }}
+          onAbrirSolicitud={(s) => { setDiaActivo(null); setSolicitudActiva(s); }}
+          onProgramar={() => { const f = diaActivo; setDiaActivo(null); programar(f); }}
         />
-      )}
+      ))}
+
+      {/* Programar pago propio de Financiero (no pasa por CAC) */}
+      <ModalPagoProgramado
+        open={showProg}
+        fechaInicial={progFecha}
+        currentUser={currentUser}
+        onClose={() => setShowProg(false)}
+        onCreado={async () => { setShowProg(false); await reload(); }}
+      />
 
       {/* Programar nuevo pago (solicitud) */}
       <ModalNuevaSolicitud
@@ -481,6 +530,125 @@ function ChipDia({ n, clase, titulo }) {
     >
       {n}
     </span>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Modal del día para FINANCIERO: tarjeta completa con los pagos a hacer.
+//  · Aprobados/propios → datos completos + pagar (comprobante).
+//  · Sin aprobar por CAC → bloqueado, sin datos.
+// ---------------------------------------------------------------------
+function ModalDiaFinanciero({ fecha, datos, currentUser, onClose, onAbrirSolicitud, onPagado, onProgramar }) {
+  const [pagandoId, setPagandoId] = useState(null);
+  const [archivo, setArchivo] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const porPagar = datos.porpagar || [];
+  const pagado = datos.pagado || [];
+  const bloqueados = datos.poraprobar || [];
+  const totalPorPagar = porPagar.reduce((a, s) => a + Number(s.monto), 0);
+
+  const confirmar = async (item) => {
+    setBusy(true);
+    const r = await marcarPagoRealizado(item.id, archivo, currentUser);
+    setBusy(false);
+    if (!r.ok) { toast.error('No se pudo registrar el pago', { description: r.error }); return; }
+    toast.success('Pago registrado');
+    setPagandoId(null); setArchivo(null);
+    await onPagado();
+  };
+
+  return (
+    <Modal open onClose={onClose} size="lg"
+      title={<span className="flex items-center gap-2"><CalendarDays className="w-5 h-5 text-brand" /> {fmtFechaLarga(fecha)}</span>}
+      subtitle={`${porPagar.length} por pagar · Total ${money(totalPorPagar)}`}>
+      <div className="space-y-4 p-1">
+        {/* POR PAGAR */}
+        <div>
+          <div className="text-[10px] uppercase tracking-wider font-bold text-blue-700 dark:text-blue-400 mb-2 flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5" /> Por pagar ({porPagar.length})</div>
+          {porPagar.length === 0 ? (
+            <div className="text-[12px] text-fg-muted">Nada por pagar este día.</div>
+          ) : (
+            <div className="space-y-2">
+              {porPagar.map((item) => (
+                <div key={item.id} className="rounded-lg border border-border p-2.5">
+                  <div className="flex items-start gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12px] font-semibold truncate flex items-center gap-1.5">
+                        {item._propio && <Repeat className={`w-3 h-3 ${item.recurrente ? 'text-brand' : 'text-fg-subtle'}`} />}
+                        {item.concepto}
+                      </div>
+                      <div className="text-[10px] text-fg-muted">
+                        {item.proveedorNombre}{item.bancoOrigen ? ` · ${item.bancoOrigen}` : ''}{item._propio ? ' · Pago propio' : ` · ${item.numero}`}
+                      </div>
+                    </div>
+                    <div className="text-[14px] font-bold tabular-nums">{money(item.monto)}</div>
+                  </div>
+
+                  {item._propio ? (
+                    pagandoId === item.id ? (
+                      <div className="mt-2 space-y-2">
+                        <label className="block">
+                          <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => setArchivo(e.target.files?.[0] || null)} />
+                          <span className={`flex items-center gap-1.5 text-[11px] px-2.5 py-1.5 rounded-lg border cursor-pointer ${archivo ? 'border-emerald-300 bg-emerald-50 dark:bg-emerald-500/10' : 'border-dashed border-border hover:border-brand/50'}`}>
+                            {archivo ? <FileText className="w-3.5 h-3.5" /> : <Upload className="w-3.5 h-3.5" />}
+                            {archivo ? archivo.name : 'Adjuntar comprobante (opcional)'}
+                          </span>
+                        </label>
+                        <div className="flex gap-2">
+                          <button onClick={() => { setPagandoId(null); setArchivo(null); }} className="btn-ghost flex-1 text-[11px]" disabled={busy}>Cancelar</button>
+                          <button onClick={() => confirmar(item)} className="btn-primary flex-1 justify-center text-[11px]" disabled={busy}>
+                            {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />} Confirmar pago
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button onClick={() => { setPagandoId(item.id); setArchivo(null); }} className="btn-primary w-full justify-center text-[11px] mt-2">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Marcar pagado
+                      </button>
+                    )
+                  ) : (
+                    <button onClick={() => onAbrirSolicitud(item)} className="btn-ghost w-full justify-center text-[11px] mt-2 border border-border">
+                      Registrar pago <ChevR className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* PAGADO */}
+        {pagado.length > 0 && (
+          <div>
+            <div className="text-[10px] uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400 mb-2 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5" /> Pagado ({pagado.length})</div>
+            <div className="space-y-1.5">
+              {pagado.map((item) => (
+                <div key={item.id} className="flex items-center gap-2 text-[12px] rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/50 dark:bg-emerald-500/5 p-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                  <span className="flex-1 min-w-0 truncate">{item.concepto}</span>
+                  {item.comprobanteUrl && <a href={item.comprobanteUrl} target="_blank" rel="noopener noreferrer" className="text-brand text-[10px] hover:underline flex-shrink-0">Comprobante</a>}
+                  <span className="font-bold tabular-nums">{money(item.monto)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* BLOQUEADO: sin aprobación de CAC */}
+        {bloqueados.length > 0 && (
+          <div className="rounded-lg border border-border bg-surface-sunken/40 p-3 flex items-center gap-2 text-[11px] text-fg-muted">
+            <Lock className="w-4 h-4 flex-shrink-0" />
+            <span>{bloqueados.length} pago{bloqueados.length !== 1 ? 's' : ''} esperando aprobación del CAC. Verás monto y cuenta cuando lo aprueben.</span>
+          </div>
+        )}
+
+        <button onClick={onProgramar} className="btn-primary w-full justify-center text-[12px]">
+          <Plus className="w-4 h-4" /> Programar un pago en este día
+        </button>
+        <button onClick={onClose} className="btn-ghost w-full">Cerrar</button>
+      </div>
+    </Modal>
   );
 }
 
