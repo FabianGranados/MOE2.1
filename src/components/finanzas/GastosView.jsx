@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   AlertCircle, AlertTriangle, ArrowRight, Building2, Calendar, CheckCircle2,
-  ChevronRight, Clock, Download, Loader2, Plus, Receipt, Search, ShieldCheck,
+  ChevronRight, Clock, Download, Loader2, Paperclip, Plus, Receipt, Search, ShieldCheck,
   ShoppingCart, X, XCircle, Zap
 } from 'lucide-react';
 import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
@@ -309,6 +309,11 @@ function FilaSolicitud({ s, onAbrir }) {
           {Number(s.monto) > 2_000_000 && (
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-300 border-purple-200 dark:border-purple-500/30">
               Requiere Gerencia
+            </span>
+          )}
+          {s.cotizacionProveedorUrl && (
+            <span className="text-[10px] font-semibold text-fg-muted flex items-center gap-0.5" title="Tiene cotización del proveedor adjunta">
+              <Paperclip className="w-3 h-3" /> Cotización
             </span>
           )}
           {s.meAplica && (

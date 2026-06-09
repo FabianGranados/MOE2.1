@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   AlertCircle, AlertTriangle, Building2, Calendar, CheckCircle2, ChevronRight,
-  Clock, ExternalLink, FileText, Loader2, ShieldCheck, ShoppingCart, ThumbsUp,
+  Clock, ExternalLink, FileText, Loader2, Receipt, ShieldCheck, ShoppingCart, ThumbsUp,
   User, X, XCircle, Zap
 } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
@@ -180,6 +180,9 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
           </div>
         </div>
 
+        {/* Documentos (cotización proveedor, factura, comprobante) */}
+        <DocumentosGasto solicitud={solicitud} />
+
         {/* Datos */}
         <div className="card p-3 space-y-1.5 text-[12px]">
           <Linea label="Concepto" valor={solicitud.concepto} bold />
@@ -194,30 +197,6 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
           <Linea label="Solicitado" valor={solicitud.creadoEn ? new Date(solicitud.creadoEn).toLocaleString('es-CO') : '—'} />
           {solicitud.observacionesSolicitante && (
             <Linea label="Notas del solicitante" valor={solicitud.observacionesSolicitante} />
-          )}
-          {solicitud.cotizacionProveedorUrl && (
-            <div className="grid grid-cols-3 gap-2 py-0.5">
-              <div className="text-fg-muted">Cotización proveedor</div>
-              <a href={solicitud.cotizacionProveedorUrl} target="_blank" rel="noopener noreferrer" className="col-span-2 text-brand hover:underline flex items-center gap-1">
-                Ver archivo <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          )}
-          {solicitud.facturaProveedorUrl && (
-            <div className="grid grid-cols-3 gap-2 py-0.5">
-              <div className="text-fg-muted">Factura proveedor</div>
-              <a href={solicitud.facturaProveedorUrl} target="_blank" rel="noopener noreferrer" className="col-span-2 text-brand hover:underline flex items-center gap-1">
-                Ver factura <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          )}
-          {solicitud.comprobantePagoUrl && (
-            <div className="grid grid-cols-3 gap-2 py-0.5">
-              <div className="text-fg-muted">Comprobante del pago</div>
-              <a href={solicitud.comprobantePagoUrl} target="_blank" rel="noopener noreferrer" className="col-span-2 text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 font-semibold">
-                <CheckCircle2 className="w-3 h-3" /> Ver comprobante
-              </a>
-            </div>
           )}
           {solicitud.estado === 'programada' && solicitud.fechaPagoProgramada && (
             <Linea label="Pago programado" valor={`${fmtFechaLarga(solicitud.fechaPagoProgramada)}${solicitud.bancoOrigen ? ` · ${solicitud.bancoOrigen}` : ''}`} bold />
@@ -466,6 +445,88 @@ function Timeline({ aprobaciones, solicitud, requiereGerencia }) {
         );
       })}
     </ol>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Documentos de la solicitud (cotización proveedor, factura, comprobante)
+// Prominentes para que CAC pueda revisar antes de aprobar.
+// ---------------------------------------------------------------------
+function esImagen(url = '') {
+  const base = url.split('?')[0].toLowerCase();
+  return /\.(png|jpe?g|webp|gif|heic|bmp)$/.test(base);
+}
+
+function DocumentosGasto({ solicitud }) {
+  const docs = [
+    {
+      url: solicitud.cotizacionProveedorUrl,
+      label: 'Cotización del proveedor',
+      desc: 'Lo que cotizó el proveedor (revísalo antes de aprobar)',
+      icon: FileText, principal: true
+    },
+    {
+      url: solicitud.facturaProveedorUrl,
+      label: 'Factura del proveedor',
+      desc: 'Factura radicada con el N° de OT',
+      icon: Receipt
+    },
+    {
+      url: solicitud.comprobantePagoUrl,
+      label: 'Comprobante del pago',
+      desc: 'Soporte del banco',
+      icon: CheckCircle2, ok: true
+    }
+  ].filter((d) => d.url);
+
+  return (
+    <div className="card p-3">
+      <div className="text-[10px] uppercase tracking-wider font-bold text-fg-muted mb-2">Documentos</div>
+      {!solicitud.cotizacionProveedorUrl && (
+        <div className="flex items-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg p-2 mb-2">
+          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+          Sin cotización del proveedor adjunta. Pídela al solicitante antes de aprobar.
+        </div>
+      )}
+      {docs.length > 0 && (
+        <div className="grid sm:grid-cols-2 gap-2">
+          {docs.map((d) => <DocItem key={d.label} {...d} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DocItem({ url, label, desc, icon: Icon, principal, ok }) {
+  const img = esImagen(url);
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`block rounded-lg border p-2.5 transition hover:border-brand/50 hover:bg-surface-sunken/40 ${
+        principal ? 'border-brand/40 bg-brand/5 sm:col-span-2'
+        : ok ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/50 dark:bg-emerald-500/5'
+        : 'border-border'
+      }`}
+    >
+      <div className="flex items-center gap-2.5">
+        {img ? (
+          <img src={url} alt={label} className="w-12 h-12 rounded object-cover border border-border flex-shrink-0" />
+        ) : (
+          <div className="w-12 h-12 rounded bg-surface-sunken border border-border flex items-center justify-center flex-shrink-0">
+            <Icon className={`w-5 h-5 ${ok ? 'text-emerald-500' : 'text-fg-muted'}`} />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="text-[12px] font-semibold flex items-center gap-1">
+            {label} <ExternalLink className="w-3 h-3 flex-shrink-0" />
+          </div>
+          {desc && <div className="text-[10px] text-fg-muted">{desc}</div>}
+          {img && <div className="text-[10px] text-fg-subtle mt-0.5">Toca para ampliar</div>}
+        </div>
+      </div>
+    </a>
   );
 }
 
