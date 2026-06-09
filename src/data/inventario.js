@@ -31,6 +31,7 @@ function rowToProducto(r) {
     color: r.color || '',
     material: r.material || '',
     medidas: r.medidas || '',
+    medidaLargo: r.medida_largo != null ? Number(r.medida_largo) : null,
     medidaAlto: r.medida_alto != null ? Number(r.medida_alto) : null,
     medidaAncho: r.medida_ancho != null ? Number(r.medida_ancho) : null,
     medidaProfundidad: r.medida_profundidad != null ? Number(r.medida_profundidad) : null,
@@ -156,6 +157,7 @@ export async function crearProducto(datos, currentUser) {
     color: datos.color?.trim() || null,
     material: datos.material?.trim() || null,
     medidas: datos.medidas?.trim() || null,
+    medida_largo: mnum(datos.medidaLargo),
     medida_alto: mnum(datos.medidaAlto),
     medida_ancho: mnum(datos.medidaAncho),
     medida_profundidad: mnum(datos.medidaProfundidad),
@@ -179,6 +181,7 @@ export async function actualizarProducto(id, patch) {
   if (patch.color !== undefined) row.color = patch.color?.trim() || null;
   if (patch.material !== undefined) row.material = patch.material?.trim() || null;
   if (patch.medidas !== undefined) row.medidas = patch.medidas?.trim() || null;
+  if (patch.medidaLargo !== undefined) row.medida_largo = mnum(patch.medidaLargo);
   if (patch.medidaAlto !== undefined) row.medida_alto = mnum(patch.medidaAlto);
   if (patch.medidaAncho !== undefined) row.medida_ancho = mnum(patch.medidaAncho);
   if (patch.medidaProfundidad !== undefined) row.medida_profundidad = mnum(patch.medidaProfundidad);

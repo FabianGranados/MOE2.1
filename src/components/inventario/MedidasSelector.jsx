@@ -3,8 +3,9 @@ import { Ruler } from 'lucide-react';
 
 // Dimensiones disponibles. El usuario elige cuáles aplican por producto.
 const DIMS = [
-  { key: 'alto',        label: 'Alto' },
+  { key: 'largo',       label: 'Largo' },
   { key: 'ancho',       label: 'Ancho' },
+  { key: 'alto',        label: 'Alto' },
   { key: 'profundidad', label: 'Profundidad' },
   { key: 'diametro',    label: 'Diámetro' }
 ];
@@ -56,20 +57,17 @@ export function MedidasSelector({ value = {}, onChange }) {
 
       {/* Inputs solo de las dimensiones activas */}
       {DIMS.some((d) => activas[d.key]) && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {DIMS.filter((d) => activas[d.key]).map((d) => (
             <label key={d.key} className="block">
-              <span className="text-[10px] uppercase tracking-wider font-bold text-fg-subtle">{d.label}</span>
-              <div className="relative">
-                <input
-                  type="number" min="0" step="0.5" inputMode="decimal"
-                  value={value[d.key] ?? ''}
-                  onChange={(e) => setVal(d.key, e.target.value)}
-                  placeholder="0"
-                  className="input pr-9"
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-fg-subtle">cm</span>
-              </div>
+              <span className="text-[10px] uppercase tracking-wider font-bold text-fg-subtle">{d.label} (cm)</span>
+              <input
+                type="number" min="0" step="0.5" inputMode="decimal"
+                value={value[d.key] ?? ''}
+                onChange={(e) => setVal(d.key, e.target.value)}
+                placeholder="0"
+                className="input mt-0.5 tabular-nums"
+              />
             </label>
           ))}
         </div>
@@ -88,12 +86,14 @@ export function formatMedidas(m) {
   if (!m) return '';
   const partes = [];
   const d = num(m.diametro ?? m.medidaDiametro);
-  const a = num(m.alto ?? m.medidaAlto);
+  const l = num(m.largo ?? m.medidaLargo);
   const an = num(m.ancho ?? m.medidaAncho);
+  const a = num(m.alto ?? m.medidaAlto);
   const p = num(m.profundidad ?? m.medidaProfundidad);
   if (d) partes.push(`Ø ${d}`);
-  if (a) partes.push(`alto ${a}`);
+  if (l) partes.push(`largo ${l}`);
   if (an) partes.push(`ancho ${an}`);
+  if (a) partes.push(`alto ${a}`);
   if (p) partes.push(`prof ${p}`);
   return partes.length ? `${partes.join(' · ')} cm` : '';
 }

@@ -54,6 +54,7 @@ export function ModalProductoDetalle({ open, onClose, producto, categorias, curr
     color: producto.color,
     material: producto.material,
     medidas: producto.medidas,
+    medidaLargo: producto.medidaLargo,
     medidaAlto: producto.medidaAlto,
     medidaAncho: producto.medidaAncho,
     medidaProfundidad: producto.medidaProfundidad,
@@ -200,8 +201,8 @@ export function ModalProductoDetalle({ open, onClose, producto, categorias, curr
               </div>
               <div className="rounded-xl border border-border p-3">
                 <MedidasSelector
-                  value={{ alto: datosProd.medidaAlto, ancho: datosProd.medidaAncho, profundidad: datosProd.medidaProfundidad, diametro: datosProd.medidaDiametro }}
-                  onChange={(m) => setDatosProd({ ...datosProd, medidaAlto: m.alto, medidaAncho: m.ancho, medidaProfundidad: m.profundidad, medidaDiametro: m.diametro })}
+                  value={{ largo: datosProd.medidaLargo, alto: datosProd.medidaAlto, ancho: datosProd.medidaAncho, profundidad: datosProd.medidaProfundidad, diametro: datosProd.medidaDiametro }}
+                  onChange={(m) => setDatosProd({ ...datosProd, medidaLargo: m.largo, medidaAlto: m.alto, medidaAncho: m.ancho, medidaProfundidad: m.profundidad, medidaDiametro: m.diametro })}
                 />
               </div>
               <Fld label="Medida en texto (opcional)" hint="Por si necesitas una nota libre">

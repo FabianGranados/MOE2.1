@@ -20,6 +20,7 @@ export function ModalCrearProducto({ open, onClose, categorias, currentUser, onC
     color: '',
     material: '',
     medidas: '',
+    medidaLargo: null,
     medidaAlto: null,
     medidaAncho: null,
     medidaProfundidad: null,
@@ -170,8 +171,8 @@ export function ModalCrearProducto({ open, onClose, categorias, currentUser, onC
 
             <div className="rounded-xl border border-border p-3">
               <MedidasSelector
-                value={{ alto: datos.medidaAlto, ancho: datos.medidaAncho, profundidad: datos.medidaProfundidad, diametro: datos.medidaDiametro }}
-                onChange={(m) => set({ medidaAlto: m.alto, medidaAncho: m.ancho, medidaProfundidad: m.profundidad, medidaDiametro: m.diametro })}
+                value={{ largo: datos.medidaLargo, alto: datos.medidaAlto, ancho: datos.medidaAncho, profundidad: datos.medidaProfundidad, diametro: datos.medidaDiametro }}
+                onChange={(m) => set({ medidaLargo: m.largo, medidaAlto: m.alto, medidaAncho: m.ancho, medidaProfundidad: m.profundidad, medidaDiametro: m.diametro })}
               />
             </div>
 

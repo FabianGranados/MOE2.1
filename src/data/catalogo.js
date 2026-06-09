@@ -111,6 +111,7 @@ export async function fetchCatalogo() {
       nombre: r.nombre,
       descripcion: r.descripcion || '',
       medidas: r.medidas || '',
+      medidaLargo: r.medida_largo != null ? Number(r.medida_largo) : null,
       medidaAlto: r.medida_alto != null ? Number(r.medida_alto) : null,
       medidaAncho: r.medida_ancho != null ? Number(r.medida_ancho) : null,
       medidaProfundidad: r.medida_profundidad != null ? Number(r.medida_profundidad) : null,
