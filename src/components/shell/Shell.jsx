@@ -64,7 +64,7 @@ const MENU = [
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial'] },
   { key: 'pedidos',    label: 'Solicitudes de clientes', short: 'Solicitudes', icon: Inbox,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial'], badge: 'pedidos_pendientes' },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'], badge: 'remisiones_pendientes' },
-  { key: 'bodega',     label: 'Bodega',               short: 'Bodega',    icon: PackageCheck,    roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control'] },
+  { key: 'bodega',     label: 'Bodega',               short: 'Bodega',    icon: PackageCheck,    roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica'] },
   { key: 'inventario', label: 'Inventario',           short: 'Inventario',icon: Boxes,           roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control', 'direccion_comercial', 'asesor_comercial'] },
   { key: 'logistica',  label: 'Logística',            short: 'Logística', icon: Route,           roles: ['gerencia_general', 'coord_logistica', 'jefe_bodega', 'coord_admin_control'] },
   { key: 'pagos',      label: 'Validación de pagos',  short: 'Pagos',     icon: ShieldCheck,     roles: ['gerencia_general', 'contador_externo', 'asistente_contable', 'coord_admin_financiero'], badge: 'pagos_pendientes' },
