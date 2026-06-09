@@ -61,7 +61,7 @@ const MENU = [
   { key: 'proveedores',label: 'Proveedores',          short: 'Proveedores',icon: Truck,          roles: ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo'] },
   { key: 'reportes',   label: 'Reportes',             short: 'Reportes',  icon: ChartBarBig,        roles: ['gerencia_general', 'coord_admin_financiero', 'contador_externo'] },
   { key: 'importar',   label: 'Importar histórico',   short: 'Importar',  icon: Database,           roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
-  { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
+  { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial'] },
   { key: 'pedidos',    label: 'Solicitudes de clientes', short: 'Solicitudes', icon: Inbox,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial'], badge: 'pedidos_pendientes' },
   { key: 'remisiones', label: 'Remisiones de pedido', short: 'Remisiones',icon: Truck,           roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica', 'logistico_campo'], badge: 'remisiones_pendientes' },
   { key: 'bodega',     label: 'Bodega',               short: 'Bodega',    icon: PackageCheck,    roles: ['gerencia_general', 'jefe_bodega', 'coord_logistica', 'coord_admin_control'] },
