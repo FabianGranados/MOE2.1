@@ -359,6 +359,7 @@ export function CalendarioPagosView({ events, currentUser }) {
           datos={datosDiaActivo || { poraprobar: [], porpagar: [], pagado: [], urgentes: [] }}
           currentUser={currentUser}
           puedePagarPropios={esFinanciero}
+          esAprobador={['coord_admin_control', 'gerencia_general'].includes(currentUser?.rol)}
           puedeProgramar={puedeProgramar || esFinanciero}
           onClose={() => setDiaActivo(null)}
           onAbrirSolicitud={(s) => { setDiaActivo(null); setSolicitudActiva(s); }}
@@ -535,7 +536,7 @@ function ChipDia({ n, clase, titulo }) {
 //  · Aprobados/propios → datos completos + pagar (comprobante).
 //  · Sin aprobar por CAC → bloqueado, sin datos.
 // ---------------------------------------------------------------------
-function ModalDiaFinanciero({ fecha, datos, currentUser, puedePagarPropios = false, puedeProgramar = false, onClose, onAbrirSolicitud, onPagado, onProgramar }) {
+function ModalDiaFinanciero({ fecha, datos, currentUser, puedePagarPropios = false, esAprobador = false, puedeProgramar = false, onClose, onAbrirSolicitud, onPagado, onProgramar }) {
   const [pagandoId, setPagandoId] = useState(null);
   const [archivo, setArchivo] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -634,12 +635,30 @@ function ModalDiaFinanciero({ fecha, datos, currentUser, puedePagarPropios = fal
           </div>
         )}
 
-        {/* BLOQUEADO: sin aprobación de CAC */}
+        {/* POR APROBAR: el CAC/Gerencia lo abre y aprueba; el resto lo ve bloqueado */}
         {bloqueados.length > 0 && (
-          <div className="rounded-lg border border-border bg-surface-sunken/40 p-3 flex items-center gap-2 text-[11px] text-fg-muted">
-            <Lock className="w-4 h-4 flex-shrink-0" />
-            <span>{bloqueados.length} pago{bloqueados.length !== 1 ? 's' : ''} esperando aprobación del CAC. Verás monto y cuenta cuando lo aprueben.</span>
-          </div>
+          esAprobador ? (
+            <div>
+              <div className="text-[10px] uppercase tracking-wider font-bold text-amber-700 dark:text-amber-400 mb-2 flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5" /> Por aprobar · tu visto bueno ({bloqueados.length})</div>
+              <div className="space-y-2">
+                {bloqueados.map((s) => (
+                  <button key={s.id} onClick={() => onAbrirSolicitud(s)} className="w-full text-left rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50/50 dark:bg-amber-500/5 p-2.5 flex items-center gap-2 hover:border-amber-400 transition">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12px] font-semibold truncate flex items-center gap-1.5">{s.urgente && <Zap className="w-3 h-3 text-red-500" />}{s.concepto}</div>
+                      <div className="text-[10px] text-fg-muted">{s.proveedorNombre || s.solicitanteNombre || '—'} · {s.numero}</div>
+                    </div>
+                    <div className="text-[13px] font-bold tabular-nums">{money(s.monto)}</div>
+                    <ChevR className="w-3.5 h-3.5 text-fg-subtle flex-shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-border bg-surface-sunken/40 p-3 flex items-center gap-2 text-[11px] text-fg-muted">
+              <Lock className="w-4 h-4 flex-shrink-0" />
+              <span>{bloqueados.length} pago{bloqueados.length !== 1 ? 's' : ''} esperando aprobación del CAC. Verás monto y cuenta cuando lo aprueben.</span>
+            </div>
+          )
         )}
 
         {puedeProgramar && (
