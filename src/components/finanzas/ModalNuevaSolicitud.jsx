@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle2, FileText, Loader2, Plus, Upload, X, Zap } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
@@ -27,7 +27,7 @@ const CATEGORIAS = [
 
 const HOY = new Date().toISOString().slice(0, 10);
 
-export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCreada }) {
+export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCreada, fechaInicial }) {
   const [datos, setDatos] = useState({
     concepto: '',
     descripcion: '',
@@ -46,6 +46,12 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
   const [err, setErr] = useState('');
 
   const set = (patch) => setDatos((p) => ({ ...p, ...patch }));
+
+  // Al abrir desde un día del calendario, prellenamos la fecha de pago.
+  useEffect(() => {
+    if (open && fechaInicial) set({ fechaNecesaria: fechaInicial });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, fechaInicial]);
 
   const eventosVendidos = useMemo(
     () => (events || [])
