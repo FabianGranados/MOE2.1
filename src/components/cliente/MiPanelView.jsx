@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Calendar, CheckCircle2, ChevronRight, Clock,
-  FileSignature, MapPin, Sparkles, ThumbsUp, Upload, Eye, Loader2, ShoppingBag
+  FileSignature, MapPin, Search, Sparkles, ThumbsUp, Upload, Eye, Loader2, ShoppingBag
 } from 'lucide-react';
 import { money, fmtFechaLarga, diasHasta } from '../../utils/format.js';
 import { calcTotal } from '../../utils/calculos.js';
@@ -82,6 +82,23 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
   );
   const cerradas = useMemo(() => eventos.filter((e) => e.estado === 'PERDIDO'), [eventos]);
   const sinNada = porConfirmar.length === 0 && confirmadas.length === 0 && cerradas.length === 0;
+
+  // Búsqueda y filtro de cotizaciones.
+  const [busqueda, setBusqueda] = useState('');
+  const [filtroEstado, setFiltroEstado] = useState('todas'); // todas|por_aprobar|confirmadas|cerradas
+  const filtrando = busqueda.trim() !== '' || filtroEstado !== 'todas';
+  const filtradas = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return eventos
+      .filter((e) => {
+        if (filtroEstado === 'por_aprobar' && e.estado !== 'EN ESPERA') return false;
+        if (filtroEstado === 'confirmadas' && e.estado !== 'VENDIDO') return false;
+        if (filtroEstado === 'cerradas' && e.estado !== 'PERDIDO') return false;
+        if (!q) return true;
+        return `${e.numeroEvento}-${e.version} ${e.tipoEvento || ''} ${e.razonSocial || ''}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => (a.fechaEvento || '') < (b.fechaEvento || '') ? 1 : -1);
+  }, [eventos, busqueda, filtroEstado]);
 
   // Saldo pendiente total de los eventos confirmados (total − pagos validados).
   const saldoPendiente = useMemo(
@@ -168,6 +185,35 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
         </div>
       )}
 
+      {/* Buscar y filtrar cotizaciones */}
+      {eventos.length > 0 && (
+        <div className="flex flex-col sm:flex-row gap-2 items-stretch">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-fg-subtle absolute left-3 top-1/2 -translate-y-1/2" />
+            <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por número, tipo o nombre…" className="input pl-9 w-full" />
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {[['todas', 'Todas'], ['por_aprobar', 'Por aprobar'], ['confirmadas', 'Confirmadas'], ['cerradas', 'Cerradas']].map(([k, l]) => (
+              <button key={k} onClick={() => setFiltroEstado(k)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition ${filtroEstado === k ? 'bg-brand text-white border-brand' : 'bg-surface border-border text-fg-muted hover:border-border-strong'}`}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {filtrando ? (
+        <Seccion titulo="Resultados" subtitulo={`${filtradas.length} ${filtradas.length === 1 ? 'cotización' : 'cotizaciones'}`}>
+          {filtradas.length === 0 ? (
+            <div className="card p-8 text-center text-[12px] text-fg-muted">Ninguna cotización coincide con tu búsqueda.</div>
+          ) : filtradas.map((ev) => (
+            <CardEvento key={ev.id} evento={ev} os={osMap[ev.id] || null}
+              onOpen={onOpen} onFirmarOS={onFirmarOS} onSubirPago={onSubirPago} reloadEvents={reloadEvents} />
+          ))}
+        </Seccion>
+      ) : (<>
       {sinNada && (
         <div className="card p-10 text-center">
           <Sparkles className="w-10 h-10 mx-auto text-fg-subtle mb-3" />
@@ -243,6 +289,7 @@ export function MiPanelView({ currentUser, events, reloadEvents, onOpen, onFirma
           </div>
         </details>
       )}
+      </>)}
 
       <Confirm
         open={!!aprobarEv}
