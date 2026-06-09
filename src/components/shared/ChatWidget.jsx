@@ -128,7 +128,7 @@ function ChatWidgetCliente({ currentUser, events }) {
             clienteEmail={clienteEmail}
             currentUser={currentUser}
             titulo={null}
-            alturaMax={9999}
+            fill
             onLeido={refrescar}
             placeholder="Escríbele a tu comercial…"
           />
@@ -211,7 +211,7 @@ function ChatWidgetComercial({ currentUser, events }) {
             clienteEmail={activo.email}
             currentUser={currentUser}
             titulo={null}
-            alturaMax={9999}
+            fill
             onLeido={refrescar}
             placeholder={`Escríbele a ${activo.nombre}…`}
           />

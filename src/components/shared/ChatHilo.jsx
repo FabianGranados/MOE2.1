@@ -24,7 +24,7 @@ function horaCorta(iso) {
  */
 export function ChatHilo({
   comercialId, clienteEmail, currentUser, canal = 'cliente',
-  placeholder, titulo = 'Mensajes', alturaMax = 300, onLeido
+  placeholder, titulo = 'Mensajes', alturaMax = 300, fill = false, onLeido
 }) {
   const [mensajes, setMensajes] = useState([]);
   const [texto, setTexto] = useState('');
@@ -70,7 +70,7 @@ export function ChatHilo({
   };
 
   return (
-    <div className="flex flex-col border border-border rounded-xl overflow-hidden bg-surface">
+    <div className={`flex flex-col border border-border rounded-xl overflow-hidden bg-surface ${fill ? 'h-full' : ''}`}>
       {titulo && (
         <div className="px-3 py-2 border-b border-border flex items-center gap-2 bg-surface-sunken/50">
           <MessageCircle className="w-4 h-4 text-brand" />
@@ -78,7 +78,7 @@ export function ChatHilo({
         </div>
       )}
 
-      <div className="p-3 space-y-2 overflow-y-auto flex-1" style={{ maxHeight: alturaMax, minHeight: 120 }}>
+      <div className="p-3 space-y-2 overflow-y-auto flex-1 min-h-0" style={fill ? { minHeight: 120 } : { maxHeight: alturaMax, minHeight: 120 }}>
         {!habilitado ? (
           <div className="text-center text-[11px] text-fg-muted py-6">
             Aún no hay una conversación disponible.
