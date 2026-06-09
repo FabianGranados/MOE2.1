@@ -18,6 +18,7 @@ import { CarteraView } from '../finanzas/CarteraView.jsx';
 import { FacturasView } from '../finanzas/FacturasView.jsx';
 import { GastosView } from '../finanzas/GastosView.jsx';
 import { CalendarioPagosView } from '../finanzas/CalendarioPagosView.jsx';
+import { ProveedoresView } from '../finanzas/ProveedoresView.jsx';
 import { ReportesView } from '../finanzas/ReportesView.jsx';
 import { ImportarHistoricoView } from '../finanzas/ImportarHistoricoView.jsx';
 import { InventarioView } from '../inventario/InventarioView.jsx';
@@ -55,6 +56,7 @@ const MENU = [
   { key: 'facturas',   label: 'Facturas',             short: 'Facturas',  icon: Receipt,         roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'gastos',     label: 'Compras y gastos',     short: 'Gastos',    icon: ShoppingCart,    roles: ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo', 'direccion_comercial', 'asesor_comercial', 'jefe_bodega', 'coord_logistica'] },
   { key: 'calendario', label: 'Calendario pagos',     short: 'Calendario',icon: CalendarDays,    roles: ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo'] },
+  { key: 'proveedores',label: 'Proveedores',          short: 'Proveedores',icon: Truck,          roles: ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo'] },
   { key: 'reportes',   label: 'Reportes',             short: 'Reportes',  icon: ChartBarBig,        roles: ['gerencia_general', 'coord_admin_financiero', 'contador_externo'] },
   { key: 'importar',   label: 'Importar histórico',   short: 'Importar',  icon: Database,           roles: ['gerencia_general', 'asistente_contable', 'contador_externo', 'coord_admin_financiero'] },
   { key: 'leads',      label: 'Leads & Cotizaciones', short: 'Leads',     icon: Briefcase,       roles: ['gerencia_general', 'direccion_comercial', 'asesor_comercial', 'coord_admin_control'] },
@@ -535,6 +537,9 @@ export function Shell({
                   events={events}
                   currentUser={currentUser}
                 />
+              )}
+              {view === 'list' && section === 'proveedores' && (
+                <ProveedoresView currentUser={currentUser} />
               )}
               {view === 'list' && section === 'reportes' && (
                 <ReportesView
