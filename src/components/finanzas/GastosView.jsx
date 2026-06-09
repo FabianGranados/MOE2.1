@@ -17,6 +17,7 @@ import { ModalNuevaSolicitud } from './ModalNuevaSolicitud.jsx';
 import { ModalDetalleGasto } from './ModalDetalleGasto.jsx';
 import { OrdenesTrabajoView } from './OrdenesTrabajoView.jsx';
 import { ControlGastoCAC } from './ControlGastoCAC.jsx';
+import { ControlLogisticoCAC } from './ControlLogisticoCAC.jsx';
 import { fetchOTs } from '../../data/ordenesTrabajo.js';
 
 const ROLES_OT = ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo', 'direccion_comercial', 'asesor_comercial'];
@@ -38,6 +39,7 @@ const TABS = [
   { key: 'mi_accion',  label: 'Mi acción pendiente' },
   { key: 'ot',         label: 'Órdenes de trabajo', solo: ROLES_OT },
   { key: 'control',    label: 'Control del gasto', solo: ROLES_CONTROL },
+  { key: 'control_log',label: 'Control logístico', solo: ['coord_admin_control'] },
   { key: 'mi_gestion', label: 'Mi gestión', solo: ROLES_CONTROL },
   { key: 'en_curso',   label: 'En curso' },
   { key: 'pagadas',    label: 'Pagadas' },
@@ -124,7 +126,7 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
 
   // Filtrado por tab + búsqueda
   const visibles = useMemo(() => {
-    if (tab === 'mi_gestion' || tab === 'control') return []; // estos tabs muestran su propia vista
+    if (['mi_gestion', 'control', 'control_log'].includes(tab)) return []; // estos tabs muestran su propia vista
     let lista = enriquecidas;
     if (tab === 'mi_accion') lista = lista.filter((s) => s.meAplica);
     else if (tab === 'en_curso') lista = lista.filter((s) => !['rechazada', 'anulada', 'conciliada'].includes(s.estado));
@@ -218,7 +220,7 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
       </div>
 
       {/* Búsqueda · no aplica en vistas especiales */}
-      {tab !== 'mi_gestion' && tab !== 'ot' && tab !== 'control' && (
+      {!['mi_gestion', 'ot', 'control', 'control_log'].includes(tab) && (
         <div className="relative max-w-md">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
           <input
@@ -237,6 +239,9 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
       {/* Tab Control del gasto: en qué se va la plata (CAC) */}
       {tab === 'control' && <ControlGastoCAC solicitudes={solicitudes} ots={ots} />}
 
+      {/* Tab Control logístico: rutas y horarios de los últimos días (CAC, solo lectura) */}
+      {tab === 'control_log' && <ControlLogisticoCAC />}
+
       {/* Tab Mi gestión: dashboard personal */}
       {tab === 'mi_gestion' && (
         <MiGestionCAC
@@ -251,7 +256,7 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
       )}
 
       {/* Lista normal */}
-      {tab !== 'mi_gestion' && tab !== 'ot' && tab !== 'control' && (
+      {!['mi_gestion', 'ot', 'control', 'control_log'].includes(tab) && (
         cargando ? (
           <div className="card p-12 text-center">
             <Loader2 className="w-6 h-6 mx-auto animate-spin text-fg-muted mb-2" />
