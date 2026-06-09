@@ -155,12 +155,12 @@ export function CalendarioPagosView({ events, currentUser }) {
             Programación semanal de salidas de dinero · Viernes resaltados (día oficial de pagos)
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1">
             <button onClick={() => setOffset((o) => o - 1)} className="btn-ghost text-[11px]" title="Semana anterior">
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="text-[12px] font-semibold text-fg min-w-[180px] text-center px-1 tabular-nums">
+            <span className="text-[11px] sm:text-[12px] font-semibold text-fg min-w-[110px] sm:min-w-[165px] text-center px-1">
               {rangoLabel}
             </span>
             <button onClick={() => setOffset((o) => o + 1)} className="btn-ghost text-[11px]" title="Semana siguiente">
@@ -248,50 +248,27 @@ export function CalendarioPagosView({ events, currentUser }) {
                 <button
                   key={k}
                   onClick={() => setDiaActivo(k)}
-                  className={`group p-2 rounded-lg border min-h-[96px] text-left transition relative ${
+                  title={tieneAlgo ? `${money(total)} en pagos` : undefined}
+                  className={`group p-1.5 sm:p-2 rounded-lg border min-h-[56px] sm:min-h-[88px] text-left transition relative ${
                     esHoy(d) ? 'border-brand bg-brand/5'
                     : esViernes(d) ? 'border-purple-200 dark:border-purple-500/30 bg-purple-50/40 dark:bg-purple-500/5'
                     : 'border-border hover:border-border-strong bg-surface'
                   }`}
                 >
-                  <div className="flex items-baseline justify-between">
-                    <span className={`text-[14px] font-bold ${esHoy(d) ? 'text-brand' : ''}`}>
+                  <div className="flex items-center justify-between gap-0.5">
+                    <span className={`text-[13px] sm:text-[14px] font-bold leading-none ${esHoy(d) ? 'text-brand' : ''}`}>
                       {d.getDate()}
                     </span>
-                    {esHoy(d) && <span className="text-[8px] uppercase font-bold text-brand">Hoy</span>}
-                    {esViernes(d) && !esHoy(d) && <span className="text-[8px] uppercase font-bold text-purple-600 dark:text-purple-400">Pagos</span>}
+                    {esHoy(d) && <span className="text-[7px] sm:text-[8px] uppercase font-bold text-brand">Hoy</span>}
+                    {esViernes(d) && !esHoy(d) && <span className="hidden sm:inline text-[8px] uppercase font-bold text-purple-600 dark:text-purple-400">Pagos</span>}
+                    {data.urgentes.length > 0 && <Zap className="w-3 h-3 text-red-500 ml-auto" />}
                   </div>
-                  {data.urgentes.length > 0 && (
-                    <div className="absolute top-1 right-1">
-                      <Zap className="w-3 h-3 text-red-500" />
-                    </div>
-                  )}
+
                   {tieneAlgo ? (
-                    <div className="mt-2 space-y-0.5">
-                      {data.poraprobar.length > 0 && (
-                        <div className="text-[10px] flex items-center gap-1">
-                          <span className="w-2 h-2 rounded-full bg-amber-500" />
-                          <span className="font-semibold">{data.poraprobar.length}</span>
-                          <span className="text-fg-muted">por aprobar</span>
-                        </div>
-                      )}
-                      {data.porpagar.length > 0 && (
-                        <div className="text-[10px] flex items-center gap-1">
-                          <span className="w-2 h-2 rounded-full bg-blue-500" />
-                          <span className="font-semibold">{data.porpagar.length}</span>
-                          <span className="text-fg-muted">por pagar</span>
-                        </div>
-                      )}
-                      {data.pagado.length > 0 && (
-                        <div className="text-[10px] flex items-center gap-1">
-                          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500" />
-                          <span className="font-semibold">{data.pagado.length}</span>
-                          <span className="text-fg-muted">pagado</span>
-                        </div>
-                      )}
-                      <div className="text-[10px] font-mono font-semibold tabular-nums text-fg pt-0.5">
-                        {money(total)}
-                      </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {data.poraprobar.length > 0 && <ChipDia n={data.poraprobar.length} clase="bg-amber-500" titulo="por aprobar" />}
+                      {data.porpagar.length > 0 && <ChipDia n={data.porpagar.length} clase="bg-blue-500" titulo="por pagar" />}
+                      {data.pagado.length > 0 && <ChipDia n={data.pagado.length} clase="bg-emerald-500" titulo="pagado" />}
                     </div>
                   ) : (
                     !pasado && (
@@ -299,7 +276,7 @@ export function CalendarioPagosView({ events, currentUser }) {
                         role="button"
                         tabIndex={-1}
                         onClick={(e) => { e.stopPropagation(); abrirNueva(k); }}
-                        className="mt-2 hidden group-hover:flex items-center gap-1 text-[10px] text-brand"
+                        className="mt-1.5 hidden group-hover:flex items-center gap-1 text-[10px] text-brand"
                       >
                         <Plus className="w-3 h-3" /> Programar
                       </div>
@@ -386,35 +363,37 @@ function ModalDiaPagos({ fecha, datos, onClose, onAbrirSolicitud, onProgramar })
       subtitle={`${cantidad} pago${cantidad === 1 ? '' : 's'} · Total ${money(total)}`}
     >
       <div className="space-y-3 p-1">
+        {cantidad === 0 ? (
+          <div className="text-center text-fg-muted py-6">
+            <CalendarDays className="w-8 h-8 mx-auto text-fg-subtle mb-2" />
+            <div className="text-[12px]">No hay pagos para este día todavía.</div>
+          </div>
+        ) : (
+          <>
+            <GrupoPagos
+              titulo="Por aprobar" icon={<Clock className="w-3.5 h-3.5" />}
+              clase="text-amber-700 dark:text-amber-400"
+              lista={datos.poraprobar} onAbrir={onAbrirSolicitud}
+              nota="Esperan aprobación de CAC"
+            />
+            <GrupoPagos
+              titulo="Aprobado · por pagar" icon={<ShieldCheck className="w-3.5 h-3.5" />}
+              clase="text-blue-700 dark:text-blue-400"
+              lista={datos.porpagar} onAbrir={onAbrirSolicitud}
+              nota="Financiera puede ejecutar el pago"
+            />
+            <GrupoPagos
+              titulo="Pagado" icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+              clase="text-emerald-700 dark:text-emerald-400"
+              lista={datos.pagado} onAbrir={onAbrirSolicitud}
+            />
+          </>
+        )}
+
         <button onClick={onProgramar} className="btn-primary w-full justify-center text-[12px]">
           <Plus className="w-4 h-4" /> Programar pago en este día
         </button>
-
-        {cantidad === 0 && (
-          <div className="text-center text-[12px] text-fg-muted py-4">
-            No hay pagos para este día todavía.
-          </div>
-        )}
-
-        <GrupoPagos
-          titulo="Por aprobar" icon={<Clock className="w-3.5 h-3.5" />}
-          clase="text-amber-700 dark:text-amber-400"
-          lista={datos.poraprobar} onAbrir={onAbrirSolicitud}
-          nota="Esperan aprobación de CAC"
-        />
-        <GrupoPagos
-          titulo="Aprobado · por pagar" icon={<ShieldCheck className="w-3.5 h-3.5" />}
-          clase="text-blue-700 dark:text-blue-400"
-          lista={datos.porpagar} onAbrir={onAbrirSolicitud}
-          nota="Financiera puede ejecutar el pago"
-        />
-        <GrupoPagos
-          titulo="Pagado" icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-          clase="text-emerald-700 dark:text-emerald-400"
-          lista={datos.pagado} onAbrir={onAbrirSolicitud}
-        />
-
-        <button onClick={onClose} className="btn-ghost w-full mt-2">Cerrar</button>
+        <button onClick={onClose} className="btn-ghost w-full">Cerrar</button>
       </div>
     </Modal>
   );
@@ -463,6 +442,18 @@ function FilaPago({ s, onClick }) {
       </div>
       <ChevronRight className="w-3.5 h-3.5 text-fg-subtle" />
     </button>
+  );
+}
+
+// Chip compacto con el conteo de pagos de una etapa (sin texto, solo color + número)
+function ChipDia({ n, clase, titulo }) {
+  return (
+    <span
+      title={`${n} ${titulo}`}
+      className={`inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-white text-[9px] font-bold tabular-nums ${clase}`}
+    >
+      {n}
+    </span>
   );
 }
 
