@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle, ArrowDownUp, CheckCircle2, ChevronRight, Clock, FileText,
-  Pause, Search, ShieldCheck, Wallet, X, XCircle
+  Landmark, Pause, Search, ShieldCheck, Wallet, X, XCircle
 } from 'lucide-react';
+import { ConciliacionBancaria } from './ConciliacionBancaria.jsx';
 import { PageHeader } from '../shared/PageHeader.jsx';
 import { EmptyState } from '../shared/EmptyState.jsx';
 import { Modal } from '../shared/Modal.jsx';
@@ -106,9 +107,14 @@ export function ValidacionPagosView({ events, currentUser, reloadEvents }) {
           className={`px-4 py-2 text-sm font-semibold flex items-center gap-2 border-b-2 -mb-px transition ${modo === 'cartera' ? 'border-brand text-brand' : 'border-transparent text-fg-muted hover:text-fg'}`}>
           <Wallet className="w-4 h-4" /> Abonos de cartera
         </button>
+        <button onClick={() => setModo('conciliacion')}
+          className={`px-4 py-2 text-sm font-semibold flex items-center gap-2 border-b-2 -mb-px transition ${modo === 'conciliacion' ? 'border-brand text-brand' : 'border-transparent text-fg-muted hover:text-fg'}`}>
+          <Landmark className="w-4 h-4" /> Conciliación bancaria
+        </button>
       </div>
 
       {modo === 'cartera' && <AbonosCarteraInbox currentUser={currentUser} />}
+      {modo === 'conciliacion' && <ConciliacionBancaria />}
 
       {modo === 'eventos' && (<>
       {/* Filtros con contadores */}
