@@ -31,6 +31,10 @@ function rowToProducto(r) {
     color: r.color || '',
     material: r.material || '',
     medidas: r.medidas || '',
+    medidaAlto: r.medida_alto != null ? Number(r.medida_alto) : null,
+    medidaAncho: r.medida_ancho != null ? Number(r.medida_ancho) : null,
+    medidaProfundidad: r.medida_profundidad != null ? Number(r.medida_profundidad) : null,
+    medidaDiametro: r.medida_diametro != null ? Number(r.medida_diametro) : null,
     notas: r.notas || '',
     activo: r.activo !== false,
     cantDisponible: Number(r.cant_disponible) || 0,
@@ -136,6 +140,9 @@ export async function fetchProducto(productoId) {
   return rowToProducto(data);
 }
 
+// Medida válida: número > 0; si no, null.
+const mnum = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+
 export async function crearProducto(datos, currentUser) {
   if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
   if (!datos.nombre?.trim()) return { ok: false, error: 'NOMBRE_REQUERIDO' };
@@ -149,6 +156,10 @@ export async function crearProducto(datos, currentUser) {
     color: datos.color?.trim() || null,
     material: datos.material?.trim() || null,
     medidas: datos.medidas?.trim() || null,
+    medida_alto: mnum(datos.medidaAlto),
+    medida_ancho: mnum(datos.medidaAncho),
+    medida_profundidad: mnum(datos.medidaProfundidad),
+    medida_diametro: mnum(datos.medidaDiametro),
     notas: datos.notas?.trim() || null,
     creado_por: currentUser?.id || null
   };
@@ -168,6 +179,10 @@ export async function actualizarProducto(id, patch) {
   if (patch.color !== undefined) row.color = patch.color?.trim() || null;
   if (patch.material !== undefined) row.material = patch.material?.trim() || null;
   if (patch.medidas !== undefined) row.medidas = patch.medidas?.trim() || null;
+  if (patch.medidaAlto !== undefined) row.medida_alto = mnum(patch.medidaAlto);
+  if (patch.medidaAncho !== undefined) row.medida_ancho = mnum(patch.medidaAncho);
+  if (patch.medidaProfundidad !== undefined) row.medida_profundidad = mnum(patch.medidaProfundidad);
+  if (patch.medidaDiametro !== undefined) row.medida_diametro = mnum(patch.medidaDiametro);
   if (patch.notas !== undefined) row.notas = patch.notas?.trim() || null;
   if (patch.categoriaId !== undefined) row.categoria_id = patch.categoriaId;
   if (patch.activo !== undefined) row.activo = !!patch.activo;

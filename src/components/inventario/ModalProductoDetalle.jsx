@@ -14,6 +14,7 @@ import {
   subirFotoProducto, darDeBajaProducto, reactivarProducto
 } from '../../data/inventario.js';
 import { Confirm } from '../shared/Confirm.jsx';
+import { MedidasSelector, formatMedidas } from './MedidasSelector.jsx';
 
 // Eliminar/dar de baja → solo gerencia + CAC (anti-fraude).
 const ROLES_ELIMINAR = new Set(['gerencia_general', 'coord_admin_control']);
@@ -53,6 +54,10 @@ export function ModalProductoDetalle({ open, onClose, producto, categorias, curr
     color: producto.color,
     material: producto.material,
     medidas: producto.medidas,
+    medidaAlto: producto.medidaAlto,
+    medidaAncho: producto.medidaAncho,
+    medidaProfundidad: producto.medidaProfundidad,
+    medidaDiametro: producto.medidaDiametro,
     descripcion: producto.descripcion,
     categoriaId: producto.categoriaId
   });
@@ -149,7 +154,9 @@ export function ModalProductoDetalle({ open, onClose, producto, categorias, curr
               {producto.codigoBase && <Linea label="Código" valor={producto.codigoBase} mono />}
               {producto.color &&      <Linea label="Color"  valor={producto.color} />}
               {producto.material &&   <Linea label="Material" valor={producto.material} />}
-              {producto.medidas &&    <Linea label="Medidas" valor={producto.medidas} />}
+              {(formatMedidas(producto) || producto.medidas) && (
+                <Linea label="Medidas" valor={formatMedidas(producto) || producto.medidas} />
+              )}
               {producto.descripcion && (
                 <div className="pt-1 text-[11px] text-fg-muted whitespace-pre-wrap">{producto.descripcion}</div>
               )}
@@ -191,7 +198,15 @@ export function ModalProductoDetalle({ open, onClose, producto, categorias, curr
                 <Fld label="Color"><input value={datosProd.color || ''} onChange={(e) => setDatosProd({ ...datosProd, color: e.target.value })} className="input" /></Fld>
                 <Fld label="Material"><input value={datosProd.material || ''} onChange={(e) => setDatosProd({ ...datosProd, material: e.target.value })} className="input" /></Fld>
               </div>
-              <Fld label="Medidas"><input value={datosProd.medidas || ''} onChange={(e) => setDatosProd({ ...datosProd, medidas: e.target.value })} className="input" /></Fld>
+              <div className="rounded-xl border border-border p-3">
+                <MedidasSelector
+                  value={{ alto: datosProd.medidaAlto, ancho: datosProd.medidaAncho, profundidad: datosProd.medidaProfundidad, diametro: datosProd.medidaDiametro }}
+                  onChange={(m) => setDatosProd({ ...datosProd, medidaAlto: m.alto, medidaAncho: m.ancho, medidaProfundidad: m.profundidad, medidaDiametro: m.diametro })}
+                />
+              </div>
+              <Fld label="Medida en texto (opcional)" hint="Por si necesitas una nota libre">
+                <input value={datosProd.medidas || ''} onChange={(e) => setDatosProd({ ...datosProd, medidas: e.target.value })} placeholder="Ej. asiento 45 cm" className="input" />
+              </Fld>
               <div className="flex gap-2 pt-1">
                 <button onClick={() => setEditandoProd(false)} className="btn-ghost flex-1 text-[11px]">Cancelar</button>
                 <button onClick={handleGuardarProducto} className="btn-primary flex-1 text-[11px]"><Save className="w-3.5 h-3.5" /> Guardar</button>

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, ChevronDown, Minus, Package, Plus, Search, ShoppingCart, Sparkles, X, ZoomIn } from 'lucide-react';
+import { Check, ChevronDown, Minus, Package, Plus, Ruler, Search, ShoppingCart, Sparkles, X, ZoomIn } from 'lucide-react';
 import { money } from '../../utils/format.js';
+import { formatMedidas } from '../inventario/MedidasSelector.jsx';
 import { usePromociones } from '../../hooks/usePromociones.js';
 import { promoVigente } from '../../data/promociones.js';
 import { PromoBanner } from '../shared/PromoBanner.jsx';
@@ -458,6 +459,11 @@ function ProductoCard({ producto: p, idx, cantidad, onAdd, onQty, onRemove }) {
                 {p.coleccionNombre || 'Mobiliario'}
               </div>
               <h3 className="font-serif text-xl leading-tight text-stone-800 mt-1">{p.nombre}</h3>
+              {formatMedidas(p) && (
+                <div className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-stone-600 bg-stone-50 border border-stone-200 rounded-full px-3 py-1">
+                  <Ruler className="w-3.5 h-3.5" style={{ color: ACENTO }} /> {formatMedidas(p)}
+                </div>
+              )}
               {p.incluye && (
                 <div className="mt-3">
                   <div className="text-[10px] uppercase tracking-wider font-semibold text-stone-400 mb-1">Incluye</div>

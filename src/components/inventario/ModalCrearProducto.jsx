@@ -7,6 +7,7 @@ import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { crearProducto, subirFotoProducto } from '../../data/inventario.js';
 import { fetchDisponibilidad } from '../../data/sets.js';
 import { SetFields, dispDeSet } from '../catalogo/SetFields.jsx';
+import { MedidasSelector } from './MedidasSelector.jsx';
 
 const SET_VACIO = { nombre: '', precio: 0, descripcion: '', coleccionId: '', publicado: true, fotoUrl: '' };
 
@@ -19,6 +20,10 @@ export function ModalCrearProducto({ open, onClose, categorias, currentUser, onC
     color: '',
     material: '',
     medidas: '',
+    medidaAlto: null,
+    medidaAncho: null,
+    medidaProfundidad: null,
+    medidaDiametro: null,
     descripcion: '',
     notas: ''
   });
@@ -154,16 +159,20 @@ export function ModalCrearProducto({ open, onClose, categorias, currentUser, onC
               <input type="text" value={datos.nombre} onChange={(e) => set({ nombre: e.target.value })} placeholder="Ej. Poltrona California blanca" className="input" autoFocus />
             </Fld>
 
-            <div className="grid sm:grid-cols-3 gap-3">
+            <div className="grid sm:grid-cols-2 gap-3">
               <Fld label="Color">
                 <input type="text" value={datos.color} onChange={(e) => set({ color: e.target.value })} placeholder="Blanco" className="input" />
               </Fld>
               <Fld label="Material">
                 <input type="text" value={datos.material} onChange={(e) => set({ material: e.target.value })} placeholder="Cuero" className="input" />
               </Fld>
-              <Fld label="Medidas">
-                <input type="text" value={datos.medidas} onChange={(e) => set({ medidas: e.target.value })} placeholder="100x80x70 cm" className="input" />
-              </Fld>
+            </div>
+
+            <div className="rounded-xl border border-border p-3">
+              <MedidasSelector
+                value={{ alto: datos.medidaAlto, ancho: datos.medidaAncho, profundidad: datos.medidaProfundidad, diametro: datos.medidaDiametro }}
+                onChange={(m) => set({ medidaAlto: m.alto, medidaAncho: m.ancho, medidaProfundidad: m.profundidad, medidaDiametro: m.diametro })}
+              />
             </div>
 
             <Fld label="Foto del producto" hint="JPG, PNG o WebP, máx 5 MB">
