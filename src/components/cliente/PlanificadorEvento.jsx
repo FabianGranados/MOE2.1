@@ -217,7 +217,9 @@ function ChipFecha({ activo, onClick, children }) {
  */
 export function PlanificadorEvento({ form, set, dias, onDias, mostrarDias = true, mostrarFecha = true }) {
   const inicio = form.fechaEvento;
-  const fin = inicio ? addDays(inicio, dias) : '';
+  // El día de inicio YA cuenta como día 1, así que el fin es inicio + (días - 1).
+  // 3 días desde el miércoles = mié, jue, vie (no hasta el sábado).
+  const fin = inicio ? addDays(inicio, Math.max(0, (dias || 1) - 1)) : '';
   const montajeDefault = inicio ? addDays(inicio, -1) : '';
   const desmontajeDefault = fin ? addDays(fin, 1) : '';
 
