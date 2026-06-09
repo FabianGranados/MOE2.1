@@ -6,6 +6,7 @@ import { Fld } from '../shared/Fld.jsx';
 import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { crearSolicitud, subirCotizacionProveedor } from '../../data/gastos.js';
+import { fetchProveedoresAprobados } from '../../data/proveedores.js';
 import { UMBRAL_APROBACION_GERENCIA } from '../../constants.js';
 
 const CATEGORIAS = [
@@ -32,6 +33,7 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
   const [datos, setDatos] = useState({
     concepto: '',
     descripcion: '',
+    proveedorId: '',
     proveedorNombre: '',
     proveedorNit: '',
     solicitadoPor: '',
@@ -46,6 +48,7 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
   const [archivo, setArchivo] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [proveedores, setProveedores] = useState([]);
 
   const set = (patch) => setDatos((p) => ({ ...p, ...patch }));
 
@@ -54,6 +57,18 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
     if (open && fechaInicial) set({ fechaNecesaria: fechaInicial });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, fechaInicial]);
+
+  // Cargar proveedores aprobados para elegirlos (alta una sola vez).
+  useEffect(() => {
+    if (open) fetchProveedoresAprobados().then(setProveedores);
+  }, [open]);
+
+  // Al elegir un proveedor del maestro, prellenamos nombre y NIT.
+  const elegirProveedor = (id) => {
+    const p = proveedores.find((x) => x.id === id);
+    if (p) set({ proveedorId: p.id, proveedorNombre: p.nombre, proveedorNit: p.nit });
+    else set({ proveedorId: '', proveedorNombre: '', proveedorNit: '' });
+  };
 
   const eventosVendidos = useMemo(
     () => (events || [])
@@ -139,26 +154,48 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
           />
         </Fld>
 
-        <div className="grid sm:grid-cols-2 gap-3">
-          <Fld label="Proveedor (nombre)">
-            <input
-              type="text"
-              value={datos.proveedorNombre}
-              onChange={(e) => set({ proveedorNombre: e.target.value })}
-              placeholder="Razón social o persona"
-              className="input"
-            />
-          </Fld>
-          <Fld label="NIT / CC del proveedor" hint="Opcional">
-            <input
-              type="text"
-              value={datos.proveedorNit}
-              onChange={(e) => set({ proveedorNit: e.target.value })}
-              placeholder="900.123.456-7"
-              className="input"
-            />
-          </Fld>
-        </div>
+        <Fld label="Proveedor" hint={proveedores.length ? 'Elige un proveedor aprobado, o escríbelo manualmente' : 'No hay proveedores aprobados aún; escríbelo manualmente o créalo en Proveedores'}>
+          <select
+            value={datos.proveedorId || '__manual__'}
+            onChange={(e) => elegirProveedor(e.target.value === '__manual__' ? '' : e.target.value)}
+            className="input"
+          >
+            <option value="__manual__">— Escribir manualmente —</option>
+            {proveedores.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}{p.nit ? ` · ${p.nit}` : ''}{p.categoria ? ` · ${p.categoria}` : ''}
+              </option>
+            ))}
+          </select>
+        </Fld>
+
+        {datos.proveedorId ? (
+          <div className="flex items-center gap-2 text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-lg p-2">
+            <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+            Proveedor aprobado: <strong>{datos.proveedorNombre}</strong>{datos.proveedorNit ? ` · ${datos.proveedorNit}` : ''}
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Fld label="Proveedor (nombre)">
+              <input
+                type="text"
+                value={datos.proveedorNombre}
+                onChange={(e) => set({ proveedorNombre: e.target.value })}
+                placeholder="Razón social o persona"
+                className="input"
+              />
+            </Fld>
+            <Fld label="NIT / CC del proveedor" hint="Opcional">
+              <input
+                type="text"
+                value={datos.proveedorNit}
+                onChange={(e) => set({ proveedorNit: e.target.value })}
+                placeholder="900.123.456-7"
+                className="input"
+              />
+            </Fld>
+          </div>
+        )}
 
         <Fld label="Solicitado por" hint="¿Quién pidió esta compra? Ej. el comercial del evento">
           <input
