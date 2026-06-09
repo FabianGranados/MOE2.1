@@ -127,9 +127,9 @@ export function CalendarioPagosView({ events, currentUser }) {
     return { totalPorPagar, totalPagado, cantPorAprobar, cantPorPagar };
   }, [dias, pagosPorDia]);
 
-  // Pagos aprobados que aún no tienen fecha de pago programada
+  // Pagos aprobados sin NINGUNA fecha (ni programada ni necesaria): no se sabe cuándo van.
   const sinFecha = useMemo(
-    () => solicitudes.filter((s) => s.estado === 'aprobada' && !s.fechaPagoProgramada),
+    () => solicitudes.filter((s) => s.estado === 'aprobada' && !s.fechaPagoProgramada && !s.fechaNecesaria),
     [solicitudes]
   );
 
@@ -163,7 +163,7 @@ export function CalendarioPagosView({ events, currentUser }) {
       {/* Leyenda del flujo */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-muted">
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Por aprobar <span className="text-fg-subtle">(CAC)</span></span>
-        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> Aprobado · por pagar <span className="text-fg-subtle">(Financiera)</span></span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> Aprobado · por pagar <span className="text-fg-subtle">(Financiera/Contabilidad)</span></span>
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Pagado</span>
         <span className="flex items-center gap-1.5"><Zap className="w-3 h-3 text-red-500" /> Urgente</span>
       </div>
@@ -181,7 +181,7 @@ export function CalendarioPagosView({ events, currentUser }) {
         <div className="card p-3 border-amber-200 dark:border-amber-500/30 bg-amber-50/50 dark:bg-amber-500/5">
           <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 mb-2">
             <Clock className="w-4 h-4" />
-            <strong className="text-[12px]">{sinFecha.length} {sinFecha.length === 1 ? 'solicitud aprobada' : 'solicitudes aprobadas'} esperando ser programadas</strong>
+            <strong className="text-[12px]">{sinFecha.length} {sinFecha.length === 1 ? 'solicitud aprobada' : 'solicitudes aprobadas'} sin fecha de pago — defínela</strong>
           </div>
           <ul className="space-y-1 text-[11px]">
             {sinFecha.slice(0, 3).map((s) => (

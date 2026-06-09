@@ -383,11 +383,9 @@ export function siguienteAccion(solicitud, aprobaciones = []) {
 
   const requiereGerencia = Number(solicitud.monto) > UMBRAL_APROBACION_GERENCIA;
 
+  // Flujo simplificado a 2 pasos: APROBAR (CAC, +Gerencia si supera el tope) → PAGAR.
   if (!cac) return { tipo: 'aprobacion_cac', label: 'Aprobación CAC', rolesPermitidos: ['coord_admin_control', 'gerencia_general'] };
   if (requiereGerencia && !ger) return { tipo: 'aprobacion_gerencia', label: 'Aprobación Gerencia', rolesPermitidos: ['gerencia_general'] };
-  if (!programada) return { tipo: 'programacion_pago', label: 'Programar pago', rolesPermitidos: ['asistente_contable', 'coord_admin_financiero', 'gerencia_general'] };
-  if (!verificada) return { tipo: 'verificacion_pre_pago', label: 'Verificación pre-pago (CAC)', rolesPermitidos: ['coord_admin_control', 'gerencia_general'] };
-  if (!ejecutada) return { tipo: 'ejecucion_pago', label: 'Ejecutar pago (Financiera)', rolesPermitidos: ['coord_admin_financiero', 'gerencia_general'] };
-  if (!conciliada) return { tipo: 'conciliacion', label: 'Conciliar con banco', rolesPermitidos: ['asistente_contable', 'contador_externo', 'gerencia_general'] };
+  if (!ejecutada) return { tipo: 'ejecucion_pago', label: 'Registrar pago', rolesPermitidos: ['asistente_contable', 'coord_admin_financiero', 'gerencia_general'] };
   return null;
 }

@@ -22,10 +22,7 @@ import { Download } from 'lucide-react';
 const TIPOS_PASO = [
   { tipo: 'aprobacion_cac',        label: 'Aprobación CAC',        Icon: ShieldCheck },
   { tipo: 'aprobacion_gerencia',   label: 'Aprobación Gerencia',   Icon: ShieldCheck },
-  { tipo: 'programacion_pago',     label: 'Programación pago',     Icon: Calendar },
-  { tipo: 'verificacion_pre_pago', label: 'Verificación pre-pago', Icon: ShieldCheck },
-  { tipo: 'ejecucion_pago',        label: 'Ejecución del pago',    Icon: ShoppingCart },
-  { tipo: 'conciliacion',          label: 'Conciliación banco',    Icon: CheckCircle2 }
+  { tipo: 'ejecucion_pago',        label: 'Registrar pago',        Icon: ShoppingCart }
 ];
 
 const HOY = new Date().toISOString().slice(0, 10);
