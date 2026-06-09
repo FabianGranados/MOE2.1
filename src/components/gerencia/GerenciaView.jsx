@@ -14,6 +14,7 @@ import { calcTotal } from '../../utils/calculos.js';
 import { fetchAllSolicitudes } from '../../data/gastos.js';
 import { fetchDanos } from '../../data/bodega.js';
 import { fetchAllNotas } from '../../data/cobranza.js';
+import { UMBRAL_APROBACION_GERENCIA } from '../../constants.js';
 
 const COLOR_BRAND = '#E200CD';
 const COLOR_INDIGO = '#4D23B8';
@@ -213,7 +214,7 @@ export function GerenciaView({ events, remisionesApi, currentUser, onNavigate })
 
     // Gastos pendientes mi aprobación gerencia
     const gastosPendientesGerencia = gastos.filter((g) =>
-      g.estado === 'pendiente_aprobacion' && Number(g.monto) > 2_000_000
+      g.estado === 'pendiente_aprobacion' && Number(g.monto) > UMBRAL_APROBACION_GERENCIA
     );
     if (gastosPendientesGerencia.length > 0) {
       lista.push({

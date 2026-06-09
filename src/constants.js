@@ -112,6 +112,10 @@ export const HORARIO_OFICINA = { inicio: '09:00', fin: '16:00' };
 // Valor sugerido por defecto de las horas extras (el comercial puede ajustarlo).
 export const COSTO_HORA_EXTRA_SUGERIDO = 150000;
 
+// Gastos: monto a partir del cual un pago, además de CAC, requiere
+// aprobación de Gerencia (segunda firma). Hasta este tope basta CAC + Financiera.
+export const UMBRAL_APROBACION_GERENCIA = 10_000_000;
+
 export const MOTIVOS_PERDIDA = [
   'Precio alto', 'Fecha no disponible', 'Cambio de fecha', 'Eligió otro proveedor',
   'No respondió', 'Cambio de plan', 'Presupuesto cancelado', 'Otro'

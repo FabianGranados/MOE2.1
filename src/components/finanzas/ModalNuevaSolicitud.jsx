@@ -6,6 +6,7 @@ import { Fld } from '../shared/Fld.jsx';
 import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { InputMoney } from '../shared/InputMoney.jsx';
 import { crearSolicitud, subirCotizacionProveedor } from '../../data/gastos.js';
+import { UMBRAL_APROBACION_GERENCIA } from '../../constants.js';
 
 const CATEGORIAS = [
   'Materia prima',
@@ -98,14 +99,14 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
 
     setBusy(false);
     toast.success(`Solicitud ${res.data.numero} creada`, {
-      description: Number(datos.monto) > 2_000_000
+      description: Number(datos.monto) > UMBRAL_APROBACION_GERENCIA
         ? 'Requiere aprobación de CAC + Gerencia'
         : 'En espera de aprobación CAC'
     });
     if (onCreada) await onCreada();
   };
 
-  const requiereGerencia = Number(datos.monto) > 2_000_000;
+  const requiereGerencia = Number(datos.monto) > UMBRAL_APROBACION_GERENCIA;
 
   return (
     <Modal
@@ -123,7 +124,7 @@ export function ModalNuevaSolicitud({ open, onClose, currentUser, events, onCrea
       <div className="space-y-3 p-1">
         <div className="card p-3 bg-surface-sunken/40 text-[11px] text-fg-muted">
           <strong className="text-fg">🔒 Flujo anti-fraude:</strong> tu solicitud pasará por aprobación
-          de CAC{requiereGerencia ? ' + Gerencia (porque supera $2.000.000)' : ''} antes de ser programada
+          de CAC{requiereGerencia ? ' + Gerencia (porque supera $10.000.000)' : ''} antes de ser programada
           y pagada por Financiera. Cada paso queda firmado y nadie puede aprobar lo que él mismo creó.
         </div>
 

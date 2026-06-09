@@ -6,7 +6,7 @@ import {
   ShoppingCart, X, XCircle, Zap
 } from 'lucide-react';
 import { money, fmtFechaCorta, fmtFechaLarga, diasHasta } from '../../utils/format.js';
-import { ROLES } from '../../constants.js';
+import { ROLES, UMBRAL_APROBACION_GERENCIA } from '../../constants.js';
 import {
   fetchAllSolicitudes, fetchAprobacionesBySolicitud,
   siguienteAccion, anularSolicitud
@@ -306,7 +306,7 @@ function FilaSolicitud({ s, onAbrir }) {
               <Zap className="w-3 h-3" /> Urgente
             </span>
           )}
-          {Number(s.monto) > 2_000_000 && (
+          {Number(s.monto) > UMBRAL_APROBACION_GERENCIA && (
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-300 border-purple-200 dark:border-purple-500/30">
               Requiere Gerencia
             </span>

@@ -10,7 +10,7 @@ import { Fld } from '../shared/Fld.jsx';
 import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { Confirm } from '../shared/Confirm.jsx';
 import { money, fmtFechaCorta, fmtFechaLarga } from '../../utils/format.js';
-import { BANCOS } from '../../constants.js';
+import { BANCOS, UMBRAL_APROBACION_GERENCIA } from '../../constants.js';
 import {
   fetchAprobacionesBySolicitud, registrarAprobacion, siguienteAccion,
   subirComprobantePago, subirFacturaProveedor
@@ -61,10 +61,10 @@ export function ModalDetalleGasto({ open, onClose, solicitud, currentUser, onRel
   const meta = ESTADO_META[solicitud.estado] || ESTADO_META.pendiente_aprobacion;
   const siguiente = siguienteAccion(solicitud, aprobaciones);
   const tieneOTAprobada = aprobaciones.some((a) => a.tipo === 'aprobacion_cac' && a.resultado === 'aprobado')
-    && (Number(solicitud.monto) <= 2_000_000 ||
+    && (Number(solicitud.monto) <= UMBRAL_APROBACION_GERENCIA ||
         aprobaciones.some((a) => a.tipo === 'aprobacion_gerencia' && a.resultado === 'aprobado'));
   const meAplica = siguiente && siguiente.rolesPermitidos.includes(currentUser?.rol) && solicitud.solicitanteId !== currentUser?.id;
-  const requiereGerencia = Number(solicitud.monto) > 2_000_000;
+  const requiereGerencia = Number(solicitud.monto) > UMBRAL_APROBACION_GERENCIA;
   const puedeAnular = ['pendiente_aprobacion', 'aprobada', 'programada', 'lista_para_pagar'].includes(solicitud.estado);
 
   const handleAccion = async (resultado) => {

@@ -3,6 +3,7 @@
 // =====================================================================
 
 import { supabase } from './supabase.js';
+import { UMBRAL_APROBACION_GERENCIA } from '../constants.js';
 
 function rowToSolicitud(r) {
   if (!r) return null;
@@ -280,7 +281,7 @@ async function avanzarEstadoSegunAprobacion(solicitudId, tipo, resultado, params
 
   if (tipo === 'aprobacion_cac' && resultado === 'aprobado') {
     // Si > $2M y aún no tiene aprobación de gerencia, sigue pendiente_aprobacion
-    if (Number(sol.monto) > 2_000_000) {
+    if (Number(sol.monto) > UMBRAL_APROBACION_GERENCIA) {
       // queda pendiente_aprobacion esperando gerencia
       return;
     }
@@ -378,7 +379,7 @@ export function siguienteAccion(solicitud, aprobaciones = []) {
   if (solicitud.estado === 'rechazada' || solicitud.estado === 'anulada') return null;
   if (solicitud.estado === 'conciliada') return null;
 
-  const requiereGerencia = Number(solicitud.monto) > 2_000_000;
+  const requiereGerencia = Number(solicitud.monto) > UMBRAL_APROBACION_GERENCIA;
 
   if (!cac) return { tipo: 'aprobacion_cac', label: 'Aprobación CAC', rolesPermitidos: ['coord_admin_control', 'gerencia_general'] };
   if (requiereGerencia && !ger) return { tipo: 'aprobacion_gerencia', label: 'Aprobación Gerencia', rolesPermitidos: ['gerencia_general'] };
