@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle, Banknote, CheckCircle2, Clock, Download, FileText, MessageCircle,
+  AlertCircle, Banknote, Bell, CheckCircle2, Clock, Download, FileText, MessageCircle,
   Pencil, Plus, Search, ShieldCheck, Trash2, TrendingDown, Users, Wallet, XCircle
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -316,6 +316,19 @@ function FilaCobrar({ cuenta, puedeGestionar, onAbonos, onEditar, onEliminar, on
               {cuenta.porValidar} por validar
             </span>
           )}
+          {cuenta.recordatorioFecha && (() => {
+            const dr = diasHasta(cuenta.recordatorioFecha);
+            const due = dr !== null && dr <= 0;
+            if (dr !== null && dr > 7) return null; // solo mostramos si es pronto/hoy/vencido
+            return (
+              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${
+                due ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+                    : 'bg-stone-100 text-stone-700 dark:bg-stone-700/40 dark:text-stone-300 border-stone-300 dark:border-stone-600'}`}
+                title={cuenta.recordatorioNota || 'Recordatorio de cobro'}>
+                <Bell className="w-3 h-3" /> {dr === 0 ? 'Recordar hoy' : due ? `Recordar (${-dr}d)` : `Recordar en ${dr}d`}
+              </span>
+            );
+          })()}
         </div>
         <div className="text-[13px] font-semibold truncate mt-1">{cuenta.clienteNombre}</div>
         <div className="text-[11px] text-fg-muted truncate">

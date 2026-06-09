@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertCircle, Banknote, Check, Search } from 'lucide-react';
+import { AlertCircle, Banknote, Bell, Check, Search } from 'lucide-react';
 import { Modal } from '../shared/Modal.jsx';
 import { Fld } from '../shared/Fld.jsx';
 import { InputMoney } from '../shared/InputMoney.jsx';
@@ -10,7 +10,8 @@ const VACIO = {
   clienteId: null, comercialId: null,
   clienteNombre: '', numeroDoc: '', contactoNombre: '', telefono: '', email: '',
   numeroFactura: '', numeroCotizacion: '', concepto: '',
-  monto: 0, fechaFactura: '', fechaVencimiento: '', comercial: '', notas: ''
+  monto: 0, fechaFactura: '', fechaVencimiento: '', comercial: '', notas: '',
+  recordatorioFecha: '', recordatorioNota: ''
 };
 
 /**
@@ -47,6 +48,8 @@ export function ModalCarteraManual({ open, cuenta, currentUser, clientesCredito 
         monto: cuenta.monto || 0,
         fechaFactura: cuenta.fechaFactura || '',
         fechaVencimiento: cuenta.fechaVencimiento || '',
+        recordatorioFecha: cuenta.recordatorioFecha || '',
+        recordatorioNota: cuenta.recordatorioNota || '',
         comercial: cuenta.comercial || '',
         notas: cuenta.notas || ''
       });
@@ -224,6 +227,21 @@ export function ModalCarteraManual({ open, cuenta, currentUser, clientesCredito 
           <textarea value={form.notas} onChange={(e) => set({ notas: e.target.value })} rows={3} className="input resize-none"
             placeholder="Ej: 'Llamé el martes, dijeron que pagan el viernes', acuerdos, excusas…" />
         </Fld>
+
+        {/* Recordatorio de cobro */}
+        <div className="rounded-xl border border-border p-3">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-fg-muted mb-2">
+            <Bell className="w-3.5 h-3.5 text-brand" /> Recordatorio de cobro (próximo contacto)
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Fld label="¿Cuándo volver a contactar?">
+              <input type="date" value={form.recordatorioFecha || ''} onChange={(e) => set({ recordatorioFecha: e.target.value })} className="input" />
+            </Fld>
+            <Fld label="Nota del recordatorio">
+              <input value={form.recordatorioNota} onChange={(e) => set({ recordatorioNota: e.target.value })} placeholder="Ej: llamar a tesorería" className="input" />
+            </Fld>
+          </div>
+        </div>
 
         {err && (
           <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-lg p-3 text-xs text-red-800 dark:text-red-300 flex items-start gap-2">

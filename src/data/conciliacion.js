@@ -52,7 +52,7 @@ export async function fetchPagosConciliables() {
       .eq('estado', 'validado').eq('conciliado', false),
     supabase.from('cartera_abonos')
       .select('id, monto, fecha, banco, referencia, cartera_manual(cliente_nombre, numero_factura)')
-      .eq('estado', 'aplicado').eq('conciliado', false)
+      .eq('estado', 'aplicado').eq('conciliado', false).eq('tipo', 'abono')
   ]);
   const out = [];
   if (!ev.error) (ev.data || []).forEach((p) => out.push({

@@ -20,8 +20,10 @@ export function ModalAbonosCartera({ open, cuenta, abonos = [], currentUser, onC
   const [banco, setBanco] = useState('BANCOLOMBIA');
   const [referencia, setReferencia] = useState('');
   const [notas, setNotas] = useState('');
+  const [tipoMov, setTipoMov] = useState('abono'); // 'abono' | 'nota_credito'
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const esNota = tipoMov === 'nota_credito';
 
   // Solo los abonos APLICADOS bajan el saldo; los pendientes esperan validación.
   const abonado = useMemo(() => abonos.filter((x) => x.estado === 'aplicado').reduce((a, x) => a + x.monto, 0), [abonos]);
@@ -42,13 +44,19 @@ export function ModalAbonosCartera({ open, cuenta, abonos = [], currentUser, onC
 
   const registrar = async () => {
     setErr('');
-    if (!(Number(monto) > 0)) return setErr('Indica el monto del abono.');
-    if (Number(monto) > saldo + 0.5) return setErr(`El abono no puede superar el saldo (${money(saldo)}).`);
+    if (!(Number(monto) > 0)) return setErr(esNota ? 'Indica el monto de la nota crédito.' : 'Indica el monto del abono.');
+    if (Number(monto) > saldo + 0.5) return setErr(`No puede superar el saldo (${money(saldo)}).`);
+    if (esNota && !notas.trim()) return setErr('Indica el motivo de la nota crédito.');
     setBusy(true);
-    const res = await crearAbono({ carteraId: cuenta.id, monto, fecha, metodo, banco, referencia, notas }, currentUser);
+    const res = await crearAbono(
+      esNota
+        ? { carteraId: cuenta.id, monto, fecha, notas, tipo: 'nota_credito', estado: 'aplicado' }
+        : { carteraId: cuenta.id, monto, fecha, metodo, banco, referencia, notas },
+      currentUser
+    );
     setBusy(false);
-    if (!res.ok) return setErr(res.error || 'No se pudo registrar el abono');
-    toast.success('Abono registrado');
+    if (!res.ok) return setErr(res.error || 'No se pudo registrar');
+    toast.success(esNota ? 'Nota crédito aplicada' : 'Abono registrado');
     setReferencia(''); setNotas('');
     onCambio?.();
   };
@@ -97,6 +105,7 @@ export function ModalAbonosCartera({ open, cuenta, abonos = [], currentUser, onC
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold tabular-nums">{money(a.monto)}</span>
+                    {a.tipo === 'nota_credito' && <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300 border border-violet-200 dark:border-violet-500/30">Nota crédito</span>}
                     {a.estado === 'pendiente' && <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30">Por validar</span>}
                     {a.estado === 'rechazado' && <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300 border border-red-200 dark:border-red-500/30">Rechazado</span>}
                   </div>
@@ -112,10 +121,20 @@ export function ModalAbonosCartera({ open, cuenta, abonos = [], currentUser, onC
           </div>
         )}
 
-        {/* Registrar nuevo abono */}
+        {/* Registrar abono o nota crédito */}
         {saldo > 0 ? (
           <div className="card p-3 space-y-3 border-brand/30">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-fg-muted">Registrar abono</div>
+            <div className="inline-flex p-0.5 rounded-lg bg-surface-sunken border border-border text-[11px] font-semibold">
+              {[{ k: 'abono', l: 'Abono (pago)' }, { k: 'nota_credito', l: 'Nota crédito' }].map((t) => (
+                <button key={t.k} onClick={() => { setTipoMov(t.k); setErr(''); }}
+                  className={`px-3 py-1.5 rounded-md transition ${tipoMov === t.k ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg'}`}>
+                  {t.l}
+                </button>
+              ))}
+            </div>
+            {esNota && (
+              <div className="text-[11px] text-fg-muted">Una nota crédito <strong>baja la deuda</strong> sin ser un pago (devolución, descuento, ajuste).</div>
+            )}
             <div className="grid sm:grid-cols-2 gap-3">
               <Fld label="Monto" required>
                 <InputMoney value={monto} onChange={setMonto} />
@@ -124,23 +143,27 @@ export function ModalAbonosCartera({ open, cuenta, abonos = [], currentUser, onC
                 <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="input" />
               </Fld>
             </div>
-            <div className="grid sm:grid-cols-2 gap-3">
-              <Fld label="Método">
-                <select value={metodo} onChange={(e) => setMetodo(e.target.value)} className="input">
-                  {METODOS_PAGO.map((m) => <option key={m}>{m}</option>)}
-                </select>
-              </Fld>
-              <Fld label="Banco">
-                <select value={banco} onChange={(e) => setBanco(e.target.value)} className="input">
-                  {BANCOS.map((b) => <option key={b}>{b}</option>)}
-                </select>
-              </Fld>
-            </div>
-            <Fld label="Referencia">
-              <input value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="N° de transferencia / recibo" className="input font-mono" />
-            </Fld>
-            <Fld label="Notas">
-              <input value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Opcional" className="input" />
+            {!esNota && (
+              <>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <Fld label="Método">
+                    <select value={metodo} onChange={(e) => setMetodo(e.target.value)} className="input">
+                      {METODOS_PAGO.map((m) => <option key={m}>{m}</option>)}
+                    </select>
+                  </Fld>
+                  <Fld label="Banco">
+                    <select value={banco} onChange={(e) => setBanco(e.target.value)} className="input">
+                      {BANCOS.map((b) => <option key={b}>{b}</option>)}
+                    </select>
+                  </Fld>
+                </div>
+                <Fld label="Referencia">
+                  <input value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="N° de transferencia / recibo" className="input font-mono" />
+                </Fld>
+              </>
+            )}
+            <Fld label={esNota ? 'Motivo de la nota crédito' : 'Notas'} required={esNota}>
+              <input value={notas} onChange={(e) => setNotas(e.target.value)} placeholder={esNota ? 'Ej. devolución de 5 sillas' : 'Opcional'} className="input" />
             </Fld>
             {err && (
               <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-lg p-2 text-xs text-red-800 dark:text-red-300 flex items-start gap-2">
@@ -148,7 +171,7 @@ export function ModalAbonosCartera({ open, cuenta, abonos = [], currentUser, onC
               </div>
             )}
             <button onClick={registrar} disabled={busy} className="btn-primary w-full justify-center">
-              <Plus className="w-4 h-4" /> {busy ? 'Registrando…' : 'Registrar abono'}
+              <Plus className="w-4 h-4" /> {busy ? 'Registrando…' : esNota ? 'Aplicar nota crédito' : 'Registrar abono'}
             </button>
           </div>
         ) : (

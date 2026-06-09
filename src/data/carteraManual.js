@@ -28,6 +28,8 @@ function rowToCuenta(r) {
     estado: r.estado || 'pendiente',
     comercial: r.comercial || '',
     notas: r.notas || '',
+    recordatorioFecha: r.recordatorio_fecha || null,
+    recordatorioNota: r.recordatorio_nota || '',
     creadoEn: r.creado_en
   };
 }
@@ -48,7 +50,9 @@ function cuentaToRow(c) {
     fecha_factura: c.fechaFactura || null,
     fecha_vencimiento: c.fechaVencimiento || null,
     comercial: c.comercial?.trim() || null,
-    notas: c.notas?.trim() || null
+    notas: c.notas?.trim() || null,
+    recordatorio_fecha: c.recordatorioFecha || null,
+    recordatorio_nota: c.recordatorioNota?.trim() || null
   };
 }
 
@@ -123,6 +127,7 @@ function rowToAbono(r) {
     referencia: r.referencia || '',
     notas: r.notas || '',
     estado: r.estado || 'aplicado',
+    tipo: r.tipo || 'abono',
     soporte: r.soporte || '',
     motivoRechazo: r.motivo_rechazo || '',
     creadoEn: r.creado_en
@@ -167,7 +172,7 @@ async function recalcularEstado(carteraId) {
 
 // estado: 'aplicado' (contabilidad, baja el saldo de una) | 'pendiente'
 // (comercial, espera validación). soporte = comprobante en dataURL.
-export async function crearAbono({ carteraId, monto, fecha, metodo, banco, referencia, notas, estado = 'aplicado', soporte }, currentUser) {
+export async function crearAbono({ carteraId, monto, fecha, metodo, banco, referencia, notas, estado = 'aplicado', soporte, tipo = 'abono' }, currentUser) {
   if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
   if (!carteraId || !(Number(monto) > 0)) return { ok: false, error: 'El monto del abono es obligatorio.' };
   const { data, error } = await supabase
@@ -181,6 +186,7 @@ export async function crearAbono({ carteraId, monto, fecha, metodo, banco, refer
       referencia: referencia?.trim() || null,
       notas: notas?.trim() || null,
       estado,
+      tipo,
       soporte: soporte || null,
       subido_por_rol: currentUser?.rol || null,
       creado_por: currentUser?.id || null,
