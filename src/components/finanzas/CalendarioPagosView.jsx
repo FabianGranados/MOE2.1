@@ -238,39 +238,43 @@ export function CalendarioPagosView({ events, currentUser }) {
         </div>
       )}
 
-      {/* Barra de navegación: semana/mes grande, JUSTO encima del calendario */}
+      {/* Barra de navegación: navegador en pastilla, JUSTO encima del calendario */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setOffset((o) => o - 1)}
-            className="p-1.5 rounded-lg border border-border hover:border-brand/50 hover:bg-surface-sunken/50 transition"
-            title="Semana anterior"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <div className="text-center min-w-[150px] sm:min-w-[230px]">
-            <div className="text-base sm:text-lg font-serif font-semibold tracking-tight leading-tight">
-              {rangoLabel}
+          {/* Navegador redondeado */}
+          <div className="inline-flex items-center rounded-full border border-border bg-surface p-1 shadow-sm">
+            <button
+              onClick={() => setOffset((o) => o - 1)}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-fg-muted hover:bg-surface-sunken hover:text-fg active:scale-95 transition"
+              title="Anterior"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-2 px-3 sm:px-4 min-w-[150px] sm:min-w-[210px] justify-center select-none">
+              <CalendarDays className="w-4 h-4 text-brand hidden sm:block flex-shrink-0" />
+              <span className="text-[13px] sm:text-[15px] font-serif font-semibold tracking-tight leading-none whitespace-nowrap">
+                {rangoLabel}
+              </span>
             </div>
+            <button
+              onClick={() => setOffset((o) => o + 1)}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-fg-muted hover:bg-surface-sunken hover:text-fg active:scale-95 transition"
+              title="Siguiente"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            onClick={() => setOffset((o) => o + 1)}
-            className="p-1.5 rounded-lg border border-border hover:border-brand/50 hover:bg-surface-sunken/50 transition"
-            title="Semana siguiente"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
           <button
             onClick={() => setOffset(0)}
             disabled={offset === 0}
-            className="px-2.5 py-1 rounded-lg border border-border text-[12px] font-medium hover:border-brand/50 disabled:opacity-40 disabled:cursor-default transition"
-            title="Volver a la semana actual"
+            className="h-9 px-3.5 rounded-full text-[12px] font-semibold border border-border text-fg-muted hover:text-brand hover:border-brand/50 disabled:opacity-30 disabled:hover:text-fg-muted disabled:hover:border-border transition"
+            title="Volver a hoy"
           >
             Hoy
           </button>
         </div>
         {(puedeProgramar || esFinanciero) && (
-          <button onClick={() => programar('')} className="btn-primary">
+          <button onClick={() => programar('')} className="btn-primary rounded-full">
             <Plus className="w-4 h-4" /> Programar pago
           </button>
         )}
