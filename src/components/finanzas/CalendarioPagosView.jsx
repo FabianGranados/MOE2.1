@@ -1,13 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Calendar, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock,
-  Loader2, ShoppingCart, Zap
+  CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock,
+  Loader2, Plus, ShieldCheck, Zap
 } from 'lucide-react';
-import { money, fmtFechaCorta, fmtFechaLarga } from '../../utils/format.js';
+import { money, fmtFechaLarga } from '../../utils/format.js';
 import { fetchAllSolicitudes, fetchAprobacionesBySolicitud } from '../../data/gastos.js';
 import { ModalDetalleGasto } from './ModalDetalleGasto.jsx';
+import { ModalNuevaSolicitud } from './ModalNuevaSolicitud.jsx';
 import { ESTADO_META } from './GastosView.jsx';
+
+// Ubica cada solicitud en una fecha del calendario y en su etapa:
+//  · poraprobar (pendiente) → fecha necesaria
+//  · porpagar (aprobada/programada/lista) → fecha programada o necesaria
+//  · pagado (pagada/conciliada) → fecha de pago real
+function ubicarPago(s) {
+  if (['rechazada', 'anulada'].includes(s.estado)) return null;
+  if (['pagada', 'conciliada'].includes(s.estado)) return { fecha: s.fechaPagoReal || s.fechaPagoProgramada || s.fechaNecesaria, stage: 'pagado' };
+  if (s.estado === 'pendiente_aprobacion') return { fecha: s.fechaNecesaria, stage: 'poraprobar' };
+  return { fecha: s.fechaPagoProgramada || s.fechaNecesaria, stage: 'porpagar' };
+}
 
 // Días del rango actual (2 semanas por defecto)
 function rangoSemanas(offsetSemanas, cantidadSemanas) {
@@ -49,6 +61,10 @@ export function CalendarioPagosView({ events, currentUser }) {
   const [cargando, setCargando] = useState(true);
   const [diaActivo, setDiaActivo] = useState(null);
   const [solicitudActiva, setSolicitudActiva] = useState(null);
+  const [showNueva, setShowNueva] = useState(false);
+  const [nuevaFecha, setNuevaFecha] = useState('');
+
+  const abrirNueva = (fecha) => { setNuevaFecha(fecha || ''); setShowNueva(true); };
 
   const dias = useMemo(() => rangoSemanas(offset, 2), [offset]);
 
@@ -73,61 +89,46 @@ export function CalendarioPagosView({ events, currentUser }) {
     reload();
   }, []);
 
-  // Pagos por día (programados o ejecutados ese día)
+  // Pagos por día agrupados por etapa del flujo (por aprobar / por pagar / pagado)
   const pagosPorDia = useMemo(() => {
     const map = {};
+    const nuevo = () => ({ poraprobar: [], porpagar: [], pagado: [], urgentes: [] });
     solicitudes.forEach((s) => {
-      // Programadas con fecha futura o pasada
-      if (s.fechaPagoProgramada && ['programada', 'lista_para_pagar'].includes(s.estado)) {
-        const k = s.fechaPagoProgramada;
-        if (!map[k]) map[k] = { programadas: [], ejecutadas: [], urgentes: [] };
-        map[k].programadas.push(s);
-        if (s.urgente) map[k].urgentes.push(s);
-      }
-      // Ejecutadas / conciliadas
-      if (s.fechaPagoReal && ['pagada', 'conciliada'].includes(s.estado)) {
-        const k = s.fechaPagoReal;
-        if (!map[k]) map[k] = { programadas: [], ejecutadas: [], urgentes: [] };
-        map[k].ejecutadas.push(s);
-      }
+      const u = ubicarPago(s);
+      if (!u || !u.fecha) return;
+      const k = u.fecha;
+      if (!map[k]) map[k] = nuevo();
+      map[k][u.stage].push(s);
+      if (s.urgente && u.stage !== 'pagado') map[k].urgentes.push(s);
     });
     return map;
   }, [solicitudes]);
 
   // Stats de las 2 semanas a la vista
   const statsRango = useMemo(() => {
-    let totalProgramado = 0;
+    let totalPorPagar = 0;
     let totalPagado = 0;
-    let cantidadProg = 0;
+    let cantPorAprobar = 0;
+    let cantPorPagar = 0;
     dias.forEach((d) => {
-      const k = toISODate(d);
-      const data = pagosPorDia[k];
+      const data = pagosPorDia[toISODate(d)];
       if (data) {
-        totalProgramado += data.programadas.reduce((a, s) => a + Number(s.monto), 0);
-        totalPagado += data.ejecutadas.reduce((a, s) => a + Number(s.monto), 0);
-        cantidadProg += data.programadas.length;
+        totalPorPagar += data.porpagar.reduce((a, s) => a + Number(s.monto), 0);
+        totalPagado += data.pagado.reduce((a, s) => a + Number(s.monto), 0);
+        cantPorAprobar += data.poraprobar.length;
+        cantPorPagar += data.porpagar.length;
       }
     });
-    return { totalProgramado, totalPagado, cantidadProg };
+    return { totalPorPagar, totalPagado, cantPorAprobar, cantPorPagar };
   }, [dias, pagosPorDia]);
 
-  // Pagos sin fecha programada (necesitan asignación)
+  // Pagos aprobados que aún no tienen fecha de pago programada
   const sinFecha = useMemo(
     () => solicitudes.filter((s) => s.estado === 'aprobada' && !s.fechaPagoProgramada),
     [solicitudes]
   );
 
   const datosDiaActivo = diaActivo ? pagosPorDia[diaActivo] : null;
-
-  const rangoLabel = useMemo(() => {
-    const inicio = dias[0];
-    const fin = dias[dias.length - 1];
-    const fmtMes = (d) => d.toLocaleDateString('es-CO', { month: 'long' });
-    if (inicio.getMonth() === fin.getMonth()) {
-      return `${inicio.getDate()} – ${fin.getDate()} de ${fmtMes(inicio)} ${inicio.getFullYear()}`;
-    }
-    return `${inicio.getDate()} ${fmtMes(inicio)} – ${fin.getDate()} ${fmtMes(fin)} ${fin.getFullYear()}`;
-  }, [dias]);
 
   return (
     <div className="space-y-5">
@@ -139,25 +140,38 @@ export function CalendarioPagosView({ events, currentUser }) {
             Programación semanal de salidas de dinero · Viernes resaltados (día oficial de pagos)
           </p>
         </div>
-        <div className="flex items-center gap-1">
-          <button onClick={() => setOffset((o) => o - 1)} className="btn-ghost text-[11px]" title="Semana anterior">
-            <ChevronLeft className="w-3.5 h-3.5" />
-          </button>
-          <button onClick={() => setOffset(0)} className="btn-ghost text-[11px]" disabled={offset === 0}>
-            Hoy
-          </button>
-          <button onClick={() => setOffset((o) => o + 1)} className="btn-ghost text-[11px]" title="Semana siguiente">
-            <ChevronRight className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
+            <button onClick={() => setOffset((o) => o - 1)} className="btn-ghost text-[11px]" title="Semana anterior">
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button onClick={() => setOffset(0)} className="btn-ghost text-[11px]" disabled={offset === 0}>
+              Hoy
+            </button>
+            <button onClick={() => setOffset((o) => o + 1)} className="btn-ghost text-[11px]" title="Semana siguiente">
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <button onClick={() => abrirNueva('')} className="btn-primary text-[12px]">
+            <Plus className="w-4 h-4" /> Programar pago
           </button>
         </div>
       </div>
 
+      {/* Leyenda del flujo */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-muted">
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Por aprobar <span className="text-fg-subtle">(CAC)</span></span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> Aprobado · por pagar <span className="text-fg-subtle">(Financiera)</span></span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Pagado</span>
+        <span className="flex items-center gap-1.5"><Zap className="w-3 h-3 text-red-500" /> Urgente</span>
+      </div>
+
       {/* KPIs del rango */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <KpiBox label={`Pagos programados (${rangoLabel.split('–')[0].trim()}...)`} valor={statsRango.cantidadProg} color="brand" />
-        <KpiBox label="Total a pagar en el rango" valor={money(statsRango.totalProgramado)} color="indigo" />
+        <KpiBox label="Por aprobar (CAC)" valor={statsRango.cantPorAprobar} color="amber" />
+        <KpiBox label="Aprobado · por pagar" valor={statsRango.cantPorPagar} extra={money(statsRango.totalPorPagar)} color="indigo" />
         <KpiBox label="Pagado en el rango" valor={money(statsRango.totalPagado)} color="success" />
-        <KpiBox label="Sin fecha asignada" valor={sinFecha.length} extra={money(sinFecha.reduce((a, s) => a + Number(s.monto), 0))} color="amber" />
+        <KpiBox label="Sin fecha asignada" valor={sinFecha.length} extra={money(sinFecha.reduce((a, s) => a + Number(s.monto), 0))} color="brand" />
       </div>
 
       {/* Sin fecha alerta */}
@@ -207,15 +221,16 @@ export function CalendarioPagosView({ events, currentUser }) {
           <div className="grid grid-cols-7 gap-1">
             {dias.map((d) => {
               const k = toISODate(d);
-              const data = pagosPorDia[k] || { programadas: [], ejecutadas: [], urgentes: [] };
-              const total = data.programadas.reduce((a, s) => a + Number(s.monto), 0)
-                + data.ejecutadas.reduce((a, s) => a + Number(s.monto), 0);
-              const tieneAlgo = data.programadas.length + data.ejecutadas.length > 0;
+              const data = pagosPorDia[k] || { poraprobar: [], porpagar: [], pagado: [], urgentes: [] };
+              const total = ['poraprobar', 'porpagar', 'pagado']
+                .reduce((a, st) => a + data[st].reduce((b, s) => b + Number(s.monto), 0), 0);
+              const tieneAlgo = data.poraprobar.length + data.porpagar.length + data.pagado.length > 0;
+              const pasado = d < new Date(new Date().setHours(0, 0, 0, 0));
               return (
                 <button
                   key={k}
                   onClick={() => setDiaActivo(k)}
-                  className={`p-2 rounded-lg border min-h-[88px] text-left transition relative ${
+                  className={`group p-2 rounded-lg border min-h-[96px] text-left transition relative ${
                     esHoy(d) ? 'border-brand bg-brand/5'
                     : esViernes(d) ? 'border-purple-200 dark:border-purple-500/30 bg-purple-50/40 dark:bg-purple-500/5'
                     : 'border-border hover:border-border-strong bg-surface'
@@ -233,19 +248,26 @@ export function CalendarioPagosView({ events, currentUser }) {
                       <Zap className="w-3 h-3 text-red-500" />
                     </div>
                   )}
-                  {tieneAlgo && (
+                  {tieneAlgo ? (
                     <div className="mt-2 space-y-0.5">
-                      {data.programadas.length > 0 && (
+                      {data.poraprobar.length > 0 && (
                         <div className="text-[10px] flex items-center gap-1">
-                          <Clock className="w-2.5 h-2.5 text-amber-500" />
-                          <span className="font-semibold">{data.programadas.length}</span>
+                          <span className="w-2 h-2 rounded-full bg-amber-500" />
+                          <span className="font-semibold">{data.poraprobar.length}</span>
+                          <span className="text-fg-muted">por aprobar</span>
+                        </div>
+                      )}
+                      {data.porpagar.length > 0 && (
+                        <div className="text-[10px] flex items-center gap-1">
+                          <span className="w-2 h-2 rounded-full bg-blue-500" />
+                          <span className="font-semibold">{data.porpagar.length}</span>
                           <span className="text-fg-muted">por pagar</span>
                         </div>
                       )}
-                      {data.ejecutadas.length > 0 && (
+                      {data.pagado.length > 0 && (
                         <div className="text-[10px] flex items-center gap-1">
                           <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500" />
-                          <span className="font-semibold">{data.ejecutadas.length}</span>
+                          <span className="font-semibold">{data.pagado.length}</span>
                           <span className="text-fg-muted">pagado</span>
                         </div>
                       )}
@@ -253,6 +275,17 @@ export function CalendarioPagosView({ events, currentUser }) {
                         {money(total)}
                       </div>
                     </div>
+                  ) : (
+                    !pasado && (
+                      <div
+                        role="button"
+                        tabIndex={-1}
+                        onClick={(e) => { e.stopPropagation(); abrirNueva(k); }}
+                        className="mt-2 hidden group-hover:flex items-center gap-1 text-[10px] text-brand"
+                      >
+                        <Plus className="w-3 h-3" /> Programar
+                      </div>
+                    )
                   )}
                 </button>
               );
@@ -262,17 +295,35 @@ export function CalendarioPagosView({ events, currentUser }) {
       )}
 
       {/* Modal del día */}
-      {diaActivo && datosDiaActivo && (
+      {diaActivo && (
         <ModalDiaPagos
           fecha={diaActivo}
-          datos={datosDiaActivo}
+          datos={datosDiaActivo || { poraprobar: [], porpagar: [], pagado: [], urgentes: [] }}
           onClose={() => setDiaActivo(null)}
           onAbrirSolicitud={(s) => {
             setDiaActivo(null);
             setSolicitudActiva(s);
           }}
+          onProgramar={() => {
+            const f = diaActivo;
+            setDiaActivo(null);
+            abrirNueva(f);
+          }}
         />
       )}
+
+      {/* Programar nuevo pago (solicitud) */}
+      <ModalNuevaSolicitud
+        open={showNueva}
+        fechaInicial={nuevaFecha}
+        currentUser={currentUser}
+        events={events}
+        onClose={() => setShowNueva(false)}
+        onCreada={async () => {
+          setShowNueva(false);
+          await reload();
+        }}
+      />
 
       {/* Modal detalle */}
       {solicitudActiva && (
@@ -298,9 +349,10 @@ export function CalendarioPagosView({ events, currentUser }) {
 // ---------------------------------------------------------------------
 import { Modal } from '../shared/Modal.jsx';
 
-function ModalDiaPagos({ fecha, datos, onClose, onAbrirSolicitud }) {
-  const d = new Date(fecha + 'T00:00:00');
-  const total = datos.programadas.concat(datos.ejecutadas).reduce((a, s) => a + Number(s.monto), 0);
+function ModalDiaPagos({ fecha, datos, onClose, onAbrirSolicitud, onProgramar }) {
+  const cantidad = datos.poraprobar.length + datos.porpagar.length + datos.pagado.length;
+  const total = ['poraprobar', 'porpagar', 'pagado']
+    .reduce((a, st) => a + datos[st].reduce((b, s) => b + Number(s.monto), 0), 0);
 
   return (
     <Modal
@@ -313,37 +365,57 @@ function ModalDiaPagos({ fecha, datos, onClose, onAbrirSolicitud }) {
           {fmtFechaLarga(fecha)}
         </span>
       }
-      subtitle={`${datos.programadas.length + datos.ejecutadas.length} pago${datos.programadas.length + datos.ejecutadas.length === 1 ? '' : 's'} · Total ${money(total)}`}
+      subtitle={`${cantidad} pago${cantidad === 1 ? '' : 's'} · Total ${money(total)}`}
     >
       <div className="space-y-3 p-1">
-        {datos.programadas.length > 0 && (
-          <div>
-            <div className="text-[10px] uppercase tracking-wider font-bold text-amber-700 dark:text-amber-400 mb-2 flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5" /> Por pagar ({datos.programadas.length})
-            </div>
-            <div className="space-y-2">
-              {datos.programadas.map((s) => (
-                <FilaPago key={s.id} s={s} onClick={() => onAbrirSolicitud(s)} />
-              ))}
-            </div>
+        <button onClick={onProgramar} className="btn-primary w-full justify-center text-[12px]">
+          <Plus className="w-4 h-4" /> Programar pago en este día
+        </button>
+
+        {cantidad === 0 && (
+          <div className="text-center text-[12px] text-fg-muted py-4">
+            No hay pagos para este día todavía.
           </div>
         )}
-        {datos.ejecutadas.length > 0 && (
-          <div>
-            <div className="text-[10px] uppercase tracking-wider font-bold text-emerald-700 dark:text-emerald-400 mb-2 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Pagado ({datos.ejecutadas.length})
-            </div>
-            <div className="space-y-2">
-              {datos.ejecutadas.map((s) => (
-                <FilaPago key={s.id} s={s} onClick={() => onAbrirSolicitud(s)} />
-              ))}
-            </div>
-          </div>
-        )}
+
+        <GrupoPagos
+          titulo="Por aprobar" icon={<Clock className="w-3.5 h-3.5" />}
+          clase="text-amber-700 dark:text-amber-400"
+          lista={datos.poraprobar} onAbrir={onAbrirSolicitud}
+          nota="Esperan aprobación de CAC"
+        />
+        <GrupoPagos
+          titulo="Aprobado · por pagar" icon={<ShieldCheck className="w-3.5 h-3.5" />}
+          clase="text-blue-700 dark:text-blue-400"
+          lista={datos.porpagar} onAbrir={onAbrirSolicitud}
+          nota="Financiera puede ejecutar el pago"
+        />
+        <GrupoPagos
+          titulo="Pagado" icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+          clase="text-emerald-700 dark:text-emerald-400"
+          lista={datos.pagado} onAbrir={onAbrirSolicitud}
+        />
 
         <button onClick={onClose} className="btn-ghost w-full mt-2">Cerrar</button>
       </div>
     </Modal>
+  );
+}
+
+function GrupoPagos({ titulo, icon, clase, lista, onAbrir, nota }) {
+  if (!lista.length) return null;
+  return (
+    <div>
+      <div className={`text-[10px] uppercase tracking-wider font-bold mb-2 flex items-center gap-1 ${clase}`}>
+        {icon} {titulo} ({lista.length})
+      </div>
+      {nota && <div className="text-[10px] text-fg-subtle mb-2 -mt-1">{nota}</div>}
+      <div className="space-y-2">
+        {lista.map((s) => (
+          <FilaPago key={s.id} s={s} onClick={() => onAbrir(s)} />
+        ))}
+      </div>
+    </div>
   );
 }
 
