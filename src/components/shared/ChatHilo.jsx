@@ -35,7 +35,7 @@ export function ChatHilo({
   const scrollAbajo = () => setTimeout(() => finRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 50);
   const marcar = () => marcarLeidos({ comercialId, clienteEmail, area, canal }, currentUser).then(() => onLeido?.());
 
-  const habilitado = !!comercialId && !!clienteEmail;
+  const habilitado = !!clienteEmail && (area === 'contabilidad' || !!comercialId);
 
   useEffect(() => {
     if (!habilitado) { setCargando(false); return undefined; }

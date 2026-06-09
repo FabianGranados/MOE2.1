@@ -1,15 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, ArrowLeft, MessageCircle, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, MessageCircle, Plus, Search, X } from 'lucide-react';
 import { ChatHilo } from './ChatHilo.jsx';
+import { ChatHiloInterno } from './ChatHiloInterno.jsx';
 import { ErrorBoundary } from './ErrorBoundary.jsx';
 import {
   fetchConversaciones, suscribirBandejaComercial, suscribirHilo,
   fetchNoLeidosPorArea, fetchConversacionesContabilidad, suscribirBandejaContabilidad
 } from '../../data/mensajes.js';
+import { fetchConversacionesInternas, suscribirInternos, fetchDirectorioStaff } from '../../data/mensajesInternos.js';
+import { fetchAll as fetchClientes } from '../../data/clientes.js';
 
-// Roles que atienden la bandeja de contabilidad del chat.
+// Roles que atienden la bandeja de contabilidad (chat con clientes).
 const ROLES_CONTAB = new Set(['asistente_contable', 'coord_admin_financiero', 'contador_externo']);
+const ROL_LABEL = {
+  gerencia_general: 'Gerencia', direccion_comercial: 'Dirección comercial', asesor_comercial: 'Comercial',
+  coord_admin_control: 'CAC', coord_admin_financiero: 'Admin financiera', asistente_contable: 'Contabilidad',
+  contador_externo: 'Contador', jefe_bodega: 'Bodega', coord_logistica: 'Logística', logistico_campo: 'Logística'
+};
 
 // Si algo falla dentro de la burbuja, mostramos una cajita flotante con el
 // error en vez de tumbar todo el portal (pantalla en blanco).
@@ -38,15 +46,13 @@ function horaCorta(iso) {
  * Se monta una vez en el shell de cada experiencia.
  */
 export function ChatWidget({ currentUser, events = [] }) {
-  const esCliente = currentUser?.rol === 'cliente';
-  const esComercial = currentUser?.rol === 'asesor_comercial';
-  const esContab = ROLES_CONTAB.has(currentUser?.rol);
-  if (!esCliente && !esComercial && !esContab) return null;
+  const rol = currentUser?.rol;
+  if (!rol) return null;
   return (
     <ErrorBoundary fallback={BurbujaError}>
-      {esCliente && <ChatWidgetCliente currentUser={currentUser} events={events} />}
-      {esComercial && <ChatWidgetComercial currentUser={currentUser} events={events} />}
-      {esContab && <ChatWidgetContabilidad currentUser={currentUser} />}
+      {rol === 'cliente'
+        ? <ChatWidgetCliente currentUser={currentUser} events={events} />
+        : <ChatWidgetStaff currentUser={currentUser} events={events} />}
     </ErrorBoundary>
   );
 }
@@ -355,3 +361,181 @@ function ChatWidgetComercial({ currentUser, events }) {
     </Burbuja>
   );
 }
+
+// ---------------------------------------------------------------------
+// STAFF · bandeja unificada (DMs internos + chats con clientes) + "+ Nuevo"
+// ---------------------------------------------------------------------
+function ChatWidgetStaff({ currentUser, events }) {
+  const rol = currentUser?.rol;
+  const esComercial = rol === 'asesor_comercial';
+  const esContab = ROLES_CONTAB.has(rol);
+  const puedeClientes = esComercial || esContab;
+  const cu = currentUser?.id;
+
+  const [abierto, setAbierto] = useState(false);
+  const [activo, setActivo] = useState(null);
+  const [nuevo, setNuevo] = useState(false);
+  const [pickTab, setPickTab] = useState('staff');
+  const [busca, setBusca] = useState('');
+
+  const [internos, setInternos] = useState([]);
+  const [clientesConv, setClientesConv] = useState([]);
+  const [directorio, setDirectorio] = useState([]);
+  const [clientesPicker, setClientesPicker] = useState([]);
+
+  const dirMap = useMemo(() => { const m = {}; directorio.forEach((u) => { m[u.id] = u; }); return m; }, [directorio]);
+
+  const misClientes = useMemo(() => {
+    if (!esComercial) return [];
+    const map = new Map();
+    (events || []).filter((e) => e.createdBy === cu || e.comercial === currentUser?.alias).forEach((e) => {
+      const email = norm(e.contactoEmail); if (!email) return;
+      if (!map.has(email)) map.set(email, { email, nombre: e.contactoNombre || e.razonSocial || email });
+    });
+    return Array.from(map.values());
+  }, [events, esComercial, cu, currentUser?.alias]);
+  const nombreCliente = (email) => misClientes.find((c) => c.email === email)?.nombre;
+
+  const refrescar = async () => {
+    setInternos(await fetchConversacionesInternas(cu));
+    if (esComercial) {
+      const cs = await fetchConversaciones(cu, cu);
+      setClientesConv(cs.map((c) => ({ ...c, area: 'comercial', comercialId: cu })));
+    } else if (esContab) {
+      const cs = await fetchConversacionesContabilidad(cu);
+      setClientesConv(cs.map((c) => ({ ...c, area: 'contabilidad' })));
+    }
+  };
+
+  useEffect(() => {
+    if (!cu) return undefined;
+    refrescar();
+    fetchDirectorioStaff().then(setDirectorio);
+    const offInt = suscribirInternos(cu, () => refrescar());
+    let offCli = () => {};
+    if (esComercial) offCli = suscribirBandejaComercial(cu, () => refrescar());
+    else if (esContab) offCli = suscribirBandejaContabilidad(() => refrescar());
+    return () => { offInt(); offCli(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cu]);
+
+  useEffect(() => {
+    if (nuevo && esContab && clientesPicker.length === 0) {
+      fetchClientes().then((cs) => setClientesPicker(
+        cs.filter((c) => c.contactoPrincipalEmail).map((c) => ({ email: norm(c.contactoPrincipalEmail), nombre: c.razonSocial || c.contactoPrincipalEmail }))
+      ));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nuevo, esContab]);
+
+  const convs = useMemo(() => {
+    const out = [];
+    internos.forEach((c) => {
+      const u = dirMap[c.otroId];
+      out.push({ tipo: 'interno', key: `i-${c.otroId}`, otroId: c.otroId, nombre: u?.nombre || 'Usuario', sub: ROL_LABEL[u?.rol] || '', ultimoTexto: c.ultimoTexto, ultimoEn: c.ultimoEn, noLeidos: c.noLeidos });
+    });
+    clientesConv.forEach((c) => {
+      out.push({ tipo: 'cliente', key: `c-${c.clienteEmail}`, clienteEmail: c.clienteEmail, comercialId: c.comercialId, area: c.area, nombre: c.clienteNombre || nombreCliente(c.clienteEmail) || c.clienteEmail, sub: 'Cliente', ultimoTexto: c.ultimoTexto, ultimoEn: c.ultimoEn, noLeidos: c.noLeidos });
+    });
+    return out.sort((a, b) => new Date(b.ultimoEn || 0) - new Date(a.ultimoEn || 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [internos, clientesConv, dirMap, misClientes]);
+
+  const total = convs.reduce((a, c) => a + (c.noLeidos || 0), 0);
+
+  const dirFiltrado = directorio.filter((u) => u.id !== cu && (u.nombre || '').toLowerCase().includes(busca.toLowerCase()));
+  const cliFuente = esComercial ? misClientes : clientesPicker;
+  const cliFiltrado = cliFuente.filter((c) => (c.nombre || c.email).toLowerCase().includes(busca.toLowerCase()));
+
+  const abrirInterno = (u) => { setActivo({ tipo: 'interno', otroId: u.id, nombre: u.nombre }); setNuevo(false); setBusca(''); };
+  const abrirCliente = (cli) => { setActivo({ tipo: 'cliente', clienteEmail: cli.email, comercialId: esComercial ? cu : null, area: esComercial ? 'comercial' : 'contabilidad', nombre: cli.nombre }); setNuevo(false); setBusca(''); };
+  const volver = () => { setActivo(null); setNuevo(false); setBusca(''); refrescar(); };
+
+  return (
+    <Burbuja noLeidos={total} abierto={abierto} setAbierto={setAbierto}>
+      <div className="px-3 py-2.5 bg-brand text-white flex items-center gap-2">
+        {(activo || nuevo) && <button onClick={volver} className="opacity-90 hover:opacity-100"><ArrowLeft className="w-4 h-4" /></button>}
+        <span className="text-sm font-semibold flex-1 truncate">{activo ? activo.nombre : nuevo ? 'Nuevo mensaje' : 'Mensajes'}</span>
+        <button onClick={() => setAbierto(false)} className="opacity-80 hover:opacity-100"><X className="w-4 h-4" /></button>
+      </div>
+
+      {activo ? (
+        <div className="flex-1 min-h-0">
+          {activo.tipo === 'interno'
+            ? <ChatHiloInterno otroId={activo.otroId} currentUser={currentUser} fill onLeido={refrescar} placeholder={`Escríbele a ${activo.nombre}…`} />
+            : <ChatHilo comercialId={activo.comercialId} clienteEmail={activo.clienteEmail} currentUser={currentUser} area={activo.area} titulo={null} fill onLeido={refrescar} placeholder={`Escríbele a ${activo.nombre}…`} />}
+        </div>
+      ) : nuevo ? (
+        <div className="flex-1 min-h-0 flex flex-col">
+          {puedeClientes && (
+            <div className="flex border-b border-border flex-shrink-0">
+              <PickTab activo={pickTab === 'staff'} onClick={() => setPickTab('staff')} label="Compañeros" />
+              <PickTab activo={pickTab === 'clientes'} onClick={() => setPickTab('clientes')} label="Clientes" />
+            </div>
+          )}
+          <div className="p-2 flex-shrink-0">
+            <div className="relative">
+              <Search className="w-4 h-4 text-fg-subtle absolute left-3 top-1/2 -translate-y-1/2" />
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar…" className="input pl-9 w-full" autoFocus />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            {(!puedeClientes || pickTab === 'staff') ? (
+              dirFiltrado.length === 0 ? <Vacio txt="Sin personas." /> : dirFiltrado.map((u) => (
+                <FilaPick key={u.id} nombre={u.nombre} sub={ROL_LABEL[u.rol] || u.rol} onClick={() => abrirInterno(u)} />
+              ))
+            ) : (
+              cliFiltrado.length === 0 ? <Vacio txt="Sin clientes." /> : cliFiltrado.map((c) => (
+                <FilaPick key={c.email} nombre={c.nombre} sub="Cliente" onClick={() => abrirCliente(c)} />
+              ))
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col">
+          <div className="p-2 flex-shrink-0">
+            <button onClick={() => { setNuevo(true); setBusca(''); setPickTab('staff'); }} className="btn-primary w-full justify-center text-[12px]">
+              <Plus className="w-4 h-4" /> Nuevo mensaje
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            {convs.length === 0 ? <Vacio txt="No tienes conversaciones aún." /> : convs.map((c) => (
+              <button key={c.key} onClick={() => setActivo(c.tipo === 'interno' ? { tipo: 'interno', otroId: c.otroId, nombre: c.nombre } : { tipo: 'cliente', clienteEmail: c.clienteEmail, comercialId: c.comercialId, area: c.area, nombre: c.nombre })}
+                className="w-full text-left px-3 py-2.5 border-b border-border hover:bg-surface-sunken/60 flex items-center gap-2">
+                <div className={`w-9 h-9 rounded-full flex items-center justify-center text-[13px] font-bold flex-shrink-0 ${c.tipo === 'cliente' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-brand/10 text-brand'}`}>
+                  {(c.nombre || '?').charAt(0).toUpperCase()}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-semibold truncate">{c.nombre} <span className="text-[10px] text-fg-subtle font-normal">· {c.sub}</span></span>
+                    {c.ultimoEn && <span className="text-[10px] text-fg-subtle flex-shrink-0">{horaCorta(c.ultimoEn)}</span>}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-fg-muted truncate">{c.ultimoTexto || ''}</span>
+                    {c.noLeidos > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#E200CD] text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">{c.noLeidos}</span>}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </Burbuja>
+  );
+}
+
+function PickTab({ activo, onClick, label }) {
+  return <button onClick={onClick} className={`flex-1 px-3 py-2 text-[12px] font-semibold border-b-2 -mb-px transition ${activo ? 'border-brand text-brand' : 'border-transparent text-fg-muted hover:text-fg'}`}>{label}</button>;
+}
+function FilaPick({ nombre, sub, onClick }) {
+  return (
+    <button onClick={onClick} className="w-full text-left px-3 py-2.5 border-b border-border hover:bg-surface-sunken/60 flex items-center gap-2">
+      <div className="w-8 h-8 rounded-full bg-surface-sunken flex items-center justify-center text-[12px] font-bold text-fg-muted flex-shrink-0">{(nombre || '?').charAt(0).toUpperCase()}</div>
+      <div className="min-w-0">
+        <div className="text-[13px] font-semibold truncate">{nombre}</div>
+        <div className="text-[10px] text-fg-muted">{sub}</div>
+      </div>
+    </button>
+  );
+}
+function Vacio({ txt }) { return <div className="p-6 text-center text-[12px] text-fg-muted">{txt}</div>; }

@@ -51,11 +51,12 @@ export async function fetchHilo(comercialId, clienteEmail, area = 'comercial', c
 // para que pase la RLS del cliente, que exige cotización con ese comercial).
 export async function enviarMensaje({ comercialId, clienteEmail, area = 'comercial', canal = 'cliente', texto }, currentUser) {
   if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
-  if (!comercialId || !clienteEmail || !texto?.trim()) return { ok: false, error: 'DATOS_INCOMPLETOS' };
+  if (!clienteEmail || !texto?.trim()) return { ok: false, error: 'DATOS_INCOMPLETOS' };
+  if (area !== 'contabilidad' && !comercialId) return { ok: false, error: 'DATOS_INCOMPLETOS' };
   const { data, error } = await supabase
     .from('mensajes')
     .insert({
-      comercial_id: comercialId,
+      comercial_id: comercialId || null,
       cliente_email: norm(clienteEmail),
       area,
       cotizacion_id: null,
