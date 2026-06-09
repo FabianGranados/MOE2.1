@@ -16,8 +16,11 @@ import {
 import { ModalNuevaSolicitud } from './ModalNuevaSolicitud.jsx';
 import { ModalDetalleGasto } from './ModalDetalleGasto.jsx';
 import { OrdenesTrabajoView } from './OrdenesTrabajoView.jsx';
+import { ControlGastoCAC } from './ControlGastoCAC.jsx';
+import { fetchOTs } from '../../data/ordenesTrabajo.js';
 
 const ROLES_OT = ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo', 'direccion_comercial', 'asesor_comercial'];
+const ROLES_CONTROL = ['coord_admin_control', 'gerencia_general', 'coord_admin_financiero'];
 import { MiGestionCAC } from './MiGestionCAC.jsx';
 
 const ESTADO_META = {
@@ -34,7 +37,8 @@ const ESTADO_META = {
 const TABS = [
   { key: 'mi_accion',  label: 'Mi acción pendiente' },
   { key: 'ot',         label: 'Órdenes de trabajo', solo: ROLES_OT },
-  { key: 'mi_gestion', label: 'Mi gestión', solo: ['coord_admin_control', 'gerencia_general', 'coord_admin_financiero'] },
+  { key: 'control',    label: 'Control del gasto', solo: ROLES_CONTROL },
+  { key: 'mi_gestion', label: 'Mi gestión', solo: ROLES_CONTROL },
   { key: 'en_curso',   label: 'En curso' },
   { key: 'pagadas',    label: 'Pagadas' },
   { key: 'cerradas',   label: 'Cerradas' },
@@ -54,6 +58,16 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
   const [eligiendoQuote, setEligiendoQuote] = useState(false); // picker de cotización para OT
   const [otQuote, setOtQuote] = useState(null);                // cotización elegida para la OT
   const [solicitudActiva, setSolicitudActiva] = useState(null);
+  const [ots, setOts] = useState([]);
+
+  const rol = currentUser?.rol;
+  const esCAC = rol === 'coord_admin_control';          // solo aprueba/controla, no pide
+  const esControl = ROLES_CONTROL.includes(rol);
+
+  // El CAC/control ve KPIs de aprobación + OT, así que traemos las OT.
+  useEffect(() => {
+    if (esControl) fetchOTs().then(setOts);
+  }, [esControl]);
 
   const reload = async () => {
     setCargando(true);
@@ -102,12 +116,15 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
     const pendientesMonto = enriquecidas
       .filter((s) => !['rechazada', 'anulada', 'conciliada', 'pagada'].includes(s.estado))
       .reduce((a, s) => a + Number(s.monto), 0);
-    return { total, enCurso, miAccion, pagadasMes, pendientesMonto };
-  }, [enriquecidas]);
+    // Control (CAC): OT por aprobar + comprometido incluyendo OT aprobadas.
+    const otPorAprobar = ots.filter((o) => o.estado === 'pendiente_cac').length;
+    const otComprometido = ots.filter((o) => o.estado === 'aprobada').reduce((a, o) => a + (Number(o.totalCompra) || 0), 0);
+    return { total, enCurso, miAccion, pagadasMes, pendientesMonto, otPorAprobar, comprometidoTotal: pendientesMonto + otComprometido };
+  }, [enriquecidas, ots]);
 
   // Filtrado por tab + búsqueda
   const visibles = useMemo(() => {
-    if (tab === 'mi_gestion') return []; // este tab muestra MiGestionCAC, no lista
+    if (tab === 'mi_gestion' || tab === 'control') return []; // estos tabs muestran su propia vista
     let lista = enriquecidas;
     if (tab === 'mi_accion') lista = lista.filter((s) => s.meAplica);
     else if (tab === 'en_curso') lista = lista.filter((s) => !['rechazada', 'anulada', 'conciliada'].includes(s.estado));
@@ -143,26 +160,34 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
             Compras, gastos y órdenes de trabajo · {stats.enCurso} en curso
           </p>
         </div>
-        <button onClick={() => setEligiendoTipo(true)} className="btn-primary">
-          <Plus className="w-4 h-4" />
-          Nueva solicitud
-        </button>
+        {!esCAC && (
+          <button onClick={() => setEligiendoTipo(true)} className="btn-primary">
+            <Plus className="w-4 h-4" />
+            Nueva solicitud
+          </button>
+        )}
       </div>
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <KpiBox
-          label="Mi acción pendiente"
-          valor={stats.miAccion}
-          color="brand"
-          Icon={Zap}
-          accion={stats.miAccion > 0 ? 'Ver mis pendientes' : null}
-          onClick={() => setTab('mi_accion')}
-        />
-        <KpiBox label="En curso" valor={stats.enCurso} color="amber" Icon={Clock} />
-        <KpiBox label="Pagado este mes" valor={money(stats.pagadasMes)} color="success" Icon={CheckCircle2} />
-        <KpiBox label="Comprometido" valor={money(stats.pendientesMonto)} color="indigo" Icon={ShoppingCart} />
-      </div>
+      {/* KPIs — control (CAC/gerencia/financiero) vs. genéricos */}
+      {esControl ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <KpiBox label="Gastos por aprobar" valor={stats.miAccion} color="brand" Icon={Zap}
+            accion={stats.miAccion > 0 ? 'Revisar' : null} onClick={() => setTab('mi_accion')} />
+          <KpiBox label="OT por aprobar" valor={stats.otPorAprobar} color="amber" Icon={ShoppingCart}
+            accion={stats.otPorAprobar > 0 ? 'Revisar OT' : null} onClick={() => setTab('ot')} />
+          <KpiBox label="Comprometido" valor={money(stats.comprometidoTotal)} color="indigo" Icon={Clock} />
+          <KpiBox label="Pagado este mes" valor={money(stats.pagadasMes)} color="success" Icon={CheckCircle2}
+            accion="Ver control" onClick={() => setTab('control')} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <KpiBox label="Mi acción pendiente" valor={stats.miAccion} color="brand" Icon={Zap}
+            accion={stats.miAccion > 0 ? 'Ver mis pendientes' : null} onClick={() => setTab('mi_accion')} />
+          <KpiBox label="En curso" valor={stats.enCurso} color="amber" Icon={Clock} />
+          <KpiBox label="Pagado este mes" valor={money(stats.pagadasMes)} color="success" Icon={CheckCircle2} />
+          <KpiBox label="Comprometido" valor={money(stats.pendientesMonto)} color="indigo" Icon={ShoppingCart} />
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex items-center flex-wrap gap-1 border-b border-border">
@@ -179,7 +204,7 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
                 active ? 'border-brand text-brand' : 'border-transparent text-fg-muted hover:text-fg'
               }`}
             >
-              {t.label}
+              {t.key === 'mi_accion' && esControl ? 'Por aprobar' : t.label}
               {count !== null && count > 0 && (
                 <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
                   active ? 'bg-brand/15 text-brand' : 'bg-surface-sunken text-fg-muted'
@@ -192,8 +217,8 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
         })}
       </div>
 
-      {/* Búsqueda · no aplica en mi_gestion ni en órdenes de trabajo */}
-      {tab !== 'mi_gestion' && tab !== 'ot' && (
+      {/* Búsqueda · no aplica en vistas especiales */}
+      {tab !== 'mi_gestion' && tab !== 'ot' && tab !== 'control' && (
         <div className="relative max-w-md">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
           <input
@@ -209,13 +234,16 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
       {/* Tab Órdenes de trabajo: board propio (comercial / contabilidad / CAC) */}
       {tab === 'ot' && <OrdenesTrabajoView currentUser={currentUser} />}
 
+      {/* Tab Control del gasto: en qué se va la plata (CAC) */}
+      {tab === 'control' && <ControlGastoCAC solicitudes={solicitudes} ots={ots} />}
+
       {/* Tab Mi gestión: dashboard personal */}
       {tab === 'mi_gestion' && (
         <MiGestionCAC currentUser={currentUser} solicitudes={solicitudes} />
       )}
 
       {/* Lista normal */}
-      {tab !== 'mi_gestion' && tab !== 'ot' && (
+      {tab !== 'mi_gestion' && tab !== 'ot' && tab !== 'control' && (
         cargando ? (
           <div className="card p-12 text-center">
             <Loader2 className="w-6 h-6 mx-auto animate-spin text-fg-muted mb-2" />
