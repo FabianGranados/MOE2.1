@@ -66,6 +66,34 @@ export async function fetchCarteraManual() {
   return (data || []).map(rowToCuenta);
 }
 
+// Saldo pendiente (deuda con nosotros) de un NIT/cédula como CLIENTE.
+// Se usa para alertar en la OT cuando un proveedor también nos debe en cartera.
+// saldo = monto − abonos aplicados; ignora cuentas marcadas como pagadas.
+export async function saldoPendientePorNit(nit) {
+  if (!supabase || !nit?.trim()) return 0;
+  const n = nit.trim();
+  const { data: cuentas, error } = await supabase
+    .from('cartera_manual')
+    .select('id, monto, estado')
+    .eq('numero_doc', n);
+  if (error || !cuentas?.length) return 0;
+  const ids = cuentas.map((c) => c.id);
+  const { data: abonos } = await supabase
+    .from('cartera_abonos')
+    .select('cartera_id, monto')
+    .in('cartera_id', ids)
+    .eq('estado', 'aplicado');
+  const abonadoPorCuenta = new Map();
+  (abonos || []).forEach((a) => {
+    abonadoPorCuenta.set(a.cartera_id, (abonadoPorCuenta.get(a.cartera_id) || 0) + (Number(a.monto) || 0));
+  });
+  return cuentas.reduce((total, c) => {
+    if (c.estado === 'pagada') return total;
+    const saldo = Math.max(0, (Number(c.monto) || 0) - (abonadoPorCuenta.get(c.id) || 0));
+    return total + saldo;
+  }, 0);
+}
+
 export async function crearCarteraManual(c, currentUser) {
   if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
   if (!c.clienteNombre?.trim() || !c.fechaVencimiento || !(Number(c.monto) > 0)) {

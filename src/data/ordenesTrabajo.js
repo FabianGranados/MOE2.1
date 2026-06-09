@@ -12,6 +12,7 @@ export const MARGEN_MINIMO = 30;
 
 export const ESTADOS_OT = {
   borrador:     { label: 'Borrador',      dot: 'bg-stone-400', color: 'bg-stone-100 text-stone-600 dark:bg-stone-500/10 dark:text-stone-400 border-stone-300 dark:border-stone-500/30' },
+  pendiente_proveedor: { label: 'Esperando proveedor', dot: 'bg-orange-500', color: 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300 border-orange-200 dark:border-orange-500/30' },
   pendiente_cac:{ label: 'Pendiente CAC', dot: 'bg-amber-500', color: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 border-amber-200 dark:border-amber-500/30' },
   aprobada:     { label: 'Aprobada',      dot: 'bg-emerald-500', color: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30' },
   rechazada:    { label: 'Rechazada',     dot: 'bg-red-500', color: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300 border-red-200 dark:border-red-500/30' },
@@ -97,7 +98,7 @@ export async function fetchOTsByCotizacion(cotizacionId) {
 // ---------------------------------------------------------------------
 export async function crearOT(datos, currentUser) {
   if (!supabase) return { ok: false, error: 'SUPABASE_NO_ACTIVO' };
-  if (!datos.proveedorId) return { ok: false, error: 'Elige un proveedor aprobado' };
+  if (!datos.proveedorId) return { ok: false, error: 'Elige o propón un proveedor' };
   if (!datos.renglones?.length) return { ok: false, error: 'Marca al menos un ítem a tercerizar' };
 
   // Número de proveedor secuencial dentro del evento
@@ -108,6 +109,12 @@ export async function crearOT(datos, currentUser) {
     .neq('estado', 'anulada');
   const proveedorNum = (count || 0) + 1;
   const numero = `P-${proveedorNum}-${datos.numeroEvento}-${datos.versionCotizacion || 1}`;
+
+  // Estado inicial según el proveedor: si ya está aprobado pasa directo a CAC;
+  // si es nuevo o aún sin aprobar, espera a que contabilidad lo apruebe.
+  const { data: prov } = await supabase
+    .from('proveedores').select('estado').eq('id', datos.proveedorId).maybeSingle();
+  const estadoInicial = prov?.estado === 'aprobado' ? 'pendiente_cac' : 'pendiente_proveedor';
 
   const { totalVenta, totalCompra, margenPct } = calcularMargen(datos.renglones);
 
@@ -135,7 +142,7 @@ export async function crearOT(datos, currentUser) {
     contacto_sitio: datos.contactoSitio || null,
     contacto_sitio_cargo: datos.contactoSitioCargo || null,
     contacto_sitio_cel: datos.contactoSitioCel || null,
-    estado: 'pendiente_cac',
+    estado: estadoInicial,
     creado_por: currentUser?.id || null,
     creado_por_nombre: currentUser?.nombre || '',
     actualizado_en: new Date().toISOString()

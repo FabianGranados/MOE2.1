@@ -14,6 +14,16 @@ export const ESTADOS_PROVEEDOR = {
   inactivo:               { label: 'Inactivo',               dot: 'bg-stone-400', color: 'bg-stone-100 text-stone-600 dark:bg-stone-500/10 dark:text-stone-400 border-stone-300 dark:border-stone-500/30' }
 };
 
+// Estado de los 3 documentos exigidos. Si faltan, contabilidad los solicita.
+export function docsProveedor(prov) {
+  const items = [
+    { tipo: 'rut',         label: 'RUT',                   url: prov?.rutUrl || '',         ok: !!prov?.rutUrl },
+    { tipo: 'camara',      label: 'Cámara de Comercio',    url: prov?.camaraUrl || '',      ok: !!prov?.camaraUrl },
+    { tipo: 'certBancaria',label: 'Certificación bancaria',url: prov?.certBancariaUrl || '',ok: !!prov?.certBancariaUrl }
+  ];
+  return { items, completos: items.every((i) => i.ok), faltan: items.filter((i) => !i.ok) };
+}
+
 function rowToProveedor(r) {
   if (!r) return null;
   return {
@@ -30,6 +40,7 @@ function rowToProveedor(r) {
     numeroCuenta: r.cuenta || '',
     rutUrl: r.rut_url || '',
     camaraUrl: r.camara_url || '',
+    certBancariaUrl: r.cert_bancaria_url || '',
     estado: r.estado || 'pendiente_verificacion',
     notas: r.notas || '',
     motivoRechazo: r.motivo_rechazo || '',
@@ -132,6 +143,11 @@ export async function verificarProveedor(prov, currentUser) {
     actualizado_en: new Date().toISOString()
   }).eq('id', prov.id).select().single();
   if (error) return { ok: false, error: error.message };
+  // Auto-avance: las OT que esperaban este proveedor pasan a revisión de CAC.
+  await supabase.from('ordenes_trabajo')
+    .update({ estado: 'pendiente_cac', actualizado_en: new Date().toISOString() })
+    .eq('proveedor_id', prov.id)
+    .eq('estado', 'pendiente_proveedor');
   return { ok: true, data: rowToProveedor(data) };
 }
 
@@ -164,10 +180,12 @@ export async function cambiarEstadoProveedor(id, estado) {
 }
 
 // ---------------------------------------------------------------------
-// SUBIR DOCUMENTOS (RUT / Cámara) — bucket privado reutilizado
+// SUBIR DOCUMENTOS (RUT / Cámara / Certificación bancaria) — bucket privado
 // ---------------------------------------------------------------------
+const CAMPO_DOC = { rut: 'rut_url', camara: 'camara_url', certBancaria: 'cert_bancaria_url' };
+
 export async function subirDocProveedor(id, archivo, tipo) {
-  if (!supabase || !id || !archivo || !['rut', 'camara'].includes(tipo)) {
+  if (!supabase || !id || !archivo || !CAMPO_DOC[tipo]) {
     return { ok: false, error: 'PARAMS_INVALIDOS' };
   }
   const ext = (archivo.name?.split('.').pop() || 'pdf').toLowerCase();
@@ -183,10 +201,9 @@ export async function subirDocProveedor(id, archivo, tipo) {
     .createSignedUrl(path, 60 * 60 * 24 * 365);
   const url = signed?.signedUrl;
 
-  const campo = tipo === 'rut' ? 'rut_url' : 'camara_url';
   const { error: updErr } = await supabase
     .from('proveedores')
-    .update({ [campo]: url, actualizado_en: new Date().toISOString() })
+    .update({ [CAMPO_DOC[tipo]]: url, actualizado_en: new Date().toISOString() })
     .eq('id', id);
   if (updErr) return { ok: false, error: updErr.message };
   return { ok: true, url };
