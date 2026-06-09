@@ -41,6 +41,10 @@ function rangoSemanas(offsetSemanas, cantidadSemanas) {
 
 const NOMBRES_DIA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
+// Programar (crear) pagos en el calendario es exclusivo de Contabilidad / Financiera
+// (y Gerencia). CAC solo aprueba; no programa.
+const ROLES_PROGRAMA = ['gerencia_general', 'asistente_contable', 'coord_admin_financiero', 'contador_externo'];
+
 function toISODate(d) {
   return d.toISOString().slice(0, 10);
 }
@@ -64,7 +68,8 @@ export function CalendarioPagosView({ events, currentUser }) {
   const [showNueva, setShowNueva] = useState(false);
   const [nuevaFecha, setNuevaFecha] = useState('');
 
-  const abrirNueva = (fecha) => { setNuevaFecha(fecha || ''); setShowNueva(true); };
+  const puedeProgramar = ROLES_PROGRAMA.includes(currentUser?.rol);
+  const abrirNueva = (fecha) => { if (!puedeProgramar) return; setNuevaFecha(fecha || ''); setShowNueva(true); };
 
   const dias = useMemo(() => rangoSemanas(offset, 2), [offset]);
 
@@ -148,32 +153,11 @@ export function CalendarioPagosView({ events, currentUser }) {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-xl font-serif font-semibold tracking-tight">Calendario de pagos</h1>
-          <p className="text-xs text-fg-muted mt-0.5">
-            Programación semanal de salidas de dinero · Viernes resaltados (día oficial de pagos)
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1">
-            <button onClick={() => setOffset((o) => o - 1)} className="btn-ghost text-[11px]" title="Semana anterior">
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <span className="text-[11px] sm:text-[12px] font-semibold text-fg min-w-[110px] sm:min-w-[165px] text-center px-1">
-              {rangoLabel}
-            </span>
-            <button onClick={() => setOffset((o) => o + 1)} className="btn-ghost text-[11px]" title="Semana siguiente">
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-            <button onClick={() => setOffset(0)} className="btn-ghost text-[11px]" disabled={offset === 0} title="Volver a la semana actual">
-              Hoy
-            </button>
-          </div>
-          <button onClick={() => abrirNueva('')} className="btn-primary text-[12px]">
-            <Plus className="w-4 h-4" /> Programar pago
-          </button>
-        </div>
+      <div>
+        <h1 className="text-xl font-serif font-semibold tracking-tight">Calendario de pagos</h1>
+        <p className="text-xs text-fg-muted mt-0.5">
+          Programación semanal de salidas de dinero · Viernes resaltados (día oficial de pagos)
+        </p>
       </div>
 
       {/* Leyenda del flujo */}
@@ -216,6 +200,44 @@ export function CalendarioPagosView({ events, currentUser }) {
           </ul>
         </div>
       )}
+
+      {/* Barra de navegación: semana/mes grande, JUSTO encima del calendario */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setOffset((o) => o - 1)}
+            className="p-1.5 rounded-lg border border-border hover:border-brand/50 hover:bg-surface-sunken/50 transition"
+            title="Semana anterior"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <div className="text-center min-w-[150px] sm:min-w-[230px]">
+            <div className="text-base sm:text-lg font-serif font-semibold tracking-tight leading-tight">
+              {rangoLabel}
+            </div>
+          </div>
+          <button
+            onClick={() => setOffset((o) => o + 1)}
+            className="p-1.5 rounded-lg border border-border hover:border-brand/50 hover:bg-surface-sunken/50 transition"
+            title="Semana siguiente"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setOffset(0)}
+            disabled={offset === 0}
+            className="px-2.5 py-1 rounded-lg border border-border text-[12px] font-medium hover:border-brand/50 disabled:opacity-40 disabled:cursor-default transition"
+            title="Volver a la semana actual"
+          >
+            Hoy
+          </button>
+        </div>
+        {puedeProgramar && (
+          <button onClick={() => abrirNueva('')} className="btn-primary">
+            <Plus className="w-4 h-4" /> Programar pago
+          </button>
+        )}
+      </div>
 
       {/* Calendario semanal (2 semanas, grid 7 cols x 2 rows) */}
       {cargando ? (
@@ -271,7 +293,7 @@ export function CalendarioPagosView({ events, currentUser }) {
                       {data.pagado.length > 0 && <ChipDia n={data.pagado.length} clase="bg-emerald-500" titulo="pagado" />}
                     </div>
                   ) : (
-                    !pasado && (
+                    puedeProgramar && !pasado && (
                       <div
                         role="button"
                         tabIndex={-1}
@@ -294,6 +316,7 @@ export function CalendarioPagosView({ events, currentUser }) {
         <ModalDiaPagos
           fecha={diaActivo}
           datos={datosDiaActivo || { poraprobar: [], porpagar: [], pagado: [], urgentes: [] }}
+          puedeProgramar={puedeProgramar}
           onClose={() => setDiaActivo(null)}
           onAbrirSolicitud={(s) => {
             setDiaActivo(null);
@@ -344,7 +367,7 @@ export function CalendarioPagosView({ events, currentUser }) {
 // ---------------------------------------------------------------------
 import { Modal } from '../shared/Modal.jsx';
 
-function ModalDiaPagos({ fecha, datos, onClose, onAbrirSolicitud, onProgramar }) {
+function ModalDiaPagos({ fecha, datos, puedeProgramar, onClose, onAbrirSolicitud, onProgramar }) {
   const cantidad = datos.poraprobar.length + datos.porpagar.length + datos.pagado.length;
   const total = ['poraprobar', 'porpagar', 'pagado']
     .reduce((a, st) => a + datos[st].reduce((b, s) => b + Number(s.monto), 0), 0);
@@ -366,7 +389,9 @@ function ModalDiaPagos({ fecha, datos, onClose, onAbrirSolicitud, onProgramar })
         {cantidad === 0 ? (
           <div className="text-center text-fg-muted py-6">
             <CalendarDays className="w-8 h-8 mx-auto text-fg-subtle mb-2" />
-            <div className="text-[12px]">No hay pagos para este día todavía.</div>
+            <div className="text-[12px]">
+              No hay pagos para este día{puedeProgramar ? ' todavía' : ''}.
+            </div>
           </div>
         ) : (
           <>
@@ -390,9 +415,11 @@ function ModalDiaPagos({ fecha, datos, onClose, onAbrirSolicitud, onProgramar })
           </>
         )}
 
-        <button onClick={onProgramar} className="btn-primary w-full justify-center text-[12px]">
-          <Plus className="w-4 h-4" /> Programar pago en este día
-        </button>
+        {puedeProgramar && (
+          <button onClick={onProgramar} className="btn-primary w-full justify-center text-[12px]">
+            <Plus className="w-4 h-4" /> Programar pago en este día
+          </button>
+        )}
         <button onClick={onClose} className="btn-ghost w-full">Cerrar</button>
       </div>
     </Modal>
