@@ -7,8 +7,14 @@ import { InputMoney } from '../shared/InputMoney.jsx';
 import { useFileDrop } from '../../hooks/useFileDrop.js';
 import { money } from '../../utils/format.js';
 import { calcItemTotal } from '../../utils/calculos.js';
-import { fetchProveedoresAprobados } from '../../data/proveedores.js';
+import { fetchProveedoresAprobados, crearProveedor, subirDocProveedor } from '../../data/proveedores.js';
 import { crearOT, calcularMargen, subirCotizacionProveedorOT, MARGEN_MINIMO } from '../../data/ordenesTrabajo.js';
+
+const DOCS_NUEVO = [
+  { tipo: 'rut', label: 'RUT' },
+  { tipo: 'camara', label: 'Cámara de Comercio' },
+  { tipo: 'certBancaria', label: 'Cert. bancaria' }
+];
 
 // Precio unitario de venta efectivo del renglón (respeta días y precio manual)
 function precioUnitario(item) {
@@ -20,6 +26,10 @@ function precioUnitario(item) {
 export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada }) {
   const [proveedores, setProveedores] = useState([]);
   const [proveedorId, setProveedorId] = useState('');
+  const [modoNuevo, setModoNuevo] = useState(false);
+  const [nuevoNombre, setNuevoNombre] = useState('');
+  const [nuevoNit, setNuevoNit] = useState('');
+  const [nuevoDocs, setNuevoDocs] = useState({});  // { rut, camara, certBancaria }
   const [provQuote, setProvQuote] = useState('');
   const [condiciones, setCondiciones] = useState('CONTADO');
   const [concepto, setConcepto] = useState('');
@@ -38,6 +48,7 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
       });
       setLineas(init);
       setProveedorId(''); setProvQuote(''); setConcepto(''); setArchivo(null); setErr('');
+      setModoNuevo(false); setNuevoNombre(''); setNuevoNit(''); setNuevoDocs({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, evento?.id]);
@@ -79,17 +90,34 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
 
   const submit = async () => {
     setErr('');
-    if (!proveedorId) { setErr('Elige un proveedor aprobado'); return; }
+    if (modoNuevo) { if (!nuevoNombre.trim()) { setErr('Escribe el nombre del proveedor nuevo'); return; } }
+    else if (!proveedorId) { setErr('Elige un proveedor o propón uno nuevo'); return; }
     if (!renglones.length) { setErr('Marca al menos un ítem a tercerizar'); return; }
     if (renglones.some((r) => r.cantidadTercerizada <= 0)) { setErr('Las cantidades a tercerizar deben ser mayores a 0'); return; }
     if (renglones.some((r) => r.costoProveedor <= 0)) { setErr('Ingresa el costo del proveedor de cada ítem'); return; }
 
     setBusy(true);
+
+    // Proveedor: existente aprobado, o uno nuevo que contabilidad verificará.
+    let provId = proveedorId;
+    let provNombre = proveedor?.nombre || '';
+    let provNit = proveedor?.nit || '';
+    if (modoNuevo) {
+      const cr = await crearProveedor({ nombre: nuevoNombre, nit: nuevoNit }, currentUser);
+      if (!cr.ok) { setBusy(false); setErr(`No se pudo crear el proveedor: ${cr.error}`); return; }
+      provId = cr.data.id; provNombre = cr.data.nombre; provNit = cr.data.nit;
+      // Subir los documentos que haya adjuntado (los demás los pedirá contabilidad).
+      for (const d of DOCS_NUEVO) {
+        const f = nuevoDocs[d.tipo];
+        if (f) { const up = await subirDocProveedor(provId, f, d.tipo); if (!up.ok) toast.warning(`No se subió ${d.label}`); }
+      }
+    }
+
     const datos = {
       cotizacionId: evento.id,
       numeroEvento: evento.numeroEvento,
       versionCotizacion: evento.version,
-      proveedorId, proveedorNombre: proveedor?.nombre || '', proveedorNit: proveedor?.nit || '',
+      proveedorId: provId, proveedorNombre: provNombre, proveedorNit: provNit,
       proveedorCotizacionNum: provQuote, concepto, condicionesPago: condiciones,
       renglones,
       // Logística tomada del evento (editable luego por CAC en el PDF)
@@ -108,7 +136,9 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
       if (!up.ok) toast.warning('OT creada, pero la cotización del proveedor no se subió', { description: up.error });
     }
     setBusy(false);
-    toast.success(`OT ${res.data.numero} solicitada`, { description: 'Queda pendiente de aprobación de CAC' });
+    toast.success(`OT ${res.data.numero} solicitada`, {
+      description: modoNuevo ? 'Contabilidad verificará el proveedor y luego CAC aprobará.' : 'Queda pendiente de aprobación de CAC.'
+    });
     onCreada?.();
   };
 
@@ -125,13 +155,41 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3">
-          <Fld label="Proveedor (aprobado)">
-            <select className="input" value={proveedorId} onChange={(e) => setProveedorId(e.target.value)}>
-              <option value="">— Selecciona —</option>
-              {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.nit ? ` · ${p.nit}` : ''}</option>)}
-            </select>
-            {proveedores.length === 0 && (
-              <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-1">No hay proveedores aprobados. Pídele a contabilidad que apruebe uno en “Proveedores”.</div>
+          <Fld label="Proveedor">
+            {!modoNuevo ? (
+              <>
+                <select className="input" value={proveedorId} onChange={(e) => setProveedorId(e.target.value)}>
+                  <option value="">— Selecciona uno aprobado —</option>
+                  {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.nit ? ` · ${p.nit}` : ''}</option>)}
+                </select>
+                <button type="button" onClick={() => { setModoNuevo(true); setProveedorId(''); }}
+                  className="text-[11px] text-brand font-semibold mt-1 hover:underline">
+                  ¿No está en la lista? Proponer proveedor nuevo →
+                </button>
+              </>
+            ) : (
+              <div className="rounded-xl border border-brand/30 bg-brand/5 p-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] uppercase tracking-wider font-bold text-brand">Proveedor nuevo</span>
+                  <button type="button" onClick={() => setModoNuevo(false)} className="text-[11px] text-fg-muted hover:text-fg">← Elegir de la lista</button>
+                </div>
+                <input className="input" value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} placeholder="Nombre / razón social *" />
+                <input className="input" value={nuevoNit} onChange={(e) => setNuevoNit(e.target.value)} placeholder="NIT / CC (opcional)" />
+                <div className="grid grid-cols-3 gap-1.5">
+                  {DOCS_NUEVO.map((d) => {
+                    const f = nuevoDocs[d.tipo];
+                    return (
+                      <label key={d.tipo} className={`rounded-lg border-2 border-dashed p-1.5 text-center cursor-pointer block ${f ? 'border-emerald-300 bg-emerald-50 dark:bg-emerald-500/10' : 'border-border hover:border-brand/50'}`}>
+                        <input type="file" accept="image/*,application/pdf" className="hidden"
+                          onChange={(e) => setNuevoDocs((p) => ({ ...p, [d.tipo]: e.target.files?.[0] || null }))} />
+                        {f ? <CheckCircle2 className="w-3.5 h-3.5 mx-auto text-emerald-600 dark:text-emerald-400" /> : <Upload className="w-3.5 h-3.5 mx-auto text-fg-subtle" />}
+                        <div className="text-[9px] font-semibold mt-0.5 leading-tight text-fg-muted">{d.label}</div>
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className="text-[10px] text-fg-muted">Adjunta lo que tengas. Lo que falte, contabilidad lo pedirá.</div>
+              </div>
             )}
           </Fld>
           <Fld label="N° cotización del proveedor (Q####)" hint="El folio que te dio el proveedor">
@@ -231,7 +289,7 @@ export function ModalSolicitarOT({ open, evento, currentUser, onClose, onCreada 
           <button onClick={onClose} className="btn-ghost flex-1" disabled={busy}>Cancelar</button>
           <button onClick={submit} className="btn-primary flex-1 justify-center" disabled={busy}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-            Solicitar OT a CAC
+            Solicitar OT
           </button>
         </div>
       </div>

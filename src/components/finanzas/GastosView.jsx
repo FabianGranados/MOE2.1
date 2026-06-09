@@ -13,6 +13,9 @@ import {
 } from '../../data/gastos.js';
 import { ModalNuevaSolicitud } from './ModalNuevaSolicitud.jsx';
 import { ModalDetalleGasto } from './ModalDetalleGasto.jsx';
+import { OrdenesTrabajoView } from './OrdenesTrabajoView.jsx';
+
+const ROLES_OT = ['gerencia_general', 'coord_admin_control', 'coord_admin_financiero', 'asistente_contable', 'contador_externo', 'direccion_comercial', 'asesor_comercial'];
 import { MiGestionCAC } from './MiGestionCAC.jsx';
 
 const ESTADO_META = {
@@ -28,6 +31,7 @@ const ESTADO_META = {
 
 const TABS = [
   { key: 'mi_accion',  label: 'Mi acción pendiente' },
+  { key: 'ot',         label: 'Órdenes de trabajo', solo: ROLES_OT },
   { key: 'mi_gestion', label: 'Mi gestión', solo: ['coord_admin_control', 'gerencia_general', 'coord_admin_financiero'] },
   { key: 'en_curso',   label: 'En curso' },
   { key: 'pagadas',    label: 'Pagadas' },
@@ -181,8 +185,8 @@ export function GastosView({ events, currentUser, onReloadEvents }) {
         })}
       </div>
 
-      {/* Búsqueda · no aplica en mi_gestion */}
-      {tab !== 'mi_gestion' && (
+      {/* Búsqueda · no aplica en mi_gestion ni en órdenes de trabajo */}
+      {tab !== 'mi_gestion' && tab !== 'ot' && (
         <div className="relative max-w-md">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
           <input
@@ -195,13 +199,16 @@ export function GastosView({ events, currentUser, onReloadEvents }) {
         </div>
       )}
 
+      {/* Tab Órdenes de trabajo: board propio (comercial / contabilidad / CAC) */}
+      {tab === 'ot' && <OrdenesTrabajoView currentUser={currentUser} />}
+
       {/* Tab Mi gestión: dashboard personal */}
       {tab === 'mi_gestion' && (
         <MiGestionCAC currentUser={currentUser} solicitudes={solicitudes} />
       )}
 
       {/* Lista normal */}
-      {tab !== 'mi_gestion' && (
+      {tab !== 'mi_gestion' && tab !== 'ot' && (
         cargando ? (
           <div className="card p-12 text-center">
             <Loader2 className="w-6 h-6 mx-auto animate-spin text-fg-muted mb-2" />
