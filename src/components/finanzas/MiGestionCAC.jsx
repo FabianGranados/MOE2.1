@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2, Clock, ShieldCheck, Timer, TrendingUp, XCircle
+  AlertTriangle, CheckCircle2, ChevronRight, ClipboardList, Clock, ShieldCheck, Timer, TrendingUp, XCircle, Zap
 } from 'lucide-react';
 import {
   Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis
 } from 'recharts';
 import { money } from '../../utils/format.js';
+import { UMBRAL_APROBACION_GERENCIA } from '../../constants.js';
 import { supabase } from '../../data/supabase.js';
 
 const COLOR_BRAND = '#E200CD';
@@ -33,9 +34,17 @@ function inicioSemana() {
  * Muestra estadísticas de SUS aprobaciones: cuántas hizo, cuáles
  * aprobó, cuáles rechazó, tiempo promedio, montos, etc.
  */
-export function MiGestionCAC({ currentUser, solicitudes }) {
+export function MiGestionCAC({ currentUser, solicitudes, pendientes = [], otPendientes = 0, onAbrir, onVerOT, onVerTodas }) {
   const [misAprobaciones, setMisAprobaciones] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const esCAC = currentUser?.rol === 'coord_admin_control';
+
+  // Pendientes por aprobar, ordenados por urgencia (urgente → monto alto).
+  const urgentes = useMemo(() => {
+    return [...pendientes].sort((a, b) =>
+      (b.urgente ? 1 : 0) - (a.urgente ? 1 : 0) || (Number(b.monto) || 0) - (Number(a.monto) || 0)
+    );
+  }, [pendientes]);
 
   useEffect(() => {
     let mounted = true;
@@ -141,6 +150,43 @@ export function MiGestionCAC({ currentUser, solicitudes }) {
 
   return (
     <div className="space-y-5">
+      {/* Lo más urgente por hacer (solo CAC) */}
+      {esCAC && (
+        <div className="card p-4 border-brand/30 bg-brand/5">
+          <div className="text-[10px] uppercase tracking-wider font-bold text-fg-muted mb-2.5 flex items-center gap-1.5">
+            <Zap className="w-3.5 h-3.5 text-brand" /> Lo más urgente por hacer
+          </div>
+          {urgentes.length === 0 && otPendientes === 0 ? (
+            <div className="text-[12px] text-fg-muted">Nada pendiente de tu visto bueno 🎉</div>
+          ) : (
+            <div className="space-y-1.5">
+              {otPendientes > 0 && (
+                <button onClick={onVerOT} className="w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-surface hover:bg-surface-sunken/60 border border-border transition">
+                  <span className="text-[12px] font-semibold flex items-center gap-1.5"><ClipboardList className="w-3.5 h-3.5 text-brand" /> {otPendientes} orden{otPendientes !== 1 ? 'es' : ''} de trabajo por aprobar</span>
+                  <ChevronRight className="w-4 h-4 text-fg-subtle flex-shrink-0" />
+                </button>
+              )}
+              {urgentes.slice(0, 5).map((s) => (
+                <button key={s.id} onClick={() => onAbrir?.(s)} className="w-full flex items-center justify-between gap-2 p-2.5 rounded-lg bg-surface hover:bg-surface-sunken/60 border border-border transition text-left">
+                  <span className="min-w-0">
+                    <span className="text-[12px] font-semibold truncate flex items-center gap-1.5">
+                      {s.urgente && <AlertTriangle className="w-3 h-3 text-red-500 flex-shrink-0" />}{s.concepto || 'Solicitud'}
+                    </span>
+                    <span className="block text-[10px] text-fg-muted truncate">
+                      {s.proveedorNombre || s.solicitanteNombre || '—'} · {money(s.monto)}{Number(s.monto) > UMBRAL_APROBACION_GERENCIA ? ' · supera tope' : ''}
+                    </span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-fg-subtle flex-shrink-0" />
+                </button>
+              ))}
+              {urgentes.length > 5 && (
+                <button onClick={onVerTodas} className="text-[11px] text-brand font-semibold pt-1">Ver las {urgentes.length} por aprobar →</button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* KPIs personales */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiBox

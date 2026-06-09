@@ -49,7 +49,7 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
   const [solicitudes, setSolicitudes] = useState([]);
   const [aprobacionesPorSolicitud, setAprobacionesPorSolicitud] = useState({});
   const [cargando, setCargando] = useState(true);
-  const [tab, setTab] = useState(initialTab || 'mi_accion');
+  const [tab, setTab] = useState(initialTab || (currentUser?.rol === 'coord_admin_control' ? 'mi_gestion' : 'mi_accion'));
   const [busqueda, setBusqueda] = useState('');
   // Permitir abrir Gastos directo en una pestaña (p. ej. desde el panel de contabilidad).
   useEffect(() => { if (initialTab) setTab(initialTab); }, [initialTab]);
@@ -155,9 +155,9 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-xl font-serif font-semibold tracking-tight">Compras y gastos</h1>
+          <h1 className="text-xl font-serif font-semibold tracking-tight">{esCAC ? 'Gestión' : 'Compras y gastos'}</h1>
           <p className="text-xs text-fg-muted mt-0.5">
-            Compras, gastos y órdenes de trabajo · {stats.enCurso} en curso
+            {esCAC ? 'Tu centro de control y aprobación' : 'Compras, gastos y órdenes de trabajo'} · {stats.enCurso} en curso
           </p>
         </div>
         {!esCAC && (
@@ -239,7 +239,15 @@ export function GastosView({ events, currentUser, onReloadEvents, initialTab }) 
 
       {/* Tab Mi gestión: dashboard personal */}
       {tab === 'mi_gestion' && (
-        <MiGestionCAC currentUser={currentUser} solicitudes={solicitudes} />
+        <MiGestionCAC
+          currentUser={currentUser}
+          solicitudes={solicitudes}
+          pendientes={enriquecidas.filter((s) => s.meAplica)}
+          otPendientes={stats.otPorAprobar}
+          onAbrir={(s) => setSolicitudActiva(s)}
+          onVerOT={() => setTab('ot')}
+          onVerTodas={() => setTab('mi_accion')}
+        />
       )}
 
       {/* Lista normal */}

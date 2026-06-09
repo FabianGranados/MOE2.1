@@ -284,6 +284,8 @@ export function Shell({
     () => MENU
       .filter((m) => m.roles.includes(currentUser.rol))
       .map((m) => {
+        // El CAC ve "Compras y gastos" como su centro de gestión/control.
+        if (m.key === 'gastos' && currentUser.rol === 'coord_admin_control') m = { ...m, label: 'Gestión', short: 'Gestión' };
         if (m.badge === 'pagos_pendientes') return { ...m, badge: pagosPendientesCount };
         if (m.badge === 'pedidos_pendientes') return { ...m, badge: pedidosPendientesCount };
         if (m.badge === 'remisiones_pendientes') return { ...m, badge: remisionesPendientesCount };
