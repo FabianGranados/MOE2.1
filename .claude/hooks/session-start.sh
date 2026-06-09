@@ -19,13 +19,21 @@ cd "${CLAUDE_PROJECT_DIR:-.}"
 if git rev-parse --git-dir > /dev/null 2>&1; then
   git fetch origin main --quiet || true
 
-  # Solo re-sincroniza si NO hay cambios sin guardar (para no perder trabajo a medias).
-  if git diff --quiet && git diff --cached --quiet; then
+  # Reglas de seguridad: SOLO re-sincronizamos si es imposible perder trabajo.
+  #  1) El árbol debe estar limpio (sin cambios sin guardar en archivos rastreados).
+  #     git reset --hard NO borra archivos sin rastrear, así que esos se conservan igual.
+  #  2) El commit local (HEAD) debe estar YA contenido en origin/main; es decir,
+  #     no hay commits locales sin subir. Si hubiera alguno, NO tocamos nada.
+  if ! (git diff --quiet && git diff --cached --quiet); then
+    echo "[session-start] Hay cambios sin guardar; omito el sync para no perderlos." >&2
+  elif ! git merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+    echo "[session-start] HEAD local tiene commits que no están en origin/main; omito el sync para no perderlos." >&2
+  elif [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
+    echo "[session-start] Ya estás en la última versión de origin/main."
+  else
     git checkout main --quiet 2>/dev/null || true
     git reset --hard origin/main -q || true
     echo "[session-start] Clon sincronizado con origin/main ($(git rev-parse --short HEAD))."
-  else
-    echo "[session-start] Hay cambios sin guardar; omito el sync para no perderlos." >&2
   fi
 fi
 
